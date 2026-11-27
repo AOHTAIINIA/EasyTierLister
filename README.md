@@ -59,5 +59,3 @@ EasyTierLister is a tier list app for songs, movies, games and anything else. Th
 ## License
 
 MIT, see [LICENSE](LICENSE).
-
-AI SLOP AI SLOP AI SLOP AI SLOP AI SLOP AI SLOP AI SLOP AI SLOP AI SLOP AI SLOP AI SLOP AI SLOP
