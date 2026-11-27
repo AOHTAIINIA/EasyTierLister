@@ -1,2 +1,63 @@
-# EasyTierLister
-Tier list app for Windows. One exe, nothing to install.
+<p align="center"><img src="docs/icon.png" width="120" alt="EasyTierLister"></p>
+<h1 align="center">EasyTierLister</h1>
+<p align="center">Tier lists for Windows and Telegram</p>
+<p align="center"><a href="#english">English</a> · <a href="#русский">Русский</a></p>
+
+<p align="center"><img src="docs/screenshots/board.png" alt="EasyTierLister"></p>
+
+## English
+
+EasyTierLister is a tier list app for songs, movies, games and anything else. The Windows version is a single `EasyTierLister.exe` file, nothing to install.
+
+- **Windows:** download `EasyTierLister.exe` from [Releases](../../releases/latest). Windows 10 or 11.
+- **Telegram:** [@EasyTierLister_bot](https://t.me/EasyTierLister_bot) is the same app inside Telegram.
+- **Sync:** sign in with the same Google account on Windows and in Telegram, and your tier lists stay the same everywhere.
+
+**Languages:** English, Русский, Español, 中文, 日本語, العربية. The app uses your system language. If it is not on the list, English is used.
+
+**What it can do**
+
+- Any number of boards, tier templates and color palettes.
+- Ctrl+V pastes an image, links or a list of names. Cards and files can be dragged around.
+- Each card has a “Why this place?” note, tags, links and an image. Titles and covers for YouTube, Spotify, SoundCloud and Vimeo links are filled in automatically.
+- Smart filter: `#tag`, `tier:S,A`, `has:link`, `site:spotify`, `rating>1100`, `"phrase"`, `-word`, `A | B`.
+- Board merging, card battles with Elo rating, PNG and JSON export.
+- Sync through Google Drive or any folder.
+
+**Privacy.** No ads, no analytics. Tier lists stay on your device and, if you sign in, in the `EasyTierLister` folder of your own Google Drive. The app can only see the files it created. Settings → Delete all data removes everything, including the files on Google Drive.
+
+**Build it yourself.** Run `powershell -ExecutionPolicy Bypass -File launcher\build.ps1`. Only Windows is needed, the WebView2 SDK is downloaded from nuget.org on the first build. For Google sign-in in your own build, put a Google OAuth “Desktop app” client JSON at `launcher\google-client.json` and do not publish it.
+
+| | |
+| --- | --- |
+| <img src="docs/screenshots/card.png" alt="Card"> | <img src="docs/screenshots/battle.png" alt="Battle"> |
+| <img src="docs/screenshots/light.png" alt="Light theme"> | <img src="docs/screenshots/board.png" alt="Board"> |
+
+## Русский
+
+Приложение для тирлистов: песни, фильмы, игры и всё остальное. Версия для Windows состоит из одного файла `EasyTierLister.exe`, устанавливать ничего не нужно.
+
+- **Windows:** скачайте `EasyTierLister.exe` в разделе [Releases](../../releases/latest). Нужен Windows 10 или 11.
+- **Telegram:** [@EasyTierLister_bot](https://t.me/EasyTierLister_bot), то же приложение прямо в Telegram.
+- **Синхронизация:** войдите в один и тот же аккаунт Google в программе и в Telegram, и тирлисты будут одинаковыми везде.
+
+**Языки:** English, Русский, Español, 中文, 日本語, العربية. Приложение берёт язык системы, а если его нет в списке, включает английский.
+
+**Что умеет**
+
+- Сколько угодно досок, шаблоны и палитры тиров.
+- Ctrl+V вставляет картинку, ссылки или список названий. Карточки и файлы можно перетаскивать.
+- У карточки есть поле «Почему это место?», теги, ссылки и картинка. Для YouTube, Spotify, SoundCloud и Vimeo название и обложка подтягиваются сами.
+- Умный фильтр: `#тег`, `tier:S,A`, `has:link`, `site:spotify`, `rating>1100`, `"фраза"`, `-слово`, `A | B`.
+- Объединение досок, битва карточек с рейтингом Elo, экспорт в PNG и JSON.
+- Синхронизация через Google Диск или через любую папку.
+
+**Конфиденциальность.** Рекламы и статистики нет. Тирлисты хранятся на вашем устройстве и, если вы вошли через Google, в папке `EasyTierLister` на вашем Google Диске. Приложение видит только те файлы, которые создало само. Настройки → «Удалить все данные» удаляет всё, включая файлы на Google Диске.
+
+**Сборка.** Запустите `powershell -ExecutionPolicy Bypass -File launcher\build.ps1`. Нужен только Windows, WebView2 SDK скачается с nuget.org при первой сборке. Чтобы в своей сборке работал вход через Google, положите JSON клиента OAuth типа «Desktop app» в `launcher\google-client.json` и не публикуйте его.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
+
+AI SLOP AI SLOP AI SLOP AI SLOP AI SLOP AI SLOP AI SLOP AI SLOP AI SLOP AI SLOP AI SLOP AI SLOP

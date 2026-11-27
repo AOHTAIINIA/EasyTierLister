@@ -1,0 +1,708 @@
+'use strict';
+/*
+  Синхронизация и резервные копии.
+  1) Экспорт/импорт одного файла .tierlist.json (состояние + картинки в base64).
+  2) Папка на диске (File System Access API, Chrome/Edge). Если выбрать папку внутри
+     Google Drive / OneDrive / Яндекс Диска / Dropbox для компьютера - облако синхронизирует её само.
+  3) Google Drive напрямую через API (нужен свой OAuth Client ID и запуск через start-server.bat).
+  Схема хранения у провайдеров: tierlists-state.json + отдельный файл на каждую картинку.
+*/
+const Sync = (() => {
+  const STATE_FILE = 'tierlists-state.json';
+  const listeners = new Set();
+  const onStatus = fn => { listeners.add(fn); return () => listeners.delete(fn); };
+  const emit = () => listeners.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
+
+  /* ================= Экспорт / импорт ================= */
+  async function makeBundle(boardIds) {
+    const s = JSON.parse(JSON.stringify(Store.get()));
+    if (boardIds) {
+      s.boards = s.boards.filter(b => boardIds.includes(b.id));
+      s.activeId = s.boards[0] && s.boards[0].id;
+      const used = new Set();
+      s.boards.forEach(b => Object.values(b.items).forEach(it => it.tags.forEach(t => used.add(t))));
+      s.tags = s.tags.filter(t => used.has(t.id));
+    }
+    const refs = new Set();
+    s.boards.forEach(b => {
+      if (b.cover) refs.add(b.cover);
+      if (b.bg && b.bg.image) refs.add(b.bg.image);
+      Object.values(b.items).forEach(it => { if (it.image) refs.add(it.image); });
+    });
+    const images = {};
+    for (const id of refs) {
+      const blob = await Img.getBlob(id);
+      if (blob) images[id] = await U.blobToDataURL(blob);
+    }
+    return { app: 'tierlists', format: 1, exportedAt: Date.now(), state: s, images };
+  }
+
+  async function exportFile(boardIds) {
+    const bundle = await makeBundle(boardIds);
+    const name = boardIds && bundle.state.boards.length === 1
+      ? bundle.state.boards[0].title.replace(/[\\/:*?"<>|]+/g, '_').slice(0, 60)
+      : 'tierlists-' + new Date().toISOString().slice(0, 10);
+    U.download(name + '.tierlist.json', new Blob([JSON.stringify(bundle)], { type: 'application/json' }));
+  }
+
+  async function storeBundleImages(bundle) {
+    for (const [id, data] of Object.entries(bundle.images || {})) {
+      if (Img.has(id)) continue;
+      try { await Img.putRaw(id, await U.dataURLToBlob(data)); } catch (e) { console.warn('image', id, e); }
+    }
+  }
+
+  async function importFile() {
+    const [file] = await U.pickFiles('.json,application/json', false);
+    if (!file) return;
+    let bundle;
+    try { bundle = JSON.parse(await file.text()); } catch (e) { UI.toast('Файл не похож на экспорт тирлистов', { type: 'error' }); return; }
+    if (!bundle || !bundle.state || !Array.isArray(bundle.state.boards)) { UI.toast('В файле нет досок', { type: 'error' }); return; }
+    const n = bundle.state.boards.length;
+    const how = await UI.choose(`В файле ${n} ${U.plural(n, 'доска', 'доски', 'досок')}. Как импортировать?`, [
+      { label: 'Добавить как новые доски', value: 'add', hint: 'Текущие доски останутся, теги сопоставятся по названию' },
+      { label: 'Заменить всё', value: 'replace', hint: 'Все текущие данные будут заменены содержимым файла', cls: 'danger' },
+    ], { title: 'Импорт' });
+    if (!how) return;
+    await storeBundleImages(bundle);
+    if (how === 'add') { Store.importBoards(bundle.state); UI.toast('Импортировано досок: ' + n); }
+    else { Store.replaceState(bundle.state); UI.toast('Данные заменены из файла'); }
+  }
+
+  /* ================= Провайдеры ================= */
+  function makeProvider(key, name, backend) {
+    const p = { key, name, status: 'off', message: '', lastSync: 0, busy: false, again: false, conflict: false };
+    // копируем дескрипторы, чтобы геттеры (label, supported…) оставались живыми
+    Object.defineProperties(p, Object.getOwnPropertyDescriptors(backend));
+    return p;
+  }
+
+  /* ---------- Папка (File System Access API) ---------- */
+  const Folder = makeProvider('folder', 'Папка', {
+    supported: typeof window.showDirectoryPicker === 'function',
+    handle: null, imgIndex: null,
+    async init() {
+      if (!this.supported) return;
+      try { this.handle = await DB.get('kv', 'folderHandle'); } catch (e) { this.handle = null; }
+      if (!this.handle) return;
+      const p = await this.handle.queryPermission({ mode: 'readwrite' });
+      this.status = p === 'granted' ? 'ok' : 'needs-permission';
+      this.lastSync = (await DB.get('kv', 'folder:lastSync')) || 0;
+      emit();
+    },
+    get label() { return this.handle ? this.handle.name : ''; },
+    async connect() {
+      const handle = await window.showDirectoryPicker({ id: 'tierlists', mode: 'readwrite' });
+      this.handle = handle; this.imgIndex = null;
+      await DB.put('kv', 'folderHandle', handle);
+      await DB.put('kv', 'folder:base', null);
+      this.status = 'ok'; emit();
+      return runSync(this, { interactive: true, first: true });
+    },
+    async reauth() {
+      if (!this.handle) return;
+      const p = await this.handle.requestPermission({ mode: 'readwrite' });
+      this.status = p === 'granted' ? 'ok' : 'needs-permission'; emit();
+      if (p === 'granted') return runSync(this, { interactive: true });
+    },
+    async disconnect() {
+      this.handle = null; this.status = 'off'; this.imgIndex = null;
+      await DB.del('kv', 'folderHandle'); emit();
+    },
+    ready() { return this.status === 'ok' || this.status === 'conflict' || this.status === 'error'; },
+    async readState() {
+      try {
+        const fh = await this.handle.getFileHandle(STATE_FILE);
+        const f = await fh.getFile();
+        return JSON.parse(await f.text());
+      } catch (e) {
+        if (e.name === 'NotFoundError') return null;
+        throw e;
+      }
+    },
+    async writeState(json) {
+      const fh = await this.handle.getFileHandle(STATE_FILE, { create: true });
+      const w = await fh.createWritable();
+      await w.write(json); await w.close();
+    },
+    async imagesDir() { return this.handle.getDirectoryHandle('images', { create: true }); },
+    async listImages() {
+      const dir = await this.imagesDir();
+      const idx = new Map();
+      for await (const [fname, fh] of dir.entries()) {
+        if (fh.kind !== 'file') continue;
+        idx.set(fname.replace(/\.[^.]+$/, ''), fh);
+      }
+      this.imgIndex = idx;
+      return idx;
+    },
+    async writeImage(id, blob) {
+      const dir = await this.imagesDir();
+      const fh = await dir.getFileHandle(id + '.' + Img.extOf(blob), { create: true });
+      const w = await fh.createWritable();
+      await w.write(blob); await w.close();
+      if (this.imgIndex) this.imgIndex.set(id, fh);
+    },
+    async readImage(id) {
+      const fh = this.imgIndex && this.imgIndex.get(id);
+      if (!fh) return null;
+      const f = await fh.getFile();
+      const ext = fh.name.split('.').pop().toLowerCase();
+      return new Blob([await f.arrayBuffer()], { type: f.type || Img.typeOfExt(ext) });
+    },
+  });
+
+  /* ---------- Папка на диске через приложение EasyTierLister.exe (мост WebView2) ---------- */
+  const Native = (() => {
+    // мост к EasyTierLister.exe есть только на его внутреннем адресе
+    const wv = location.hostname === 'app.tierlist.example' && window.chrome && window.chrome.webview;
+    let seq = 0;
+    const pending = new Map();
+    if (wv) {
+      wv.addEventListener('message', e => {
+        let m = e.data;
+        try { if (typeof m === 'string') m = JSON.parse(m); } catch (err) { return; }
+        const p = m && pending.get(m.id);
+        if (!p) return;
+        pending.delete(m.id);
+        if (m.ok) p.res(m.result); else p.rej(new Error(m.error || 'Ошибка приложения'));
+      });
+    }
+    const call = (cmd, args) => new Promise((res, rej) => {
+      if (!wv) return rej(new Error('Доступно только в EasyTierLister.exe'));
+      const id = ++seq;
+      pending.set(id, { res, rej });
+      wv.postMessage(JSON.stringify({ id, cmd, args: args || {} }));
+    });
+    return { available: !!wv, call };
+  })();
+
+  /* ---------- Telegram Mini App: вход в Google и ключи доступа через наш сервер ---------- */
+  const Tg = (() => {
+    const w = window.Telegram && window.Telegram.WebApp;
+    const available = !!(w && w.initData);
+    let session = '';
+    let sessionP = null;
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+    function ensureSession(force) {
+      if (session && !force) return Promise.resolve(session);
+      if (!sessionP) {
+        sessionP = (async () => {
+          const r = await fetch('/api/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ initData: w.initData }) });
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+          session = j.session;
+          return session;
+        })().finally(() => { sessionP = null; });
+      }
+      return sessionP;
+    }
+
+    async function api(path, body) {
+      const send = () => fetch('/api/' + path, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session }, body: JSON.stringify(body || {}),
+      });
+      await ensureSession();
+      let r = await send();
+      if (r.status === 401) { await ensureSession(true); r = await send(); }
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+      return j;
+    }
+
+    async function call(cmd) {
+      switch (cmd) {
+        case 'googleStatus': return api('me');
+        case 'googleToken': { const t = await api('google/token'); return t.token ? t : null; }
+        case 'googleSignOut': return api('google/signout');
+        case 'googleSignIn': {
+          const { url } = await api('google/login');
+          w.openLink(url); // Google не пускает вход внутри встроенных браузеров - открываем обычный
+          const t0 = Date.now();
+          while (Date.now() - t0 < 5 * 60 * 1000) {
+            await sleep(2500);
+            const st = await api('me').catch(() => null);
+            if (st && st.signedIn) return st;
+          }
+          throw new Error(I18n.tr('Вход не завершён за 5 минут. Попробуйте ещё раз.'));
+        }
+        default: throw new Error('Unsupported in Telegram: ' + cmd);
+      }
+    }
+
+    if (available) {
+      try {
+        w.ready();
+        w.expand();
+        if (w.disableVerticalSwipes) w.disableVerticalSwipes();
+      } catch (e) { /* старые клиенты Telegram */ }
+      document.documentElement.classList.add('in-telegram');
+    }
+    return { available, call, webApp: w };
+  })();
+
+  // Кто выдаёт ключи Google: оболочка exe или наш сервер для Telegram
+  const GAuth = Native.available ? Native : (Tg.available ? Tg : null);
+
+  const join = (...p) => p.filter(Boolean).join('\\').replace(/\\{2,}/g, '\\');
+
+  const Disk = makeProvider('native', 'Папка', {
+    supported: Native.available, path: '', imgIndex: null,
+    async init() {
+      if (!this.supported) return;
+      this.path = (await DB.get('kv', 'native:path')) || '';
+      this.lastSync = (await DB.get('kv', 'native:lastSync')) || 0;
+      if (this.path) {
+        try { this.status = (await Native.call('exists', { path: this.path })) ? 'ok' : 'error'; }
+        catch (e) { this.status = 'error'; }
+        if (this.status === 'error') this.message = 'Папка недоступна: ' + this.path;
+      }
+      emit();
+    },
+    get label() { return this.path; },
+    get handle() { return !!this.path; },
+    // Подключить папку: создаётся при необходимости, затем первая синхронизация
+    async connectPath(path) {
+      await Native.call('ensureDir', { path });
+      await Native.call('ensureDir', { path: join(path, 'images') });
+      this.path = path; this.imgIndex = null;
+      await DB.put('kv', 'native:path', path);
+      await DB.put('kv', 'native:base', null);
+      this.status = 'ok'; this.message = ''; emit();
+      return runSync(this, { interactive: true, first: true });
+    },
+    async disconnect() {
+      this.path = ''; this.status = 'off'; this.imgIndex = null;
+      await DB.del('kv', 'native:path'); emit();
+    },
+    ready() { return !!this.path && (this.status === 'ok' || this.status === 'conflict' || this.status === 'error'); },
+    async readState() {
+      const t = await Native.call('readText', { path: join(this.path, STATE_FILE) });
+      return t ? JSON.parse(t) : null;
+    },
+    async writeState(json) { await Native.call('writeText', { path: join(this.path, STATE_FILE), text: json }); },
+    async listImages() {
+      const names = await Native.call('list', { path: join(this.path, 'images') });
+      this.imgIndex = new Map((names || []).filter(n => !/\.tmp$/i.test(n)).map(n => [n.replace(/\.[^.]+$/, ''), n]));
+      return this.imgIndex;
+    },
+    async writeImage(id, blob) {
+      const data = (await U.blobToDataURL(blob)).split(',')[1];
+      const name = id + '.' + Img.extOf(blob);
+      await Native.call('writeBase64', { path: join(this.path, 'images', name), data });
+      if (this.imgIndex) this.imgIndex.set(id, name);
+    },
+    async readImage(id) {
+      const name = this.imgIndex && this.imgIndex.get(id);
+      if (!name) return null;
+      const b64 = await Native.call('readBase64', { path: join(this.path, 'images', name) });
+      if (!b64) return null;
+      const type = Img.typeOfExt(name.split('.').pop().toLowerCase());
+      return (await fetch('data:' + type + ';base64,' + b64)).blob();
+    },
+    openInExplorer() { if (this.path) Native.call('openFolder', { path: this.path }).catch(() => {}); },
+  });
+
+  /* ---------- Google Drive API ---------- */
+  const API = 'https://www.googleapis.com/drive/v3/files';
+  const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
+  const FOLDER_NAME = 'EasyTierLister';
+  const GDrive = makeProvider('gdrive', 'Google Диск', {
+    clientId: '', token: null, tokenExp: 0, tokenClient: null, folderId: null, stateId: null, imgIndex: null, auto: true,
+    email: '', configured: false,
+    // В EasyTierLister.exe вход делает само приложение (браузер + постоянный ключ), в браузере - Google Identity Services
+    get native() { return !!GAuth; },
+    get supported() { return !!GAuth || /^https?:$/.test(location.protocol); },
+    async init() {
+      this.auto = (await DB.get('kv', 'gdrive:auto')) !== false;
+      this.lastSync = (await DB.get('kv', 'gdrive:lastSync')) || 0;
+      if (this.native) {
+        await this.refreshStatus();
+        if (this.status === 'ok') runSync(this);
+        return;
+      }
+      this.clientId = (await DB.get('kv', 'gdrive:clientId')) || '';
+      const was = await DB.get('kv', 'gdrive:connected');
+      if (was && this.clientId) { this.status = 'needs-login'; emit(); }
+    },
+    async refreshStatus() {
+      try {
+        const st = await GAuth.call('googleStatus');
+        this.configured = !!st.configured;
+        this.email = st.email || '';
+        if (st.signedIn) { if (this.status === 'off' || this.status === 'needs-login') this.status = 'ok'; }
+        else if (this.status !== 'off') this.status = (await DB.get('kv', 'gdrive:connected')) ? 'needs-login' : 'off';
+      } catch (e) { this.configured = false; }
+      emit();
+    },
+    async configure(json) {
+      const st = await Native.call('googleConfig', { json });
+      this.configured = !!st.configured;
+      emit();
+    },
+    get label() { return this.email || (this.status === 'ok' ? 'папка «' + FOLDER_NAME + '»' : ''); },
+    async setClientId(id) { this.clientId = id.trim(); await DB.put('kv', 'gdrive:clientId', this.clientId); this.tokenClient = null; emit(); },
+    async setAuto(v) { this.auto = v; await DB.put('kv', 'gdrive:auto', v); emit(); },
+    loadGis() {
+      if (window.google && google.accounts && google.accounts.oauth2) return Promise.resolve();
+      return new Promise((res, rej) => {
+        const s = document.createElement('script');
+        s.src = 'https://accounts.google.com/gsi/client';
+        s.onload = () => res();
+        s.onerror = () => rej(new Error('Не удалось загрузить Google Identity Services (нет интернета?)'));
+        document.head.appendChild(s);
+      });
+    },
+    async login() {
+      if (this.native) {
+        const st = await GAuth.call('googleSignIn', { lang: I18n.lang });
+        this.email = st.email || '';
+        this.token = null; this.folderId = this.stateId = null; this.imgIndex = null;
+        await DB.put('kv', 'gdrive:connected', true);
+        this.status = 'ok'; this.message = ''; emit();
+        return runSync(this, { interactive: true, first: !(await DB.get('kv', 'gdrive:base')) });
+      }
+      if (!this.clientId) throw new Error('Укажите OAuth Client ID');
+      await this.loadGis();
+      await new Promise((res, rej) => {
+        this.tokenClient = google.accounts.oauth2.initTokenClient({
+          client_id: this.clientId,
+          scope: 'https://www.googleapis.com/auth/drive.file',
+          callback: r => {
+            if (r.error) return rej(new Error(r.error_description || r.error));
+            this.token = r.access_token;
+            this.tokenExp = Date.now() + (r.expires_in - 60) * 1000;
+            res();
+          },
+          error_callback: e => rej(new Error(e.message || e.type || 'Вход отменён')),
+        });
+        this.tokenClient.requestAccessToken({ prompt: '' });
+      });
+      await DB.put('kv', 'gdrive:connected', true);
+      this.status = 'ok'; emit();
+      return runSync(this, { interactive: true, first: !(await DB.get('kv', 'gdrive:base')) });
+    },
+    async disconnect() {
+      if (this.native) { try { await GAuth.call('googleSignOut'); } catch (e) { /* ignore */ } }
+      else if (this.token && window.google) try { google.accounts.oauth2.revoke(this.token, () => {}); } catch (e) { /* ignore */ }
+      this.token = null; this.email = ''; this.status = 'off'; this.folderId = this.stateId = null; this.imgIndex = null;
+      await DB.put('kv', 'gdrive:connected', false);
+      await DB.put('kv', 'gdrive:base', null);
+      emit();
+    },
+    ready() {
+      if (this.native) return ['ok', 'conflict', 'error'].includes(this.status);
+      if (!this.token) return false;
+      if (Date.now() > this.tokenExp) { this.status = 'needs-login'; emit(); return false; }
+      return true;
+    },
+    async ensureToken() {
+      if (!this.native) return;
+      if (this.token && Date.now() < this.tokenExp) return;
+      const t = await GAuth.call('googleToken');
+      if (!t) { this.token = null; this.status = 'needs-login'; emit(); throw new Error('Войдите в Google снова'); }
+      this.token = t.token; this.tokenExp = t.exp;
+      if (t.email) this.email = t.email;
+    },
+    async req(url, opts = {}) {
+      await this.ensureToken();
+      const r = await fetch(url, Object.assign({}, opts, { headers: Object.assign({ Authorization: 'Bearer ' + this.token }, opts.headers || {}) }));
+      if (r.status === 401) {
+        this.token = null;
+        if (!this.native) { this.status = 'needs-login'; emit(); }
+        throw new Error('Сессия Google истекла, синхронизируйте ещё раз');
+      }
+      if (r.status === 403) {
+        const txt = await r.text();
+        // вход есть, но без разрешения на Диск (галочка на странице Google не отмечена) - нужно войти заново
+        if (/insufficient[^"]*scope|ACCESS_TOKEN_SCOPE_INSUFFICIENT|insufficientPermissions/i.test(txt)) {
+          this.token = null;
+          if (this.native) { try { await GAuth.call('googleSignOut'); } catch (e) { /* ignore */ } }
+          this.status = 'needs-login'; emit();
+          throw new Error(I18n.tr('Google не дал доступ к Диску. Войдите ещё раз и на странице Google отметьте все галочки, включая доступ к файлам Google Диска.'));
+        }
+        throw new Error('Google Drive: 403 ' + txt.slice(0, 200));
+      }
+      if (!r.ok) throw new Error('Google Drive: ' + r.status + ' ' + (await r.text()).slice(0, 200));
+      return r;
+    },
+    async list(q) {
+      const files = [];
+      let page = '';
+      do {
+        const u = API + '?spaces=drive&pageSize=1000&fields=nextPageToken,files(id,name,modifiedTime)&q=' + encodeURIComponent(q) + (page ? '&pageToken=' + page : '');
+        const j = await (await this.req(u)).json();
+        files.push(...j.files);
+        page = j.nextPageToken || '';
+      } while (page);
+      return files;
+    },
+    async create(name, mimeType, parent) {
+      const body = { name, mimeType };
+      if (parent) body.parents = [parent];
+      return (await this.req(API + '?fields=id', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+    },
+    async upload(id, data, type) {
+      await this.req(UPLOAD + '/' + id + '?uploadType=media', { method: 'PATCH', headers: { 'Content-Type': type }, body: data });
+    },
+    async ensureFolder() {
+      if (this.folderId) return this.folderId;
+      const f = await this.list(`name='${FOLDER_NAME.replace(/'/g, "\\'")}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
+      this.folderId = f.length ? f[0].id : (await this.create(FOLDER_NAME, 'application/vnd.google-apps.folder')).id;
+      return this.folderId;
+    },
+    async readState() {
+      const folder = await this.ensureFolder();
+      const f = await this.list(`'${folder}' in parents and name='${STATE_FILE}' and trashed=false`);
+      if (!f.length) { this.stateId = null; return null; }
+      this.stateId = f[0].id;
+      return (await this.req(API + '/' + this.stateId + '?alt=media')).json();
+    },
+    async writeState(json) {
+      const folder = await this.ensureFolder();
+      if (!this.stateId) this.stateId = (await this.create(STATE_FILE, 'application/json', folder)).id;
+      await this.upload(this.stateId, json, 'application/json');
+    },
+    async listImages() {
+      const folder = await this.ensureFolder();
+      const files = await this.list(`'${folder}' in parents and name contains 'img_' and trashed=false`);
+      this.imgIndex = new Map(files.map(f => [f.name.replace(/\.[^.]+$/, ''), f]));
+      return this.imgIndex;
+    },
+    async writeImage(id, blob) {
+      const folder = await this.ensureFolder();
+      const f = await this.create(id + '.' + Img.extOf(blob), blob.type, folder);
+      await this.upload(f.id, blob, blob.type);
+      if (this.imgIndex) this.imgIndex.set(id, { id: f.id, name: id });
+    },
+    async readImage(id) {
+      const f = this.imgIndex && this.imgIndex.get(id);
+      if (!f) return null;
+      const r = await this.req(API + '/' + f.id + '?alt=media');
+      const b = await r.blob();
+      const ext = (f.name || '').split('.').pop().toLowerCase();
+      return b.type && b.type !== 'application/octet-stream' ? b : new Blob([b], { type: Img.typeOfExt(ext) });
+    },
+  });
+
+  // В приложении .exe папкой управляет само приложение; в браузере - File System Access API
+  const providers = Native.available ? [Disk, GDrive] : Tg.available ? [GDrive] : [Folder, GDrive];
+
+  /* ================= Алгоритм синхронизации =================
+     base - отметка updatedAt на момент последней успешной синхронизации.
+     Удалённое изменилось, локальное нет → загрузить. Локальное изменилось, удалённое нет → выгрузить.
+     Изменились оба → конфликт (спросить или показать баннер). */
+  async function push(p) {
+    const s = Store.get();
+    const idx = await p.listImages();
+    for (const id of Store.referencedImages()) {
+      if (idx.has(id)) continue;
+      const blob = await Img.getBlob(id);
+      if (blob) await p.writeImage(id, blob);
+    }
+    // стартовую доску, которую ещё не трогали, в облако не отправляем
+    const out = Object.assign({}, s, { boards: s.boards.filter(b => !Store.isStarter(b)) });
+    if (!out.boards.find(b => b.id === out.activeId)) out.activeId = out.boards[0] ? out.boards[0].id : null;
+    await p.writeState(JSON.stringify(out));
+    await setBase(p, s.updatedAt);
+  }
+
+  // Скачать картинки, на которые ссылается состояние из облака
+  async function fetchImages(p, remote) {
+    await p.listImages();
+    const refs = new Set();
+    (remote.boards || []).forEach(b => {
+      if (b.cover) refs.add(b.cover);
+      if (b.bg && b.bg.image) refs.add(b.bg.image);
+      Object.values(b.items || {}).forEach(it => { if (it.image) refs.add(it.image); });
+    });
+    for (const id of refs) {
+      if (Img.has(id)) continue;
+      try { const blob = await p.readImage(id); if (blob) await Img.putRaw(id, blob); } catch (e) { console.warn('pull image', id, e); }
+    }
+  }
+
+  async function pull(p, remote) {
+    await fetchImages(p, remote);
+    Store.replaceState(Store.dropStarters(JSON.parse(JSON.stringify(remote))), { keepStamp: true });
+    await setBase(p, remote.updatedAt);
+  }
+
+  async function setBase(p, stamp) {
+    await DB.put('kv', p.key + ':base', stamp);
+    p.lastSync = Date.now();
+    await DB.put('kv', p.key + ':lastSync', p.lastSync);
+  }
+
+  async function runSync(p, { interactive = false, first = false } = {}) {
+    if (wiping) return 'wiping';
+    if (!p.ready()) return 'not-ready';
+    if (p.busy) { p.again = true; return 'busy'; }
+    p.busy = true; p.message = 'Синхронизация…'; emit();
+    try {
+      const remote = await p.readState();
+      const local = Store.get();
+      const base = await DB.get('kv', p.key + ':base');
+      let result;
+      if (!remote || !Store.hasRealBoards(remote)) { await push(p); result = 'pushed'; }
+      else if (remote.updatedAt === local.updatedAt) { await setBase(p, local.updatedAt); result = 'same'; }
+      else if (!Store.hasRealBoards(local)) { await pull(p, remote); result = 'pulled'; }
+      else {
+        const remoteChanged = first || remote.updatedAt !== base;
+        const localChanged = first || local.updatedAt !== base;
+        if (!remoteChanged) { await push(p); result = 'pushed'; }
+        else if (!localChanged) { await pull(p, remote); result = 'pulled'; UI.toast(p.name + ': загружены изменения с другого устройства'); }
+        else if (!interactive) { p.conflict = true; p.status = 'conflict'; result = 'conflict'; }
+        else result = await resolveConflict(p, remote, first);
+      }
+      if (result !== 'conflict') { p.conflict = false; p.status = 'ok'; }
+      p.message = '';
+      return result;
+    } catch (e) {
+      console.error(e);
+      if (p.status !== 'needs-login') p.status = 'error';
+      p.message = e.message;
+      if (interactive) UI.toast(p.name + ': ' + e.message, { type: 'error' });
+      return 'error';
+    } finally {
+      p.busy = false; emit();
+      if (p.again) { p.again = false; setTimeout(() => runSync(p), 500); }
+    }
+  }
+
+  async function resolveConflict(p, remote, first) {
+    const rb = (remote.boards || []).length;
+    const choice = await UI.choose(
+      first
+        ? `В «${p.name}» уже есть данные (${rb} ${U.plural(rb, 'доска', 'доски', 'досок')}, изменены ${U.fmtTime(remote.updatedAt)}). Что сделать?`
+        : `Данные изменились и здесь, и в «${p.name}» (там: ${U.fmtTime(remote.updatedAt)}). Как поступить?`,
+      [
+        { label: 'Добавить новое из облака', value: 'add', hint: 'Всё, что есть здесь, останется. Из облака добавятся доски и карточки, которых тут нет' },
+        { label: 'Объединить', value: 'merge', hint: 'У каждой доски возьмётся более свежая версия, доски с обеих сторон останутся' },
+        { label: 'Загрузить из облака', value: 'pull', hint: 'Локальные данные будут заменены (можно отменить Ctrl+Z)' },
+        { label: 'Оставить мои', value: 'push', hint: 'Перезаписать данные в облаке текущими', cls: 'danger' },
+      ], { title: 'Синхронизация' });
+    if (!choice) { p.conflict = true; p.status = 'conflict'; return 'conflict'; }
+    if (choice === 'pull') { await pull(p, remote); return 'pulled'; }
+    if (choice === 'add') {
+      await fetchImages(p, remote);
+      const r = Store.addNewFrom(remote);
+      toastAdded(r);
+    }
+    if (choice === 'merge') {
+      const localSnap = JSON.parse(JSON.stringify(Store.get()));
+      await pull(p, remote);              // подтягиваем картинки из облака
+      Store.replaceState(Store.mergeStates(localSnap, remote));
+    }
+    await push(p);
+    return 'pushed';
+  }
+
+  function toastAdded(r) {
+    if (!r.boards && !r.cards) UI.toast('В облаке нет ничего нового');
+    else UI.toast(`Из облака добавлено: досок ${r.boards}, карточек ${r.cards}`);
+  }
+
+  // Кнопка «Добавить новое из облака»: здешнее не трогаем, добавляем то, чего тут нет, и сразу выгружаем результат
+  async function addNew(p) {
+    if (!p.ready()) { UI.toast(p.name + ': ' + I18n.tr('не подключено'), { type: 'error' }); return 'not-ready'; }
+    if (p.busy) return 'busy';
+    p.busy = true; emit();
+    try {
+      const remote = await p.readState();
+      if (!remote || !Store.hasRealBoards(remote)) { UI.toast('В облаке пока пусто'); return 'empty'; }
+      await fetchImages(p, remote);
+      const r = Store.addNewFrom(remote);
+      toastAdded(r);
+      await push(p);
+      p.conflict = false; p.status = 'ok'; p.message = '';
+      return 'added';
+    } catch (e) {
+      console.error(e);
+      if (p.status !== 'needs-login') p.status = 'error';
+      p.message = e.message;
+      UI.toast(p.name + ': ' + e.message, { type: 'error' });
+      return 'error';
+    } finally { p.busy = false; emit(); }
+  }
+
+  /* ================= Полное удаление данных ================= */
+  let wiping = false;
+
+  // Удалить папку «EasyTierLister» на Google Диске вместе со всем содержимым
+  async function wipeDrive() {
+    const G = GDrive;
+    const folders = await G.list(`name='${FOLDER_NAME}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
+    for (const f of folders) await G.req(API + '/' + f.id, { method: 'DELETE' });
+    G.folderId = G.stateId = null; G.imgIndex = null;
+  }
+
+  // opts: { drive, google, folder } - что удалить кроме данных внутри приложения (они удаляются всегда)
+  async function wipe(opts = {}) {
+    wiping = true;
+    const errors = [];
+    const step = async (name, fn) => { try { await fn(); } catch (e) { console.error(e); errors.push(name + ': ' + e.message); } };
+    if (opts.drive && GDrive.ready()) await step('Google Диск', wipeDrive);
+    if (opts.folder) {
+      if (Native.available && Disk.path) await step('Папка', () => Native.call('removeAppFiles', { path: Disk.path }));
+      else if (!Native.available && Folder.handle && Folder.handle.removeEntry) {
+        await step('Папка', async () => {
+          try { await Folder.handle.removeEntry(STATE_FILE); } catch (e) { if (e.name !== 'NotFoundError') throw e; }
+          try { await Folder.handle.removeEntry('images', { recursive: true }); } catch (e) { if (e.name !== 'NotFoundError') throw e; }
+        });
+      }
+    }
+    if (opts.google && GDrive.status !== 'off') await step('Google', () => GDrive.disconnect());
+    await step('Данные', async () => { try { Store.flush(); } catch (e) { /* ignore */ } await DB.destroy(); });
+    try { localStorage.clear(); sessionStorage.clear(); } catch (e) { /* ignore */ }
+    return errors;
+  }
+
+  /* ================= Автосинхронизация ================= */
+  const schedulers = new Map();
+  function scheduleFor(p) {
+    if (!schedulers.has(p.key)) schedulers.set(p.key, U.debounce(() => runSync(p), p.key === 'folder' ? 1500 : 6000));
+    schedulers.get(p.key)();
+  }
+
+  async function onLocalSaved() {
+    for (const p of providers) {
+      if (p.key === 'gdrive' && !p.auto) continue;
+      if (!p.ready() || p.conflict) continue;
+      const base = await DB.get('kv', p.key + ':base');
+      if (Store.get().updatedAt === base) continue;
+      scheduleFor(p);
+    }
+  }
+
+  async function checkRemote() {
+    for (const p of providers) {
+      if (p.key === 'gdrive' && !p.auto) continue;
+      if (p.ready() && !p.busy && !p.conflict) await runSync(p);
+    }
+  }
+
+  async function init() {
+    if (Native.available) await Disk.init(); else if (!Tg.available) await Folder.init();
+    await GDrive.init();
+    Store.onSaved(onLocalSaved);
+    if (Native.available ? Disk.ready() : Folder.ready()) runSync(Native.available ? Disk : Folder);
+    let lastFocus = Date.now();
+    window.addEventListener('focus', () => { if (Date.now() - lastFocus > 15000) { lastFocus = Date.now(); checkRemote(); } });
+    setInterval(checkRemote, 90000);
+  }
+
+  function overallStatus() {
+    const active = providers.filter(p => p.status !== 'off');
+    if (!active.length) return 'local';
+    if (active.some(p => p.busy)) return 'busy';
+    if (active.some(p => p.status === 'conflict' || p.status === 'error' || p.status === 'needs-permission' || p.status === 'needs-login')) return 'warn';
+    return 'ok';
+  }
+
+  return {
+    init, onStatus, exportFile, importFile, makeBundle, Folder, GDrive, Disk, Native, Tg, join, providers, overallStatus,
+    sync: (p, interactive = true) => runSync(p, { interactive }), addNew, wipe,
+  };
+})();

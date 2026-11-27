@@ -1,0 +1,6 @@
+*.exe
+launcher/sdk/
+launcher/obj/
+launcher/build.rsp
+launcher/google-client.json
+client_secret*.json

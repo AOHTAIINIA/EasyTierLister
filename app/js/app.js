@@ -1,0 +1,1838 @@
+'use strict';
+/* Основной интерфейс приложения. */
+const App = (() => {
+  const { h, ic, G } = U;
+  const $ = s => document.querySelector(s);
+
+  const APP_VERSION = '1.3.0';
+  const BOT_URL = 'https://t.me/EasyTierLister_bot';
+  const RELEASES_URL = 'https://github.com/AOHTAIINIA/EasyTierLister/releases/latest';
+
+  // Внешняя ссылка: в Telegram открываем средствами Telegram, иначе в браузере
+  function extLink(href, text) {
+    return h('a', { href, target: '_blank', rel: 'noopener noreferrer', onClick: e => {
+      const w = window.Telegram && Telegram.WebApp;
+      if (w && w.initData) { e.preventDefault(); if (/^https:\/\/t\.me\//.test(href)) w.openTelegramLink(href); else w.openLink(href); }
+    } }, text);
+  }
+  let view = 'board';           // 'board' | 'battle'
+  let battleCtl = null;
+  let battleOpts = {};
+  let filterQ = '';
+  let matchSet = null;
+  let hoverZone = 'pool';
+  let renderQueued = false;
+  let pendingReasons = new Set();
+  let lastBoardId = null;
+  let suggestState = { items: [], index: -1, token: '' };
+
+  // Кэши для плавной перерисовки: карточки и тиры создаются один раз и потом только переставляются
+  const cardCache = new Map();   // itemId -> { sig, el }
+  const tierCache = new Map();   // tierId -> { el, zone, ... }
+  const sigs = {};               // подписи блоков: если не изменились - блок не перерисовывается
+  let viewSeg = null, addTierBtn = null, poolEmpty = null;
+  let abLast = { key: '', value: 0 };
+
+  const motion = () => document.documentElement.dataset.motion || 'full';
+  const mqDark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+
+  const BG_PRESETS = {
+    none: { name: 'Нет', css: 'none' },
+    aurora: { name: 'Аврора', css: 'radial-gradient(1100px 700px at 0% 0%, rgba(124,92,255,.38), transparent 60%), radial-gradient(900px 650px at 100% 0%, rgba(0,200,190,.22), transparent 60%), radial-gradient(900px 700px at 50% 110%, rgba(255,80,160,.16), transparent 60%)' },
+    sunset: { name: 'Закат', css: 'radial-gradient(1000px 700px at 20% -10%, rgba(255,120,80,.40), transparent 60%), radial-gradient(900px 600px at 100% 30%, rgba(255,60,120,.25), transparent 60%), linear-gradient(180deg, rgba(60,20,60,.35), transparent)' },
+    ocean: { name: 'Океан', css: 'radial-gradient(1200px 800px at 80% -20%, rgba(0,150,255,.35), transparent 60%), radial-gradient(900px 700px at 0% 100%, rgba(0,220,200,.20), transparent 60%)' },
+    forest: { name: 'Лес', css: 'radial-gradient(1100px 700px at 10% 0%, rgba(60,200,120,.30), transparent 60%), radial-gradient(800px 600px at 100% 80%, rgba(180,220,60,.15), transparent 60%)' },
+    candy: { name: 'Конфета', css: 'radial-gradient(900px 600px at 0% 0%, rgba(255,120,200,.35), transparent 60%), radial-gradient(900px 600px at 100% 0%, rgba(120,180,255,.35), transparent 60%), radial-gradient(900px 600px at 50% 100%, rgba(255,230,120,.18), transparent 60%)' },
+    ember: { name: 'Угли', css: 'radial-gradient(1000px 600px at 50% 120%, rgba(255,90,30,.35), transparent 60%), radial-gradient(800px 500px at 0% 0%, rgba(255,180,60,.12), transparent 60%)' },
+    grid: { name: 'Сетка', css: 'linear-gradient(rgba(140,130,255,.10) 1px, transparent 1px), linear-gradient(90deg, rgba(140,130,255,.10) 1px, transparent 1px), radial-gradient(900px 600px at 50% 0%, rgba(124,92,255,.25), transparent 70%)', size: '32px 32px, 32px 32px, auto' },
+    dots: { name: 'Точки', css: 'radial-gradient(rgba(255,255,255,.10) 1.2px, transparent 1.4px), radial-gradient(1000px 700px at 100% 0%, rgba(255,100,150,.2), transparent 60%)', size: '18px 18px, auto' },
+  };
+
+  /* ================= Рендер ================= */
+  function scheduleRender(reason) {
+    pendingReasons.add(reason || 'update');
+    if (renderQueued) return;
+    renderQueued = true;
+    requestAnimationFrame(() => {
+      renderQueued = false;
+      const rs = pendingReasons;
+      pendingReasons = new Set();
+      render(rs);
+    });
+  }
+
+  function applyTheme() {
+    const t = Store.get().settings.theme || 'dark';
+    document.documentElement.dataset.theme = t === 'system' ? (mqDark && !mqDark.matches ? 'light' : 'dark') : t;
+  }
+
+  /* ---------- плавные перемещения (FLIP) ---------- */
+  const FLIP_SEL = '#tiers > .tier, #tiers > .add-tier, #pool-wrap, #tiers .card, #pool-items > .card';
+  function snapshot() {
+    const els = document.querySelectorAll(FLIP_SEL);
+    if (els.length > 700) return null;
+    const m = new Map();
+    els.forEach(el => { if (el.offsetParent !== null) m.set(el, el.getBoundingClientRect()); });
+    return m;
+  }
+  function playFlip(before, reasons) {
+    const popNew = before.size > 0 && !reasons.has('replace') && !reasons.has('active');
+    const deltas = new Map();
+    const ease = 'cubic-bezier(.2,.8,.2,1)';
+    document.querySelectorAll('#tiers > .tier, #tiers > .add-tier, #pool-wrap').forEach(el => {
+      const r0 = before.get(el);
+      if (!r0) return;
+      const r1 = el.getBoundingClientRect();
+      const dx = r0.left - r1.left, dy = r0.top - r1.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+      deltas.set(el, [dx, dy]);
+      el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }], { duration: 300, easing: ease });
+    });
+    document.querySelectorAll('#tiers .card, #pool-items > .card').forEach(el => {
+      if (el.offsetParent === null) return;
+      const r0 = before.get(el);
+      if (!r0) {
+        if (popNew) el.animate([{ opacity: 0, transform: 'scale(.8)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 260, easing: 'cubic-bezier(.2,.9,.3,1.25)' });
+        return;
+      }
+      const r1 = el.getBoundingClientRect();
+      const host = el.closest('.tier, #pool-wrap');
+      const pd = (host && deltas.get(host)) || [0, 0];
+      const dx = r0.left - r1.left - pd[0], dy = r0.top - r1.top - pd[1];
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+      el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }], { duration: 320, easing: ease });
+    });
+  }
+  function animateIn(...sels) {
+    if (motion() === 'off') return;
+    sels.forEach(s => {
+      const el = typeof s === 'string' ? $(s) : s;
+      if (!el) return;
+      el.classList.remove('anim-in');
+      void el.offsetWidth;
+      el.classList.add('anim-in');
+    });
+  }
+  function countTo(el, from, to) {
+    if (motion() !== 'full' || from === to) { el.textContent = String(to); return; }
+    const t0 = performance.now(), dur = 450;
+    el.textContent = String(from);
+    const step = now => {
+      const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      el.textContent = String(Math.round(from + (to - from) * e));
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+  function reconcile(container, nodes) {
+    const want = new Set(nodes);
+    for (const ch of [...container.children]) if (!want.has(ch)) ch.remove();
+    nodes.forEach((n, i) => { const cur = container.children[i]; if (cur !== n) container.insertBefore(n, cur || null); });
+  }
+
+  function render(reasons = new Set(['init'])) {
+    const s = Store.get();
+    const b = Store.board();
+    applyTheme();
+    document.body.classList.toggle('sidebar-hidden', !s.settings.sidebar);
+    const first = lastBoardId === null;
+    const boardChanged = !first && lastBoardId !== b.id;
+    if (lastBoardId !== b.id) { cardCache.clear(); tierCache.clear(); }
+    lastBoardId = b.id;
+    const before = (!first && !boardChanged && view === 'board' && motion() === 'full' && !reasons.has('init')) ? snapshot() : null;
+    const main = $('#main');
+    main.style.setProperty('--accent', b.accent || '#6EDC9C');
+    main.style.setProperty('--card', (b.cardSize || 96) + 'px');
+    main.style.setProperty('--label-w', (b.labelWidth || 96) + 'px');
+    main.dataset.captions = b.captions || 'always';
+    main.dataset.labels = b.labelStyle || 'soft';
+    renderSidebar(s);
+    renderBg(b);
+    renderHeader(b);
+    renderTiers(b);
+    renderPool(b);
+    renderChips(b);
+    renderSyncState();
+    applyFilter();
+    const fm = s.settings.filterMode || 'dim';
+    const fmSeg = $('#filter-mode');
+    fmSeg.style.setProperty('--seg-i', fm === 'hide' ? 1 : 0);
+    fmSeg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.mode === fm));
+    if (view === 'battle' && (!battleCtl || battleCtl.boardId !== b.id)) { if (battleCtl) battleOpts = {}; mountBattle(); }
+    $('#view-board').classList.toggle('hidden', view !== 'board');
+    $('#view-battle').classList.toggle('hidden', view !== 'battle');
+    renderActionBar();
+    document.title = b.title + ' · EasyTierLister';
+    if (before) playFlip(before, reasons);
+    if (boardChanged) animateIn('#board-header', view === 'board' ? '#view-board' : '#view-battle');
+  }
+
+  /* ---------- вкладки «Тирлист | Битва» и нижняя панель ---------- */
+  function setView(v, opts = {}) {
+    const changed = v !== view;
+    view = v;
+    if (v === 'battle') { battleOpts = opts; mountBattle(); }
+    else if (battleCtl) { battleCtl.destroy(); battleCtl = null; }
+    $('#board-scroll').scrollTo({ top: 0, behavior: motion() === 'full' ? 'smooth' : 'auto' });
+    render();
+    if (changed) animateIn(v === 'board' ? '#view-board' : '#view-battle');
+  }
+
+  function updateViewSeg() {
+    if (!viewSeg) {
+      viewSeg = h('div', { class: 'segment slide', style: { '--seg-n': 2 } },
+        h('button', { dataset: { v: 'board' }, onClick: () => setView('board') }, 'Тирлист'),
+        h('button', { dataset: { v: 'battle' }, onClick: () => openBattle() }, 'Битва'));
+    }
+    viewSeg.style.setProperty('--seg-i', view === 'battle' ? 1 : 0);
+    viewSeg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === view));
+    return viewSeg;
+  }
+
+  function openBattle(scopeIds, scopeLabel) { setView('battle', scopeIds ? { scopeIds, scopeLabel } : {}); }
+
+  function mountBattle() {
+    if (battleCtl) battleCtl.destroy();
+    battleCtl = Battle.mount($('#view-battle'), Object.assign({}, battleOpts, {
+      onChange: () => renderActionBar(),
+      onDone: () => setView('board'),
+    }));
+  }
+
+  function renderActionBar() {
+    const bar = $('#action-bar');
+    const b = Store.board();
+    const battle = view === 'battle' && battleCtl;
+    const st = battle ? battleCtl.stats() : null;
+    const total = Object.keys(b.items).length;
+    const value = battle ? st.total : total - b.pool.length;
+    const sig = JSON.stringify([view, b.id, value, battle ? st.target : total]);
+    if (sigs.ab === sig) return;
+    sigs.ab = sig;
+    const key = view + ':' + b.id;
+    const num = h('b', { class: 'ab-num' });
+    if (abLast.key === key) countTo(num, abLast.value, value); else num.textContent = String(value);
+    abLast = { key, value };
+    bar.innerHTML = '';
+    if (battle) {
+      bar.append(
+        h('div', { class: 'ab-stat' }, h('div', { class: 'ab-label' }, 'Сыграно боёв'), h('div', { class: 'ab-value' }, num, h('span', null, ` из ~${st.target}`))),
+        h('div', { class: 'spacer' }),
+        h('button', { class: 'btn big', onClick: () => battleCtl.reset() }, 'Сбросить рейтинг'),
+        h('button', { class: 'btn big', onClick: () => setView('board') }, 'К тирлисту'),
+        h('button', { class: 'btn primary big', onClick: () => battleCtl.distribute() }, ic(G.list), ' Разложить по тирам'));
+      return;
+    }
+    bar.append(
+      h('div', { class: 'ab-stat' }, h('div', { class: 'ab-label' }, 'Разобрано'), h('div', { class: 'ab-value' }, num, h('span', null, ` из ${total}`))),
+      h('div', { class: 'spacer' }),
+      h('button', { class: 'btn big', title: 'Добавить картинки с диска', onClick: async () => { const files = await U.pickFiles('image/*', true); if (files.length) addImages(files, 'pool'); } }, ic(G.pic), ' Картинки'),
+      h('button', { class: 'btn big', title: 'Новая карточка (N)', onClick: () => addEmptyCard() }, ic(G.add), ' Карточка'),
+      h('button', { class: 'btn primary big', title: 'Битва карточек (B)', onClick: () => openBattle(matchSet && matchSet.size >= 2 ? [...matchSet] : null, 'По фильтру') }, ic(G.bolt), ' Битва'));
+  }
+
+  function renderSidebar(s) {
+    const sig = JSON.stringify([s.activeId, s.boards.map(b => [b.id, b.title, b.icon, b.cover, Object.keys(b.items).length])]);
+    if (sigs.sidebar === sig) return;
+    sigs.sidebar = sig;
+    const list = $('#board-list');
+    list.innerHTML = '';
+    s.boards.forEach(b => {
+      const cnt = Object.keys(b.items).length;
+      const cov = Img.urlSync(b.cover);
+      list.appendChild(h('button', {
+        class: 'board-link' + (b.id === s.activeId ? ' active' : ''), title: b.title,
+        onClick: () => { Store.setActive(b.id); document.body.classList.remove('sidebar-open'); },
+      },
+        h('span', { class: 'bl-thumb', style: cov ? { backgroundImage: `url("${cov}")` } : null }, cov ? null : ic(U.boardIcon(b))),
+        h('span', { class: 'bl-text' },
+          h('span', { class: 'bl-title', textContent: b.title || I18n.tr('Без названия') }),
+          h('span', { class: 'bl-sub' }, cnt + ' ' + U.plural(cnt, 'карточка', 'карточки', 'карточек')))));
+    });
+  }
+
+  function iconPicker(anchor, current, onPick) {
+    UI.menu(anchor, [
+      { header: 'Выберите значок' },
+      { el: h('div', { class: 'icon-grid' }, Object.entries(U.BOARD_ICONS).map(([k, g]) =>
+        h('button', { class: 'icon-pick' + (k === current ? ' on' : ''), title: k, onClick: () => { onPick(k); UI.closeMenu(); } }, ic(g)))) },
+    ]);
+  }
+
+  function renderBg(b) {
+    const bg = b.bg || {};
+    const imgEl = $('#bg-img'), shade = $('#bg-shade');
+    const url = Img.urlSync(bg.image);
+    $('#board-bg').style.backgroundColor = bg.color || '';
+    if (url) {
+      imgEl.style.backgroundImage = `url("${url}")`;
+      imgEl.style.backgroundSize = 'cover';
+      imgEl.style.backgroundPosition = 'center';
+      imgEl.style.filter = bg.blur ? `blur(${bg.blur}px)` : '';
+      imgEl.style.transform = bg.blur ? 'scale(1.06)' : '';
+      shade.style.opacity = String(bg.dim == null ? 0.6 : bg.dim);
+    } else {
+      const p = BG_PRESETS[bg.preset] || BG_PRESETS.none;
+      imgEl.style.backgroundImage = p.css;
+      imgEl.style.backgroundSize = p.size || '';
+      imgEl.style.backgroundPosition = '';
+      imgEl.style.filter = ''; imgEl.style.transform = '';
+      shade.style.opacity = '0';
+    }
+  }
+
+  function editable(text, { cls, placeholder, onCommit, tag = 'div', multiline = false }) {
+    const el = h(tag, { class: cls, contenteditable: 'plaintext-only', spellcheck: 'false', 'data-ph': placeholder || '', textContent: text || '' });
+    el.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && (!multiline || !e.shiftKey)) { e.preventDefault(); el.blur(); }
+      if (e.key === 'Escape') { el.textContent = text || ''; el.blur(); e.stopPropagation(); }
+    });
+    el.addEventListener('blur', () => {
+      const v = el.textContent.replace(/\s+$/, '');
+      if (v !== (text || '')) onCommit(v);
+    });
+    el.addEventListener('paste', e => {
+      // вставляем только текст
+      const t = e.clipboardData.getData('text/plain');
+      if (!t) return;
+      e.preventDefault();
+      document.execCommand('insertText', false, multiline ? t : t.replace(/\s+/g, ' '));
+    });
+    return el;
+  }
+
+  function renderHeader(b) {
+    const el = $('#board-header');
+    el.classList.add('board-header');
+    el.classList.toggle('compact', view === 'battle');
+    updateViewSeg();
+    const coverUrl = Img.urlSync(b.cover);
+    const count = Object.keys(b.items).length;
+    const rated = Object.values(b.items).filter(i => i.battles > 0).length;
+    const sig = JSON.stringify([b.id, b.title, b.subtitle, b.icon, b.cover, !!coverUrl, b.coverPos, b.coverHeight, b.description, count, b.tiers.length, rated]);
+    if (sigs.header === sig) return;
+    // не мешаем, пока пользователь редактирует заголовок этой же доски
+    const ae = document.activeElement;
+    if (sigs.headerBoard === b.id && ae && ae.isContentEditable && el.contains(ae)) return;
+    sigs.header = sig;
+    sigs.headerBoard = b.id;
+    el.innerHTML = '';
+    if (coverUrl) {
+      el.appendChild(h('div', { class: 'cover-card h-' + (b.coverHeight || 'm'), style: { backgroundImage: `url("${coverUrl}")`, backgroundPosition: `center ${b.coverPos == null ? 50 : b.coverPos}%` } },
+        h('button', { class: 'btn small glass cover-edit', onClick: () => openDesign() }, ic(G.edit), ' Обложка')));
+    }
+    el.appendChild(h('div', { class: 'hero' },
+      h('div', { class: 'hero-text' },
+        h('div', { class: 'eyebrow' },
+          h('button', { class: 'menu-toggle icon-btn sm', title: 'Доски', onClick: () => document.body.classList.toggle('sidebar-open') }, ic(G.menu)),
+          h('button', { class: 'emoji-chip', title: 'Сменить значок', onClick: e => iconPicker(e.currentTarget, U.boardIconKey(b), k => Store.updateBoard({ icon: k })) }, ic(U.boardIcon(b))),
+          h('span', null, `${count} ${U.plural(count, 'карточка', 'карточки', 'карточек')} · ${b.tiers.length} ${U.plural(b.tiers.length, 'тир', 'тира', 'тиров')}` + (rated ? ` · ${rated} в рейтинге` : ''))),
+        editable(b.title, { cls: 'board-title', placeholder: 'Название тирлиста', tag: 'h1', onCommit: v => Store.updateBoard({ title: v.trim() || 'Без названия' }) }),
+        editable(b.subtitle, { cls: 'board-subtitle', placeholder: 'Добавить подзаголовок', onCommit: v => Store.updateBoard({ subtitle: v.trim() }) }),
+        b.description ? h('p', { class: 'board-desc' }, b.description) : null),
+      h('div', { class: 'hero-side' },
+        h('div', { class: 'hero-actions' },
+          h('button', { class: 'icon-btn', title: 'Оформление: обложка, фон, цвета', onClick: () => openDesign() }, ic(G.color)),
+          h('button', { class: 'icon-btn', title: 'Ещё', onClick: e => boardMenu(e.currentTarget, Store.board()) }, ic(G.more))),
+        updateViewSeg())));
+  }
+
+  function boardMenu(anchor, b) {
+    UI.menu(anchor, [
+      { icon: G.color, label: 'Оформление, обложка и фон', onClick: openDesign },
+      { icon: G.copy, label: 'Дублировать доску', onClick: () => { Store.duplicateBoard(b.id); UI.toast('Доска продублирована'); } },
+      { icon: G.merge, label: 'Объединить с другими…', onClick: () => openMerge([b.id]) },
+      'sep',
+      { icon: G.pic, label: 'Скачать как PNG', onClick: () => exportPng(b) },
+      { icon: G.download, label: 'Экспорт доски (.json)', onClick: () => Sync.exportFile([b.id]) },
+      'sep',
+      { icon: G.up, label: 'Переместить выше в списке', onClick: () => Store.moveBoard(b.id, -1) },
+      { icon: G.down, label: 'Переместить ниже в списке', onClick: () => Store.moveBoard(b.id, 1) },
+      'sep',
+      { icon: G.del, label: 'Удалить доску', danger: true, onClick: async () => {
+        if (await UI.confirm(`Удалить доску «${b.title}» со всеми карточками? Это можно отменить через Ctrl+Z.`, { ok: 'Удалить', danger: true })) {
+          Store.deleteBoard(b.id);
+          UI.toast('Доска удалена', { action: { label: 'Отменить', fn: () => Store.undo() } });
+        }
+      } },
+    ], { align: 'right' });
+  }
+
+  /* ---------- тиры: строки создаются один раз и только обновляются ---------- */
+  function ensureTierRow(t) {
+    let c = tierCache.get(t.id);
+    if (c) return c;
+    const tid = t.id;
+    c = { label: null, labelText: null, color: null };
+    c.count = h('span', { class: 'tl-count' });
+    c.labelBox = h('div', { class: 'tier-label' }, c.count);
+    c.zone = h('div', { class: 'tier-items dropzone', dataset: { zone: tid } });
+    c.up = h('button', { class: 'icon-btn sm', title: 'Выше', onClick: () => Store.moveTier(tid, -1) }, ic(G.up));
+    c.down = h('button', { class: 'icon-btn sm', title: 'Ниже', onClick: () => Store.moveTier(tid, 1) }, ic(G.down));
+    const menuBtn = h('button', { class: 'icon-btn sm', title: 'Настройки тира', onClick: e => { const x = Store.board().tiers.find(q => q.id === tid); if (x) tierMenu(e.currentTarget, x); } }, ic(G.more));
+    c.el = h('div', { class: 'tier', dataset: { tier: tid } }, c.labelBox, c.zone, h('div', { class: 'tier-tools' }, c.up, menuBtn, c.down));
+    tierCache.set(tid, c);
+    return c;
+  }
+
+  function updateTierRow(c, t, i, n) {
+    if (c.color !== t.color) {
+      c.el.style.setProperty('--tc', t.color);
+      c.el.style.setProperty('--tfg', U.contrastText(t.color));
+      c.color = t.color;
+    }
+    if (c.labelText !== t.label && !(c.label && c.label === document.activeElement)) {
+      const tid = t.id;
+      const nl = editable(t.label, { cls: 'tl-text', placeholder: '?', onCommit: v => Store.updateTier(tid, { label: v.trim() || '?' }) });
+      if (c.label) c.label.replaceWith(nl); else c.labelBox.insertBefore(nl, c.count);
+      c.label = nl;
+      c.labelText = t.label;
+    }
+    c.count.textContent = t.items.length ? String(t.items.length) : '';
+    c.up.disabled = i === 0;
+    c.down.disabled = i === n - 1;
+  }
+
+  function renderTiers(b) {
+    const wrap = $('#tiers');
+    if (!addTierBtn) addTierBtn = h('button', { class: 'add-tier', onClick: () => Store.addTier() }, ic(G.add), ' Добавить тир');
+    const rows = b.tiers.map((t, i) => {
+      const c = ensureTierRow(t);
+      updateTierRow(c, t, i, b.tiers.length);
+      reconcile(c.zone, t.items.filter(id => b.items[id]).map(id => getCard(b.items[id])));
+      return c.el;
+    });
+    for (const id of [...tierCache.keys()]) if (!b.tiers.some(t => t.id === id)) tierCache.delete(id);
+    reconcile(wrap, [...rows, addTierBtn]);
+  }
+
+  function tierMenu(anchor, t) {
+    const pal = Store.TIER_PALETTES.classic.colors.concat(Store.TIER_PALETTES.neon.colors.slice(0, 5), Store.TIER_PALETTES.mono.colors.slice(0, 5));
+    const colorInp = h('input', { type: 'color', value: /^#[\da-f]{6}$/i.test(t.color) ? t.color : '#888888', onInput: e => Store.updateTier(t.id, { color: e.target.value }, 'tiercolor:' + t.id) });
+    UI.menu(anchor, [
+      { header: 'Цвет тира' },
+      { el: h('div', { class: 'swatches' }, pal.map(c => h('button', { class: 'sw' + (c === t.color ? ' on' : ''), style: { background: c }, onClick: () => { Store.updateTier(t.id, { color: c }); UI.closeMenu(); } })), h('label', { class: 'sw custom', title: 'Свой цвет' }, colorInp, '…')) },
+      'sep',
+      { icon: G.edit, label: 'Переименовать', onClick: async () => { const v = await UI.prompt('Название тира', t.label, { title: 'Тир' }); if (v != null) Store.updateTier(t.id, { label: v.trim() || '?' }); } },
+      { icon: G.add, label: 'Вставить тир ниже', onClick: () => Store.addTier(I18n.t('Новый'), t.id) },
+      { icon: G.bolt, label: 'Битва внутри тира', disabled: t.items.length < 2, onClick: () => openBattle(t.items.slice(), 'Тир ' + t.label) },
+      { icon: G.download, label: 'Вернуть карточки в неразобранное', disabled: !t.items.length, onClick: () => Store.clearTier(t.id) },
+      'sep',
+      { icon: G.del, label: 'Удалить тир', danger: true, onClick: () => { Store.deleteTier(t.id); UI.toast('Тир удалён, карточки перенесены в неразобранное', { action: { label: 'Отменить', fn: () => Store.undo() } }); } },
+    ]);
+  }
+
+  function renderPool(b) {
+    $('#pool-count').textContent = b.pool.length ? String(b.pool.length) : '';
+    const zone = $('#pool-items');
+    if (!poolEmpty) poolEmpty = h('div', { class: 'pool-empty' }, h('b', null, 'Ctrl+V'), ': вставить картинку или ссылку. Можно перетащить файлы сюда или вписать название выше');
+    const ids = b.pool.filter(id => b.items[id]);
+    reconcile(zone, ids.length ? ids.map(id => getCard(b.items[id])) : [poolEmpty]);
+    for (const id of [...cardCache.keys()]) if (!b.items[id]) cardCache.delete(id);
+  }
+
+  // Карточка пересоздаётся, только если изменилось то, что на ней видно
+  function cardSig(it) {
+    return [it.title, it.image, it.imageUrl, (it.note || '').trim() ? 1 : 0, it.links[0] ? it.links[0].url : '',
+      it.tags.map(id => { const t = Store.tag(id); return t ? t.color : ''; }).join(',')].join('\u0001');
+  }
+  function getCard(it) {
+    const sig = cardSig(it);
+    const c = cardCache.get(it.id);
+    if (c && c.sig === sig) return c.el;
+    const el = cardEl(it);
+    cardCache.set(it.id, { sig, el });
+    return el;
+  }
+
+  function cardEl(it) {
+    const hasImg = !!(it.image || it.imageUrl);
+    const el = h('div', {
+      class: 'card' + (hasImg ? ' has-img' : ' text-only'), draggable: 'true', tabindex: '0', dataset: { id: it.id },
+      style: hasImg ? null : { '--hue': U.hashHue(it.title || it.id) },
+    });
+    if (hasImg) {
+      const img = h('img', { alt: it.title || '', draggable: 'false', loading: 'lazy', decoding: 'async' });
+      img.addEventListener('error', () => el.classList.add('img-broken'));
+      Img.attach(img, it.image, it.imageUrl);
+      el.appendChild(img);
+    }
+    const title = it.title || (hasImg ? '' : I18n.tr('Без названия'));
+    if (title) el.appendChild(h('div', { class: 'cap', textContent: title }));
+    const badges = [];
+    if (it.note && it.note.trim()) badges.push(h('span', { class: 'bdg', title: 'Есть описание' }, ic(G.edit)));
+    if (it.links.length) {
+      const li = U.linkInfo(it.links[0].url);
+      badges.push(h('a', { class: 'bdg link', href: it.links[0].url, target: '_blank', rel: 'noopener noreferrer', draggable: 'false', title: li.service + ': ' + it.links[0].url, onClick: e => e.stopPropagation() }, ic(li.icon)));
+    }
+    if (badges.length) el.appendChild(h('div', { class: 'badges' }, badges));
+    const tags = it.tags.map(id => Store.tag(id)).filter(Boolean);
+    if (tags.length) el.appendChild(h('div', { class: 'tag-dots' }, tags.slice(0, 6).map(t => h('i', { style: { background: t.color } }))));
+    return el;
+  }
+
+  function tipContent(it) {
+    const b = Store.board();
+    const loc = Store.locate(b, it.id);
+    const tags = it.tags.map(id => Store.tag(id)).filter(Boolean);
+    return h('div', { class: 'tip-inner' },
+      h('div', { class: 'tip-title' }, it.title || 'Без названия'),
+      h('div', { class: 'tip-meta' },
+        loc && loc.tier ? h('span', { class: 'pill-badge', style: { '--c': loc.tier.color } }, loc.tier.label) : h('span', { class: 'pill-badge muted-b' }, 'не разобрано'),
+        it.battles ? h('span', { class: 'muted' }, `рейтинг ${it.rating} · ${it.wins}-${it.losses}`) : null),
+      tags.length ? h('div', { class: 'tip-tags' }, tags.map(t => h('span', { class: 'tag', style: { '--c': t.color } }, '#' + t.name))) : null,
+      it.note ? h('div', { class: 'tip-note' }, it.note.length > 420 ? it.note.slice(0, 420) + '…' : it.note) : null,
+      it.links.length ? h('div', { class: 'tip-links' }, it.links.slice(0, 4).map(l => { const li = U.linkInfo(l.url); return h('div', null, ic(li.icon), ' ', l.title || li.service); })) : null,
+      h('div', { class: 'tip-hint' }, 'Нажмите, чтобы открыть, или перетащите'));
+  }
+
+  function renderChips(b) {
+    const wrap = $('#filter-chips');
+    const s = Store.get();
+    const counts = {};
+    Object.values(b.items).forEach(it => it.tags.forEach(t => { counts[t] = (counts[t] || 0) + 1; }));
+    const used = s.tags.filter(t => counts[t.id]).sort((a, c) => counts[c.id] - counts[a.id]);
+    const sig = JSON.stringify([filterQ, s.savedFilters.map(f => [f.id, f.name, f.q]), used.map(t => [t.id, t.name, t.color, counts[t.id]])]);
+    if (sigs.chips === sig) return;
+    sigs.chips = sig;
+    wrap.innerHTML = '';
+    s.savedFilters.forEach(f => wrap.appendChild(h('span', { class: 'chip saved' + (filterQ.trim() === f.q.trim() ? ' on' : '') },
+      h('button', { class: 'chip-main', title: f.q, onClick: () => setFilter(filterQ.trim() === f.q.trim() ? '' : f.q) }, ic(G.starFill), ' ', h('span', { textContent: f.name })),
+      h('button', { class: 'chip-x', title: 'Удалить сохранённый фильтр', onClick: () => Store.deleteFilter(f.id) }, '×'))));
+    used.forEach(t => {
+      const tok = tagToken(t.name);
+      const on = hasToken(filterQ, tok), off = hasToken(filterQ, '-' + tok);
+      wrap.appendChild(h('button', {
+        class: 'chip tagchip' + (on ? ' on' : '') + (off ? ' off' : ''), style: { '--c': t.color },
+        title: 'Клик: показать с тегом. Shift+клик: скрыть с тегом',
+        onClick: e => toggleToken(tok, e.shiftKey),
+      }, '#' + t.name, h('span', { class: 'chip-n' }, counts[t.id])));
+    });
+  }
+
+  const tagToken = name => /\s/.test(name) ? `#"${name}"` : '#' + name;
+  const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const hasToken = (q, tok) => new RegExp('(^|\\s)' + escRe(tok) + '(?=\\s|$)', 'i').test(q);
+  function toggleToken(tok, neg) {
+    let q = filterQ;
+    const pos = tok, ng = '-' + tok;
+    const had = hasToken(q, neg ? ng : pos);
+    q = q.replace(new RegExp('(^|\\s)-?' + escRe(tok) + '(?=\\s|$)', 'gi'), ' ').replace(/\s+/g, ' ').trim();
+    if (!had) q = (q + ' ' + (neg ? ng : pos)).trim();
+    setFilter(q);
+  }
+
+  /* ================= Фильтр ================= */
+  function setFilter(q) {
+    filterQ = q;
+    const inp = $('#filter');
+    if (inp.value !== q) inp.value = q;
+    $('#filter-clear').classList.toggle('hidden', !q);
+    applyFilter();
+    renderChips(Store.board());
+  }
+
+  function applyFilter() {
+    const b = Store.board();
+    const parsed = Filter.parse(filterQ);
+    matchSet = parsed.empty ? null : Filter.run(parsed, b);
+    const mode = Store.get().settings.filterMode;
+    document.querySelectorAll('#main .card').forEach(c => {
+      const miss = matchSet && !matchSet.has(c.dataset.id);
+      c.classList.toggle('f-dim', !!miss && mode !== 'hide');
+      c.classList.toggle('f-hide', !!miss && mode === 'hide');
+      c.classList.toggle('f-hit', !!matchSet && !miss);
+    });
+    document.querySelectorAll('#tiers .tier').forEach(row => {
+      const any = !matchSet || row.querySelector('.card.f-hit');
+      row.classList.toggle('f-empty', !any && mode === 'hide');
+    });
+    const info = $('#filter-info');
+    info.innerHTML = '';
+    if (!matchSet) return;
+    const total = Object.keys(b.items).length;
+    info.appendChild(h('span', null, `Найдено ${matchSet.size} из ${total}`));
+    if (matchSet.size >= 2) info.appendChild(h('button', { class: 'link-btn', onClick: () => openBattle([...matchSet], 'По фильтру') }, ic(G.bolt), ' битва среди найденных'));
+    const others = Store.get().boards.filter(x => x.id !== b.id).map(x => ({ x, n: Filter.run(parsed, x).size })).filter(o => o.n > 0);
+    if (others.length) {
+      info.appendChild(h('span', { class: 'muted' }, ' · ещё на досках:'));
+      others.slice(0, 6).forEach(o => info.appendChild(h('button', { class: 'chip small', onClick: () => Store.setActive(o.x.id) }, ic(U.boardIcon(o.x)), h('span', { textContent: `${o.x.title} (${o.n})` }))));
+    }
+  }
+
+  function renderSuggest() {
+    const box = $('#filter-suggest');
+    const inp = $('#filter');
+    if (document.activeElement !== inp) { box.classList.add('hidden'); return; }
+    const res = Filter.suggest(inp.value.slice(0, inp.selectionStart || inp.value.length), Store.board());
+    suggestState = { items: res.items, index: -1, token: res.token };
+    box.innerHTML = '';
+    if (!res.items.length) { box.classList.add('hidden'); return; }
+    res.items.forEach((it, i) => box.appendChild(h('button', {
+      class: 'sg-item', dataset: { i: String(i) },
+      onMouseDown: e => { e.preventDefault(); applySuggestion(i); },
+    }, it.color ? h('i', { class: 'sg-dot', style: { background: it.color } }) : null, h('span', { class: 'sg-label' }, it.label), h('span', { class: 'sg-hint' }, it.hint || ''))));
+    box.classList.remove('hidden');
+  }
+
+  function applySuggestion(i) {
+    const it = suggestState.items[i];
+    if (!it) return;
+    const inp = $('#filter');
+    const caret = inp.selectionStart || inp.value.length;
+    const before = inp.value.slice(0, caret), after = inp.value.slice(caret);
+    const nb = before.slice(0, before.length - suggestState.token.length) + it.insert + (it.partial ? '' : ' ');
+    inp.value = nb + after.replace(/^\S*/, '');
+    inp.setSelectionRange(nb.length, nb.length);
+    setFilter(inp.value);
+    renderSuggest();
+  }
+
+  function filterHelp() {
+    const rows = [
+      ['слово', 'ищет в названии, описании, тегах, ссылках и названии тира; прощает опечатки'],
+      ['"точная фраза"', 'фраза целиком'],
+      ['-слово  или  !слово', 'исключить'],
+      ['#тег   tag:тег   #"тег с пробелом"', 'карточки с тегом (по началу названия)'],
+      ['tier:S   tier:S,A   tier:none', 'в тире / в нескольких / неразобранные'],
+      ['has:link  has:note  has:image  has:tag  has:battle', 'есть ссылка / описание / картинка / теги / битвы'],
+      ['no:note   no:image', 'нет описания / картинки'],
+      ['site:youtube   site:spotify   site:kinopoisk', 'ссылка на сайт или сервис'],
+      ['rating>1100   wins>=3   losses<2   battles=0', 'по результатам битв'],
+      ['title:слово   note:слово', 'искать только в названии / описании'],
+      ['A | B    A OR B    A ИЛИ B', 'любое из условий'],
+    ];
+    UI.modal({
+      title: 'Умный фильтр', wide: true,
+      body: [
+        h('p', { class: 'muted' }, 'Условия через пробел объединяются по «И». Русские ключи тоже работают: тир:, тег:, есть:, нет:, сайт:, рейтинг>, победы>…'),
+        h('table', { class: 'help-table' }, rows.map(([a, c]) => h('tr', null, h('td', null, h('code', null, a)), h('td', null, c)))),
+        h('p', { class: 'muted' }, 'Примеры: ', h('code', null, '#песни tier:S,A -#рэп'), ' · ', h('code', null, 'has:link no:note'), ' · ', h('code', null, '#фильмы | #сериалы rating>1050')),
+        h('p', { class: 'muted' }, 'Кнопка «☆» сохраняет текущий фильтр как быстрый чип. Режим «Затемнять/Скрывать» переключает, как показываются неподходящие карточки.'),
+      ],
+    });
+  }
+
+  /* ================= Перетаскивание ================= */
+  let drag = null;
+  // Плавающая линия-указатель вместо вставки зазора: соседние карточки не прыгают
+  let indicator = null;
+  let dropAt = null; // { zone, before }
+
+  function showIndicator(zone, before) {
+    if (!indicator) { indicator = h('div', { class: 'drop-indicator' }); document.body.appendChild(indicator); }
+    const cards = [...zone.querySelectorAll(':scope > .card')].filter(c => !c.classList.contains('dragging') && c.offsetParent !== null);
+    let x, y, hh;
+    if (before) { const r = before.getBoundingClientRect(); x = r.left - 5; y = r.top; hh = r.height; }
+    else if (cards.length) { const r = cards[cards.length - 1].getBoundingClientRect(); x = r.right + 3; y = r.top; hh = r.height; }
+    else { const r = zone.getBoundingClientRect(); x = r.left + 6; y = r.top + 6; hh = Math.max(24, Math.min(r.height - 12, 120)); }
+    const first = !indicator.classList.contains('on');
+    if (first) indicator.style.transition = 'none';
+    indicator.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    indicator.style.height = Math.round(hh) + 'px';
+    if (first) { void indicator.offsetWidth; indicator.style.transition = ''; }
+    indicator.classList.add('on');
+  }
+  function hideIndicator() { if (indicator) indicator.classList.remove('on'); dropAt = null; }
+  const removePlaceholder = hideIndicator;
+
+  function dropTarget(zone, x, y) {
+    const cards = [...zone.querySelectorAll(':scope > .card')].filter(c => !c.classList.contains('dragging') && c.offsetParent !== null);
+    for (const c of cards) {
+      const r = c.getBoundingClientRect();
+      if (y < r.top) return c;
+      if (y <= r.bottom && x < r.left + r.width / 2) return c;
+    }
+    return null;
+  }
+
+  function modelIndex(zoneId, beforeCard) {
+    const list = Store.zoneList(Store.board(), zoneId);
+    if (!beforeCard) return list.length;
+    const i = list.indexOf(beforeCard.dataset.id);
+    return i < 0 ? list.length : i;
+  }
+
+  function setupDnD() {
+    document.addEventListener('dragstart', e => {
+      const c = e.target.closest && e.target.closest('.card[draggable="true"]');
+      if (!c || !c.closest('#main')) return;
+      drag = { id: c.dataset.id };
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/x-tier-item', c.dataset.id);
+      UI.hideTip();
+      requestAnimationFrame(() => c.classList.add('dragging'));
+      document.body.classList.add('is-dragging');
+    });
+    document.addEventListener('dragend', () => {
+      document.querySelectorAll('.card.dragging').forEach(c => c.classList.remove('dragging'));
+      document.querySelectorAll('.dropzone.over').forEach(z => z.classList.remove('over'));
+      document.body.classList.remove('is-dragging');
+      removePlaceholder();
+      drag = null;
+    });
+    document.addEventListener('dragover', e => {
+      if (UI.top()) { e.preventDefault(); e.dataTransfer.dropEffect = 'none'; return; }
+      const zone = e.target.closest && e.target.closest('.dropzone');
+      e.preventDefault();
+      document.querySelectorAll('.dropzone.over').forEach(z => { if (z !== zone) z.classList.remove('over'); });
+      if (!zone) { removePlaceholder(); e.dataTransfer.dropEffect = drag ? 'none' : 'copy'; return; }
+      zone.classList.add('over');
+      e.dataTransfer.dropEffect = drag ? 'move' : 'copy';
+      const before = dropTarget(zone, e.clientX, e.clientY);
+      if (!dropAt || dropAt.zone !== zone || dropAt.before !== before) {
+        dropAt = { zone, before };
+        showIndicator(zone, before);
+      }
+    });
+    document.addEventListener('drop', async e => {
+      if (UI.top()) { e.preventDefault(); return; }
+      e.preventDefault();
+      const zoneEl = e.target.closest && e.target.closest('.dropzone');
+      const zoneId = zoneEl ? zoneEl.dataset.zone : 'pool';
+      const before = zoneEl ? (dropAt && dropAt.zone === zoneEl ? dropAt.before : dropTarget(zoneEl, e.clientX, e.clientY)) : null;
+      const index = zoneEl ? modelIndex(zoneId, before) : null;
+      removePlaceholder();
+      document.querySelectorAll('.dropzone.over').forEach(z => z.classList.remove('over'));
+      if (drag) { if (zoneEl) Store.moveItem(drag.id, zoneId, index); drag = null; return; }
+      const dt = e.dataTransfer;
+      const files = [...(dt.files || [])].filter(f => f.type.startsWith('image/'));
+      if (files.length) { await addImages(files, zoneId, index); return; }
+      if ([...(dt.files || [])].some(f => /\.json$/i.test(f.name))) { UI.toast('Чтобы импортировать файл, используйте «Хранилище → Импорт»'); return; }
+      const uri = (dt.getData('text/uri-list') || '').split(/\r?\n/).filter(l => l && !l.startsWith('#'));
+      const text = uri.length ? uri.join('\n') : dt.getData('text/plain');
+      if (text) await addFromText(text, zoneId, index);
+    });
+  }
+
+  /* ================= Добавление карточек ================= */
+  function cleanName(name) {
+    if (!name || /^(image|изображение|clipboard|untitled|unknown|blob)(\s*\(\d+\))?\.\w+$/i.test(name)) return '';
+    return name.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[_]+/g, ' ').trim();
+  }
+
+  async function addImages(files, zone = 'pool', index = null) {
+    const items = [];
+    for (const f of files) {
+      try { items.push({ title: cleanName(f.name), image: await Img.save(f) }); }
+      catch (e) { console.error(e); UI.toast('Не удалось обработать картинку ' + (f.name || ''), { type: 'error' }); }
+    }
+    if (!items.length) return [];
+    const ids = Store.addItems(items, zone, index);
+    flashZone(zone);
+    UI.toast(`Добавлено: ${ids.length} ${U.plural(ids.length, 'карточка', 'карточки', 'карточек')}`, { action: { label: 'Отменить', fn: () => Store.undo() } });
+    return ids;
+  }
+
+  async function fetchMeta(url) {
+    const yt = U.youtubeId(url);
+    let ep = null;
+    if (yt) ep = 'https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + yt);
+    else if (/open\.spotify\.com/.test(url)) ep = 'https://open.spotify.com/oembed?url=' + encodeURIComponent(url);
+    else if (/soundcloud\.com/.test(url)) ep = 'https://soundcloud.com/oembed?format=json&url=' + encodeURIComponent(url);
+    else if (/vimeo\.com/.test(url)) ep = 'https://vimeo.com/api/oembed.json?url=' + encodeURIComponent(url);
+    if (ep) {
+      try {
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), 5000);
+        const r = await fetch(ep, { signal: ctrl.signal, referrerPolicy: 'no-referrer' });
+        clearTimeout(t);
+        if (r.ok) { const j = await r.json(); return { title: j.title || '', thumb: j.thumbnail_url || (yt ? `https://i.ytimg.com/vi/${yt}/hqdefault.jpg` : '') }; }
+      } catch (e) { /* нет сети или CORS */ }
+    }
+    return yt ? { title: '', thumb: `https://i.ytimg.com/vi/${yt}/hqdefault.jpg` } : null;
+  }
+
+  async function imageFromRemote(url) {
+    const id = await Img.tryLocalize(url);
+    return id ? { image: id, imageUrl: null } : { image: null, imageUrl: url };
+  }
+
+  async function itemFromLine(line) {
+    if (U.isImageUrl(line)) return Object.assign({ title: U.titleFromUrl(line) }, await imageFromRemote(line));
+    let title = '', url = null;
+    if (U.isUrl(line)) url = line;
+    else {
+      const m = /^(.*?)\s*(?:\||\u2014|\u2013|\s-\s)\s*(https?:\/\/\S+)\s*$/.exec(line);
+      if (m) { title = m[1].trim(); url = m[2]; }
+    }
+    const tags = [];
+    if (!url) {
+      title = line.replace(/(^|\s)#([\p{L}\p{N}_-]+)/gu, (_, sp, t) => { tags.push(t); return sp; }).replace(/\s+/g, ' ').trim();
+      return { title, tagNames: tags };
+    }
+    const meta = await fetchMeta(url);
+    const img = meta && meta.thumb ? await imageFromRemote(meta.thumb) : {};
+    return Object.assign({ title: title || (meta && meta.title) || U.titleFromUrl(url), links: [{ url, title: '' }] }, img);
+  }
+
+  async function addFromText(text, zone = 'pool', index = null) {
+    const lines = String(text).split(/\r?\n/).map(s => s.trim()).filter(Boolean).slice(0, 300);
+    if (!lines.length) return [];
+    const hasUrl = lines.some(U.isUrl);
+    if (hasUrl) UI.toast('Получаю данные по ссылкам…', { timeout: 1500 });
+    const items = await Promise.all(lines.map(itemFromLine));
+    items.forEach(it => {
+      if (it.tagNames) { it.tags = it.tagNames.map(n => Store.ensureTag(n)).filter(Boolean); delete it.tagNames; }
+    });
+    const ids = Store.addItems(items, zone, index);
+    flashZone(zone);
+    UI.toast(`Добавлено: ${ids.length} ${U.plural(ids.length, 'карточка', 'карточки', 'карточек')}`, { action: { label: 'Отменить', fn: () => Store.undo() } });
+    return ids;
+  }
+
+  function flashZone(zone) {
+    requestAnimationFrame(() => {
+      const el = document.querySelector(`.dropzone[data-zone="${zone}"]`);
+      if (el) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
+    });
+  }
+
+  function setupPaste() {
+    document.addEventListener('mouseover', e => {
+      const z = e.target.closest && e.target.closest('#main .dropzone');
+      if (z) hoverZone = z.dataset.zone;
+      else if (e.target.closest && e.target.closest('#main') && !e.target.closest('#tiers, #pool-wrap')) hoverZone = 'pool';
+    });
+    document.addEventListener('paste', async e => {
+      const cd = e.clipboardData;
+      if (!cd) return;
+      const files = [...cd.items].filter(i => i.kind === 'file' && i.type.startsWith('image/')).map(i => i.getAsFile()).filter(Boolean);
+      const top = UI.top();
+      if (top) {
+        if (files.length && top.onPasteImage) { e.preventDefault(); top.onPasteImage(files[0]); }
+        return;
+      }
+      const typing = U.isTyping(e.target);
+      if (files.length) { e.preventDefault(); await addImages(files, typing ? 'pool' : hoverZone); return; }
+      if (typing) return;
+      const text = cd.getData('text/plain');
+      if (text && text.trim()) { e.preventDefault(); await addFromText(text, hoverZone); }
+    });
+  }
+
+  /* ================= Карточка (подробно) ================= */
+  function openItem(id) {
+    const b = Store.board();
+    if (!b.items[id]) return;
+    const order = Store.orderedIds(b).filter(x => !matchSet || matchSet.has(x));
+    const idx = order.indexOf(id);
+    const get = () => Store.board().items[id];
+    const it = get();
+
+    const imgBox = h('div', { class: 'im-image', tabindex: '0', title: 'Кликните и нажмите Ctrl+V, или перетащите картинку' });
+    function renderImg() {
+      imgBox.innerHTML = '';
+      const cur = get();
+      if (cur && (cur.image || cur.imageUrl)) { const img = h('img', { alt: '' }); Img.attach(img, cur.image, cur.imageUrl); imgBox.appendChild(img); }
+      else imgBox.appendChild(h('div', { class: 'im-ph' }, h('div', { class: 'big' }, ic(G.pic)), h('div', null, h('b', null, 'Ctrl+V'), ': вставить картинку'), h('div', { class: 'muted small' }, 'или перетащите файл сюда')));
+    }
+    async function setImageFile(file) {
+      try { const imgId = await Img.save(file); Store.updateItem(id, { image: imgId, imageUrl: null }); renderImg(); }
+      catch (e) { UI.toast('Не удалось обработать картинку', { type: 'error' }); }
+    }
+    imgBox.addEventListener('dragover', e => { e.preventDefault(); e.stopPropagation(); imgBox.classList.add('over'); });
+    imgBox.addEventListener('dragleave', () => imgBox.classList.remove('over'));
+    imgBox.addEventListener('drop', async e => {
+      e.preventDefault(); e.stopPropagation(); imgBox.classList.remove('over');
+      const f = [...e.dataTransfer.files].find(x => x.type.startsWith('image/'));
+      if (f) return setImageFile(f);
+      const u = (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain') || '').trim().split(/\s/)[0];
+      if (U.isUrl(u)) { Store.updateItem(id, await imageFromRemote(u)); renderImg(); }
+    });
+    renderImg();
+
+    const titleInp = h('input', { class: 'input title-input', value: it.title, placeholder: 'Название', onInput: e => Store.updateItem(id, { title: e.target.value }, 'title:' + id) });
+
+    const tierRow = h('div', { class: 'tier-pick' });
+    function renderTierRow() {
+      tierRow.innerHTML = '';
+      const bb = Store.board();
+      const loc = Store.locate(bb, id);
+      bb.tiers.forEach(t => tierRow.appendChild(h('button', {
+        class: 'tp' + (loc && loc.zone === t.id ? ' on' : ''), style: { '--c': t.color, '--fg': U.contrastText(t.color) },
+        onClick: () => { Store.moveItem(id, t.id, null); renderTierRow(); },
+      }, t.label)));
+      tierRow.appendChild(h('button', { class: 'tp pool' + (loc && loc.zone === 'pool' ? ' on' : ''), onClick: () => { Store.moveItem(id, 'pool', null); renderTierRow(); } }, 'Не разобрано'));
+    }
+    renderTierRow();
+
+    const tagsBox = h('div', { class: 'tag-pick' });
+    const tagInp = h('input', { class: 'input tag-input', placeholder: '＋ тег (Enter)', list: 'tag-datalist' });
+    tagInp.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ',') {
+        e.preventDefault();
+        const names = tagInp.value.split(',').map(s => s.trim().replace(/^#/, '')).filter(Boolean);
+        names.forEach(n => { const tid = Store.ensureTag(n); if (tid && !get().tags.includes(tid)) Store.toggleItemTag(id, tid); });
+        tagInp.value = '';
+        renderTags();
+      }
+    });
+    function renderTags() {
+      tagsBox.innerHTML = '';
+      const cur = get();
+      const all = Store.get().tags.slice().sort((a, c) => (cur.tags.includes(c.id) - cur.tags.includes(a.id)) || a.name.localeCompare(c.name, 'ru'));
+      all.forEach(t => tagsBox.appendChild(h('button', {
+        class: 'tag toggle' + (cur.tags.includes(t.id) ? ' on' : ''), style: { '--c': t.color },
+        onClick: () => { Store.toggleItemTag(id, t.id); renderTags(); },
+      }, '#' + t.name)));
+      tagsBox.appendChild(tagInp);
+    }
+    renderTags();
+
+    const note = h('textarea', { class: 'input note', rows: '7', placeholder: 'Почему это место? Что зацепило, что не понравилось, с чем сравнивать…', value: it.note,
+      onInput: e => { Store.updateItem(id, { note: e.target.value }, 'note:' + id); autoGrow(e.target); } });
+    setTimeout(() => autoGrow(note), 0);
+
+    const linksBox = h('div', { class: 'links' });
+    const linkUrl = h('input', { class: 'input', placeholder: 'https://… ссылка на фильм, трек, страницу' });
+    const linkTitle = h('input', { class: 'input', placeholder: 'подпись (необязательно)' });
+    async function addLink() {
+      const url = linkUrl.value.trim();
+      if (!url) return;
+      const full = /^https?:\/\//i.test(url) ? url : 'https://' + url;
+      Store.updateItem(id, cur => ({ links: [...cur.links, { url: full, title: linkTitle.value.trim() }] }));
+      linkUrl.value = ''; linkTitle.value = '';
+      renderLinks();
+      const cur = get();
+      if (!cur.title || !(cur.image || cur.imageUrl)) {
+        const meta = await fetchMeta(full);
+        if (meta) {
+          const patch = {};
+          if (!get().title && meta.title) { patch.title = meta.title; titleInp.value = meta.title; }
+          if (!(get().image || get().imageUrl) && meta.thumb) Object.assign(patch, await imageFromRemote(meta.thumb));
+          if (Object.keys(patch).length) { Store.updateItem(id, patch); renderImg(); }
+        }
+      }
+    }
+    [linkUrl, linkTitle].forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addLink(); } }));
+    function renderLinks() {
+      linksBox.innerHTML = '';
+      get().links.forEach((l, i) => {
+        const li = U.linkInfo(l.url);
+        linksBox.appendChild(h('div', { class: 'link-row' },
+          h('span', { class: 'link-ic' }, ic(li.icon)),
+          h('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer', title: l.url }, l.title || li.service, h('span', { class: 'muted small' }, ' ' + li.host)),
+          h('button', { class: 'icon-btn sm', title: 'Удалить ссылку', onClick: () => { Store.updateItem(id, cur => ({ links: cur.links.filter((_, j) => j !== i) })); renderLinks(); } }, '✕')));
+      });
+    }
+    renderLinks();
+
+    const stats = h('div', { class: 'im-stats' },
+      it.battles ? `★ ${it.rating} · побед ${it.wins} · поражений ${it.losses}${it.draws ? ' · ничьих ' + it.draws : ''}` : 'Ещё не участвовала в битвах',
+      h('span', { class: 'muted' }, ' · добавлено ' + U.fmtTime(it.createdAt)));
+
+    const go = d => { const nid = order[idx + d]; if (nid) { m.close(); openItem(nid); } };
+    const m = UI.modal({
+      title: null, cls: 'item-modal', wide: true,
+      body: h('div', { class: 'im-grid' },
+        h('div', { class: 'im-left' },
+          imgBox,
+          h('div', { class: 'row gap' },
+            h('button', { class: 'btn small', onClick: async () => { const [f] = await U.pickFiles('image/*', false); if (f) setImageFile(f); } }, 'Файл…'),
+            h('button', { class: 'btn small', onClick: async () => { const u = await UI.prompt('Адрес картинки (https://…)', '', { title: 'Картинка по ссылке' }); if (u && U.isUrl(u.trim())) { Store.updateItem(id, await imageFromRemote(u.trim())); renderImg(); } } }, 'По ссылке…'),
+            h('button', { class: 'btn small ghost', onClick: () => { Store.updateItem(id, { image: null, imageUrl: null }); renderImg(); } }, 'Убрать')),
+          stats),
+        h('div', { class: 'im-right' },
+          titleInp,
+          h('label', { class: 'field-label' }, 'Место'), tierRow,
+          h('label', { class: 'field-label' }, 'Почему это место?'), note,
+          h('label', { class: 'field-label' }, 'Теги'), tagsBox,
+          h('label', { class: 'field-label' }, 'Ссылки'), linksBox,
+          h('div', { class: 'link-add' }, linkUrl, linkTitle, h('button', { class: 'btn small', onClick: addLink }, 'Добавить')))),
+      footer: [
+        h('button', { class: 'btn danger ghost', onClick: () => { m.close(); Store.deleteItems([id]); UI.toast('Карточка удалена', { action: { label: 'Отменить', fn: () => Store.undo() } }); } }, ic(G.del), ' Удалить'),
+        h('button', { class: 'btn ghost', onClick: () => { const nid = Store.duplicateItem(id); m.close(); if (nid) openItem(nid); } }, ic(G.copy), ' Дублировать'),
+        h('div', { class: 'spacer' }),
+        h('span', { class: 'muted small' }, idx >= 0 ? `${idx + 1} / ${order.length}` : ''),
+        h('button', { class: 'btn', disabled: idx <= 0, onClick: () => go(-1) }, '← Пред.'),
+        h('button', { class: 'btn', disabled: idx < 0 || idx >= order.length - 1, onClick: () => go(1) }, 'След. →'),
+        h('button', { class: 'btn primary', onClick: () => m.close() }, 'Готово'),
+      ],
+    });
+    m.onPasteImage = setImageFile;
+    m.onKey = e => {
+      if (U.isTyping(e.target)) return false;
+      if (e.key === 'ArrowLeft') { go(-1); return true; }
+      if (e.key === 'ArrowRight') { go(1); return true; }
+      return false;
+    };
+    if (!it.title) setTimeout(() => titleInp.focus(), 0);
+  }
+
+  function autoGrow(t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, 420) + 'px'; }
+
+  async function addEmptyCard(zone = 'pool') {
+    const [id] = Store.addItems([{ title: '' }], zone);
+    openItem(id);
+  }
+
+  /* ================= Оформление доски ================= */
+  function openDesign() {
+    const b0 = Store.board();
+    const bid = b0.id;
+    const B = () => Store.board(bid);
+    let pasteTarget = 'cover';
+
+    const coverBox = h('div', { class: 'img-slot cover-slot', tabindex: '0', onFocus: () => { pasteTarget = 'cover'; }, onClick: () => { pasteTarget = 'cover'; } });
+    const bgBox = h('div', { class: 'img-slot bg-slot', tabindex: '0', onFocus: () => { pasteTarget = 'bg'; }, onClick: () => { pasteTarget = 'bg'; } });
+
+    function renderSlots() {
+      const b = B();
+      coverBox.innerHTML = '';
+      const cu = Img.urlSync(b.cover);
+      if (cu) { coverBox.style.backgroundImage = `url("${cu}")`; coverBox.style.backgroundPosition = `center ${b.coverPos}%`; }
+      else { coverBox.style.backgroundImage = ''; coverBox.appendChild(h('span', null, 'Нажмите сюда и Ctrl+V, или перетащите картинку')); }
+      bgBox.innerHTML = '';
+      const bu = Img.urlSync(b.bg.image);
+      if (bu) bgBox.style.backgroundImage = `url("${bu}")`;
+      else { bgBox.style.backgroundImage = ''; bgBox.appendChild(h('span', null, 'Нажмите сюда и Ctrl+V, или перетащите картинку')); }
+      presets.querySelectorAll('.preset').forEach(p => p.classList.toggle('on', !b.bg.image && p.dataset.p === b.bg.preset));
+    }
+
+    async function setImage(kind, file) {
+      try {
+        const id = await Img.save(file, { maxSize: 1920, quality: 0.85 });
+        if (kind === 'cover') Store.updateBoard({ cover: id });
+        else Store.updateBoard(b => ({ bg: Object.assign({}, b.bg, { image: id }) }));
+        renderSlots();
+      } catch (e) { UI.toast('Не удалось обработать картинку', { type: 'error' }); }
+    }
+    [[coverBox, 'cover'], [bgBox, 'bg']].forEach(([box, kind]) => {
+      box.addEventListener('dragover', e => { e.preventDefault(); e.stopPropagation(); box.classList.add('over'); });
+      box.addEventListener('dragleave', () => box.classList.remove('over'));
+      box.addEventListener('drop', e => {
+        e.preventDefault(); e.stopPropagation(); box.classList.remove('over');
+        const f = [...e.dataTransfer.files].find(x => x.type.startsWith('image/'));
+        if (f) setImage(kind, f);
+      });
+    });
+
+    const presets = h('div', { class: 'presets' }, Object.entries(BG_PRESETS).map(([k, p]) => h('button', {
+      class: 'preset', dataset: { p: k }, title: p.name,
+      style: { backgroundImage: p.css === 'none' ? '' : p.css, backgroundSize: p.size || '' },
+      onClick: () => { Store.updateBoard(b => ({ bg: Object.assign({}, b.bg, { preset: k, image: null }) })); renderSlots(); },
+    }, h('span', null, p.name))));
+
+    const b = B();
+    const range = (label, min, max, step, val, fn, fmt = v => v) => {
+      const out = h('span', { class: 'rv' }, fmt(val));
+      return h('label', { class: 'range' }, h('span', null, label), h('input', { type: 'range', min, max, step, value: String(val), onInput: e => { out.textContent = fmt(+e.target.value); fn(+e.target.value); } }), out);
+    };
+    const sel = (label, opts, val, fn) => h('label', { class: 'range' }, h('span', null, label),
+      h('select', { class: 'input select', value: val, onChange: e => fn(e.target.value) }, opts.map(([v, l]) => h('option', { value: v }, l))));
+
+    const m = UI.modal({
+      title: 'Оформление доски', wide: true, cls: 'design-modal',
+      body: h('div', { class: 'design-grid' },
+        h('section', null,
+          h('h3', null, 'Заголовок'),
+          h('div', { class: 'row gap' },
+            h('button', { class: 'btn icon-chip', title: 'Значок доски', onClick: e => { const btn = e.currentTarget; iconPicker(btn, U.boardIconKey(B()), k => { Store.updateBoard({ icon: k }); btn.firstChild.textContent = U.BOARD_ICONS[k]; }); } }, ic(U.boardIcon(b))),
+            h('input', { class: 'input grow', value: b.title, placeholder: 'Название', onInput: e => Store.updateBoard({ title: e.target.value }, 'btitle') })),
+          h('input', { class: 'input', value: b.subtitle, placeholder: 'Подзаголовок', onInput: e => Store.updateBoard({ subtitle: e.target.value }, 'bsub') }),
+          h('textarea', { class: 'input', rows: '3', value: b.description, placeholder: 'Описание доски (критерии оценки, правила…)', onInput: e => Store.updateBoard({ description: e.target.value }, 'bdesc') }),
+          h('h3', null, 'Верхняя обложка'),
+          coverBox,
+          h('div', { class: 'row gap' },
+            h('button', { class: 'btn small', onClick: async () => { const [f] = await U.pickFiles('image/*', false); if (f) setImage('cover', f); } }, 'Загрузить…'),
+            h('button', { class: 'btn small ghost', onClick: () => { Store.updateBoard({ cover: null }); renderSlots(); } }, 'Убрать')),
+          sel('Высота', [['s', 'Низкая'], ['m', 'Средняя'], ['l', 'Высокая']], b.coverHeight, v => Store.updateBoard({ coverHeight: v })),
+          range('Позиция', 0, 100, 1, b.coverPos, v => { Store.updateBoard({ coverPos: v }, 'coverpos'); coverBox.style.backgroundPosition = `center ${v}%`; }, v => v + '%')),
+        h('section', null,
+          h('h3', null, 'Фон доски'),
+          presets,
+          bgBox,
+          h('div', { class: 'row gap' },
+            h('button', { class: 'btn small', onClick: async () => { const [f] = await U.pickFiles('image/*', false); if (f) setImage('bg', f); } }, 'Фоновая картинка…'),
+            h('button', { class: 'btn small ghost', onClick: () => { Store.updateBoard(x => ({ bg: Object.assign({}, x.bg, { image: null }) })); renderSlots(); } }, 'Убрать картинку')),
+          range('Затемнение', 0, 0.95, 0.05, b.bg.dim, v => Store.updateBoard(x => ({ bg: Object.assign({}, x.bg, { dim: v }) }), 'bgdim'), v => Math.round(v * 100) + '%'),
+          range('Размытие', 0, 30, 1, b.bg.blur, v => Store.updateBoard(x => ({ bg: Object.assign({}, x.bg, { blur: v }) }), 'bgblur'), v => v + ' px'),
+          h('label', { class: 'range' }, h('span', null, 'Цвет основы'), h('input', { type: 'color', value: b.bg.color || '#0f1016', onInput: e => Store.updateBoard(x => ({ bg: Object.assign({}, x.bg, { color: e.target.value }) }), 'bgcolor') }),
+            h('button', { class: 'btn small ghost', onClick: () => Store.updateBoard(x => ({ bg: Object.assign({}, x.bg, { color: '' }) })) }, 'сброс')),
+          h('h3', null, 'Карточки и тиры'),
+          range('Размер карточек', 56, 180, 4, b.cardSize, v => Store.updateBoard({ cardSize: v }, 'csize'), v => v + ' px'),
+          range('Ширина подписи тира', 60, 240, 5, b.labelWidth, v => Store.updateBoard({ labelWidth: v }, 'lw'), v => v + ' px'),
+          sel('Подписи карточек', [['always', 'Всегда'], ['hover', 'При наведении'], ['none', 'Скрыть']], b.captions, v => Store.updateBoard({ captions: v })),
+          sel('Плашки тиров', [['soft', 'Мягкие (как в Roomy)'], ['solid', 'Залитые цветом'], ['line', 'Цветная полоска']], b.labelStyle || 'soft', v => Store.updateBoard({ labelStyle: v })),
+          h('label', { class: 'range' }, h('span', null, 'Акцентный цвет'), h('input', { type: 'color', value: b.accent || '#8b7bff', onInput: e => Store.updateBoard({ accent: e.target.value }, 'accent') })),
+          h('div', { class: 'field-label' }, 'Палитра тиров'),
+          h('div', { class: 'palettes' }, Object.entries(Store.TIER_PALETTES).map(([k, p]) => h('button', { class: 'palette', title: p.name, onClick: () => Store.applyPalette(k) },
+            p.colors.slice(0, 6).map(c => h('i', { style: { background: c } })), h('span', null, p.name)))))),
+      footer: [h('div', { class: 'spacer' }), h('button', { class: 'btn primary', onClick: () => m.close() }, 'Готово')],
+    });
+    m.onPasteImage = file => setImage(pasteTarget, file);
+    renderSlots();
+  }
+
+  /* ================= Новая доска ================= */
+  function openNewBoard() {
+    let tpl = 'classic', pal = 'classic';
+    const title = h('input', { class: 'input', placeholder: 'Например: Лучшие песни 2026', value: '' });
+    const tplBox = h('div', { class: 'tpl-grid' });
+    const palBox = h('div', { class: 'palettes' });
+    function renderOpts() {
+      tplBox.innerHTML = '';
+      Object.entries(Store.TEMPLATES).forEach(([k, t]) => tplBox.appendChild(h('button', { class: 'tpl' + (k === tpl ? ' on' : ''), onClick: () => { tpl = k; renderOpts(); } },
+        h('b', null, t.name), h('span', { class: 'muted small' }, t.tiers.slice(0, 6).map(I18n.t).join(' · ') + (t.tiers.length > 6 ? ' …' : '')))));
+      palBox.innerHTML = '';
+      Object.entries(Store.TIER_PALETTES).forEach(([k, p]) => palBox.appendChild(h('button', { class: 'palette' + (k === pal ? ' on' : ''), onClick: () => { pal = k; renderOpts(); } },
+        p.colors.slice(0, 6).map(c => h('i', { style: { background: c } })), h('span', null, p.name))));
+    }
+    renderOpts();
+    const create = () => { Store.createBoard(title.value.trim() || I18n.t('Новый тирлист'), tpl, pal); m.close(); };
+    title.addEventListener('keydown', e => { if (e.key === 'Enter') create(); });
+    const m = UI.modal({
+      title: 'Новая доска',
+      body: [h('label', { class: 'field-label' }, 'Название'), title, h('label', { class: 'field-label' }, 'Шаблон тиров'), tplBox, h('label', { class: 'field-label' }, 'Палитра'), palBox],
+      footer: [h('button', { class: 'btn', onClick: () => m.close() }, 'Отмена'), h('button', { class: 'btn primary', onClick: create }, 'Создать')],
+    });
+    setTimeout(() => title.focus(), 0);
+  }
+
+  /* ================= Объединение ================= */
+  function openMerge(preselect = []) {
+    const s = Store.get();
+    if (s.boards.length < 2) { UI.toast('Нужно хотя бы две доски'); return; }
+    const chosen = new Set(preselect.length ? preselect : [s.activeId]);
+    let target = 'new', tierMode = 'label', dup = 'best';
+    const list = h('div', { class: 'merge-list' }, s.boards.map(b => {
+      const n = Object.keys(b.items).length;
+      const cb = h('input', { type: 'checkbox', checked: chosen.has(b.id), onChange: e => { e.target.checked ? chosen.add(b.id) : chosen.delete(b.id); } });
+      return h('label', { class: 'merge-row' }, cb, h('span', { class: 'merge-name' }, ic(U.boardIcon(b)), h('span', { textContent: b.title })), h('span', { class: 'muted small' }, n + ' ' + U.plural(n, 'карточка', 'карточки', 'карточек') + ' · ' + b.tiers.map(t => t.label).join(' ')));
+    }));
+    const radio = (name, opts, get, set) => h('div', { class: 'radio-group' }, opts.map(([v, l, hint]) => h('label', { class: 'radio' },
+      h('input', { type: 'radio', name, checked: get() === v, onChange: () => set(v) }), h('span', null, h('b', null, l), hint ? h('span', { class: 'muted small' }, ': ' + hint) : null))));
+    const titleInp = h('input', { class: 'input', placeholder: 'Название новой доски', value: I18n.t('Объединённый тирлист') });
+    const m = UI.modal({
+      title: 'Объединить тирлисты', wide: true,
+      body: [
+        h('p', { class: 'muted' }, 'Исходные доски не изменятся, карточки просто копируются.'),
+        h('label', { class: 'field-label' }, 'Какие доски'), list,
+        h('label', { class: 'field-label' }, 'Куда'),
+        radio('mt', [['new', 'В новую доску'], ['current', 'В текущую доску', '«' + Store.board().title + '»']], () => target, v => { target = v; titleInp.disabled = v !== 'new'; }),
+        titleInp,
+        h('label', { class: 'field-label' }, 'Сопоставление тиров'),
+        radio('mm', [['label', 'По названию', 'S → S, A → A; новые тиры добавятся'], ['index', 'По порядку', '1-й → 1-й, 2-й → 2-й']], () => tierMode, v => { tierMode = v; }),
+        h('label', { class: 'field-label' }, 'Одинаковые карточки (совпадает название или ссылка)'),
+        radio('md', [['best', 'Объединить, взять лучшее место', 'теги, ссылки и описания сольются'], ['avg', 'Объединить, среднее место'], ['keep', 'Оставить все копии']], () => dup, v => { dup = v; }),
+      ],
+      footer: [h('button', { class: 'btn', onClick: () => m.close() }, 'Отмена'), h('button', { class: 'btn primary', onClick: () => {
+        const sources = [...chosen];
+        if (target === 'new' && sources.length < 1) { UI.toast('Выберите доски'); return; }
+        if (target === 'current' && !sources.filter(id => id !== Store.get().activeId).length) { UI.toast('Выберите хотя бы одну другую доску'); return; }
+        if (target === 'new' && sources.length < 2) { UI.toast('Для новой доски выберите минимум две'); return; }
+        const r = Store.mergeBoards({ sources, target, title: titleInp.value.trim(), tierMode, dup });
+        m.close();
+        UI.toast(`Готово: ${r.count} ${U.plural(r.count, 'карточка', 'карточки', 'карточек')}${r.merged ? `, объединено дублей: ${r.merged}` : ''}`, { action: { label: 'Отменить', fn: () => Store.undo() } });
+      } }, 'Объединить')],
+    });
+  }
+
+  /* ================= Хранилище ================= */
+  function openStorage() {
+    const body = h('div', { class: 'storage' });
+    const m = UI.modal({ title: 'Хранилище и синхронизация', wide: true, body, onClose: () => off() });
+    const off = Sync.onStatus(() => draw());
+
+    async function draw() {
+      const s = Store.get();
+      const items = s.boards.reduce((a, b) => a + Object.keys(b.items).length, 0);
+      let est = null;
+      try { est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null; } catch (e) { est = null; }
+      const F = Sync.Folder, G = Sync.GDrive;
+      body.innerHTML = '';
+      body.append(
+        h('section', { class: 'st-card' },
+          h('h3', null, U.ic(U.G.folder, 'tile'), 'Локально', h('span', { class: 'badge ok' }, 'всегда включено')),
+          h('p', null, `Досок: ${s.boards.length} · карточек: ${items} · картинок: ${Store.referencedImages().size}` + (est ? ` · занято ${U.fmtBytes(est.usage || 0)}` : '')),
+          h('p', { class: 'muted small' }, 'Данные хранятся в браузере (IndexedDB) на этом компьютере и сохраняются автоматически. Для резервной копии и работы с нескольких устройств подключите облачную папку ниже.'),
+          h('div', { class: 'row gap wrap' },
+            h('button', { class: 'btn', onClick: () => Sync.exportFile() }, ic(U.G.download), ' Экспорт всего (.json)'),
+            h('button', { class: 'btn', onClick: () => Sync.exportFile([Store.board().id]) }, ic(U.G.download), ' Экспорт текущей доски'),
+            h('button', { class: 'btn', onClick: () => Sync.importFile() }, ic(U.G.upload), ' Импорт…'))),
+
+        Sync.Native.available ? diskSection(Sync.Disk, m) : Sync.Tg.available ? null : h('section', { class: 'st-card' },
+          h('h3', null, U.ic(U.G.cloud, 'tile'), 'Облачная папка', statusBadge(F)),
+          h('p', { class: 'muted small' }, 'Выберите папку внутри Google Drive для компьютера, OneDrive, Яндекс Диска или Dropbox. Приложение будет сохранять туда tierlists-state.json и картинки, а облачный клиент сам синхронизирует их между устройствами. Работает в Chrome и Edge.'),
+          !F.supported ? h('p', { class: 'warn' }, 'Этот браузер не поддерживает доступ к папкам. Откройте приложение в Chrome или Edge.') :
+            h('div', { class: 'row gap wrap' },
+              F.handle ? h('span', { class: 'pill' }, '📂 ' + F.label) : null,
+              F.status === 'needs-permission' ? h('button', { class: 'btn primary', onClick: () => F.reauth() }, 'Разрешить доступ к папке') : null,
+              h('button', { class: 'btn' + (F.handle ? '' : ' primary'), onClick: () => F.connect().catch(e => { if (e.name !== 'AbortError') UI.toast(e.message, { type: 'error' }); }) }, F.handle ? 'Выбрать другую папку' : 'Подключить папку…'),
+              F.handle && F.status !== 'needs-permission' ? h('button', { class: 'btn', onClick: () => Sync.sync(F) }, ic(U.G.sync), ' Синхронизировать') : null,
+              F.handle ? h('button', { class: 'btn ghost', onClick: () => F.disconnect() }, 'Отключить') : null),
+          F.handle ? h('p', { class: 'muted small' }, 'Последняя синхронизация: ' + U.fmtTime(F.lastSync) + (F.message ? ' · ' + F.message : '')) : null),
+
+        G.native ? googleSection(G) : h('section', { class: 'st-card' },
+          h('h3', null, U.ic(U.G.sync, 'tile'), 'Google Drive напрямую', statusBadge(G)),
+          !G.supported
+            ? h('div', null,
+                h('p', { class: 'warn' }, 'Для прямого подключения к Google Drive приложение нужно открыть через локальный сервер: запустите start-server.bat, откроется http://localhost:8765.'),
+                h('p', { class: 'muted small' }, 'Проще всего установить «Google Drive для компьютера» и подключить его папку выше, ничего настраивать не нужно.'))
+            : h('div', null,
+                h('p', { class: 'muted small' }, 'Данные хранятся в вашем Google Drive в папке «EasyTierLister». Нужен собственный OAuth Client ID (бесплатно, 5 минут):'),
+                h('ol', { class: 'muted small steps' },
+                  h('li', null, 'console.cloud.google.com → создайте проект → APIs & Services → Library → включите Google Drive API.'),
+                  h('li', null, 'OAuth consent screen → External → добавьте себя в Test users.'),
+                  h('li', null, 'Credentials → Create credentials → OAuth client ID → Web application → Authorized JavaScript origins: ' + location.origin),
+                  h('li', null, 'Скопируйте Client ID сюда.')),
+                h('div', { class: 'row gap wrap' },
+                  h('input', { class: 'input grow', placeholder: 'xxxxxxxx.apps.googleusercontent.com', value: G.clientId, onChange: e => G.setClientId(e.target.value) }),
+                  G.status === 'ok'
+                    ? h('button', { class: 'btn', onClick: () => Sync.sync(G) }, ic(U.G.sync), ' Синхронизировать')
+                    : h('button', { class: 'btn primary', onClick: () => G.login().catch(e => UI.toast(e.message, { type: 'error' })) }, 'Войти в Google'),
+                  G.status !== 'off' ? h('button', { class: 'btn ghost', onClick: () => G.disconnect() }, 'Отключить') : null),
+                h('label', { class: 'radio' }, h('input', { type: 'checkbox', checked: G.auto, onChange: e => G.setAuto(e.target.checked) }), h('span', null, 'Синхронизировать автоматически после изменений')),
+                G.status !== 'off' ? h('p', { class: 'muted small' }, 'Последняя синхронизация: ' + U.fmtTime(G.lastSync) + (G.message ? ' · ' + G.message : '')) : null)),
+
+        h('section', { class: 'st-card' },
+          h('h3', null, U.ic(U.G.settings, 'tile'), 'Обслуживание'),
+          h('div', { class: 'row gap wrap' },
+            h('button', { class: 'btn', onClick: async () => { const n = await Img.gc(Store.referencedImages()); UI.toast(n ? `Удалено неиспользуемых картинок: ${n}` : 'Лишних картинок нет'); draw(); } }, 'Очистить неиспользуемые картинки'))));
+    }
+    draw();
+    return m;
+  }
+
+  /* ---------- Выбор места хранения (приложение .exe) ---------- */
+  async function openStorageSetup(first = false) {
+    const D = Sync.Disk;
+    const tg = Sync.Tg.available;
+    let info = { documents: '', suggestions: [] };
+    if (!tg) { try { info = await Sync.Native.call('info'); } catch (e) { UI.toast(e.message, { type: 'error' }); } }
+    const opts = [];
+    if (Sync.GDrive.native) opts.push({ kind: 'google', title: 'Google Диск (вход через аккаунт)', hint: 'Доски, описания и картинки синхронизируются между всеми вашими устройствами через Google Диск.', badge: ['все устройства', 'ok'] });
+    if (info.documents) opts.push({ kind: 'local', title: 'На этом компьютере', path: Sync.join(info.documents, 'EasyTierLister'), hint: 'Папка «Документы\\EasyTierLister» создастся автоматически.', badge: ['рекомендуется', 'ok'] });
+    (info.suggestions || []).forEach(s => opts.push({ kind: s.kind, title: s.name, path: Sync.join(s.path, 'EasyTierLister'), hint: 'Облако само синхронизирует папку между устройствами.', badge: ['облако', 'ok'] }));
+    if (!tg) opts.push({ kind: 'pick', title: 'Выбрать папку…', hint: 'Любая папка: другой диск, флешка, облако. Внутри создастся папка «EasyTierLister».' });
+    opts.push({ kind: 'none', title: 'Только внутри приложения', hint: 'Без файлов на диске. Для резервной копии используйте экспорт.', badge: ['без папки', ''] });
+
+    const iconOf = k => (k === 'local' || k === 'pick') ? G.folder : k === 'none' ? G.list : G.cloud;
+    const m = UI.modal({
+      title: first ? 'Где хранить тирлисты?' : 'Место хранения', wide: true, cls: 'setup-modal',
+      body: [
+        h('p', { class: 'confirm-text' }, 'Тирлисты всегда хранятся в приложении, а копия сохраняется туда, куда вы выберете. С Google они будут одинаковыми на всех устройствах, а папка на диске хранит их обычными файлами.'),
+        h('div', { class: 'opt-list' }, opts.map(o => h('button', { class: 'opt-row' + (D.path && o.path && o.path.toLowerCase() === D.path.toLowerCase() ? ' on' : ''), onClick: () => choose(o) },
+          ic(iconOf(o.kind), 'tile'),
+          h('div', { class: 'opt-text' },
+            h('div', { class: 'opt-title' }, o.title),
+            o.path ? h('div', { class: 'opt-path' }, o.path) : null,
+            h('div', { class: 'opt-hint' }, o.hint)),
+          o.badge ? h('span', { class: 'badge ' + o.badge[1] }, o.badge[0]) : null,
+          ic(G.fwd, 'opt-go')))),
+      ],
+      footer: first ? [h('span', { class: 'muted small' }, 'Место можно поменять позже: «Хранилище» в левой панели.'), h('div', { class: 'spacer' }),
+        h('button', { class: 'btn ghost', onClick: () => choose(opts[opts.length - 1]) }, 'Пропустить')] : null,
+    });
+
+    async function choose(o) {
+      try {
+        if (o.kind === 'google') {
+          m.close();
+          await DB.put('kv', 'storage:chosen', true);
+          googleLogin();
+          return;
+        }
+        if (o.kind === 'none') {
+          if (D.path) await D.disconnect();
+          await DB.put('kv', 'storage:chosen', true);
+          m.close();
+          UI.toast('Данные хранятся внутри приложения');
+          return;
+        }
+        let path = o.path;
+        if (o.kind === 'pick') {
+          const picked = await Sync.Native.call('pickFolder', { initial: info.documents, title: I18n.tr('Выберите папку для тирлистов') });
+          if (!picked) return;
+          const ours = /(^|\\)(EasyTierLister|EasyTierLister)$/i.test(picked) || await Sync.Native.call('exists', { path: Sync.join(picked, 'tierlists-state.json') });
+          path = ours ? picked : Sync.join(picked, 'EasyTierLister');
+        }
+        m.close();
+        await DB.put('kv', 'storage:chosen', true);
+        const r = await D.connectPath(path);
+        if (r !== 'error' && r !== 'conflict') UI.toast('Данные сохраняются в ' + path);
+      } catch (e) { UI.toast(e.message, { type: 'error' }); }
+    }
+  }
+
+  /* ---------- Google Диск: вход через аккаунт (в EasyTierLister.exe) ---------- */
+  async function googleLogin() {
+    const Gd = Sync.GDrive;
+    if (Sync.Tg.available) {
+      if (!Gd.configured) { UI.toast('Вход через Google ещё не настроен на сервере', { type: 'error' }); return; }
+      UI.toast('Сейчас откроется браузер. Войдите в Google и вернитесь в Telegram', { timeout: 8000 });
+    } else {
+      if (!Gd.configured) { openGoogleKeySetup(); return; }
+      UI.toast('Сейчас откроется браузер. Войдите в Google и вернитесь в приложение', { timeout: 6000 });
+    }
+    try {
+      const r = await Gd.login();
+      if (r !== 'error') UI.toast('Google Диск подключён' + (Gd.email ? ': ' + Gd.email : ''));
+    } catch (e) { UI.toast(e.message, { type: 'error' }); }
+  }
+
+  function openGoogleKeySetup() {
+    const steps = [
+      ['Откройте Google Cloud и создайте проект', 'Любое название, например «EasyTierLister».'],
+      ['Включите Google Drive API', 'Меню ☰ → APIs & Services → Library → найдите «Google Drive API» → Enable.'],
+      ['Google Auth Platform → Get started', 'Раньше это называлось «OAuth consent screen». В мастере: App information: название и почта. Audience: External. Contact information: почта → Create.'],
+      ['Clients → Create client', 'Application type: Desktop app → Create → Download JSON. Это и есть ключ.'],
+      ['Audience → Publish app', 'Иначе Google будет требовать вход заново каждые 7 дней. Проверка Google не нужна, приложение видит только свои файлы.'],
+      ['Выберите скачанный файл ниже', 'Файл называется примерно client_secret_….json.'],
+    ];
+    const m = UI.modal({
+      title: 'Подключение Google', wide: true,
+      body: [
+        h('p', { class: 'confirm-text' }, 'Google требует, чтобы каждое приложение было зарегистрировано владельцем. Это нужно сделать один раз, дальше все будут входить обычной кнопкой «Войти через Google».'),
+        h('ol', { class: 'g-steps' }, steps.map(([t, d]) => h('li', null, h('b', null, t), h('span', null, d)))),
+        h('p', { class: 'muted small' }, 'Нет пункта External? Значит, вы вошли рабочим аккаунтом Google Workspace. Войдите обычной почтой Gmail (или выберите Internal: тогда входить смогут только аккаунты вашей организации).'),
+      ],
+      footer: [
+        h('a', { class: 'btn', href: 'https://console.cloud.google.com/auth/overview', target: '_blank', rel: 'noopener' }, U.ic(U.G.cloud), ' Открыть Google Cloud'),
+        h('div', { class: 'spacer' }),
+        h('button', { class: 'btn primary', onClick: async () => {
+          const [f] = await U.pickFiles('.json,application/json', false);
+          if (!f) return;
+          try {
+            await Sync.GDrive.configure(await f.text());
+            m.close();
+            UI.toast('Ключ сохранён');
+            googleLogin();
+          } catch (e) { UI.toast(e.message, { type: 'error' }); }
+        } }, 'Выбрать файл ключа…'),
+      ],
+    });
+  }
+
+  function googleSection(Gd) {
+    const signed = Gd.status !== 'off' && Gd.status !== 'needs-login';
+    return h('section', { class: 'st-card' },
+      h('h3', null, U.ic(U.G.cloud, 'tile'), 'Google Диск', statusBadge(Gd)),
+      h('p', { class: 'muted small' }, 'Доски, описания, теги, рейтинги и картинки синхронизируются через ваш Google Диск, в папку «EasyTierLister». Тирлисты будут на всех ваших компьютерах и на телефоне. Приложение видит на Диске только свои файлы.'),
+      Sync.Native.available ? h('p', { class: 'muted small' }, h('span', null, 'Те же тирлисты можно открыть в Telegram, если войти там в этот же аккаунт Google:'), ' ', extLink(BOT_URL, '@EasyTierLister_bot')) : null,
+      Sync.Tg.available ? h('p', { class: 'muted small' }, h('span', null, 'Есть программа для Windows. Если войти в ней в этот же аккаунт Google, тирлисты будут одинаковыми:'), ' ', extLink(RELEASES_URL, 'EasyTierLister.exe')) : null,
+      !Gd.configured
+        ? h('div', { class: 'row gap wrap' }, h('button', { class: 'btn primary', onClick: () => openGoogleKeySetup() }, 'Подключить Google…'))
+        : h('div', { class: 'row gap wrap' },
+            signed && Gd.email ? h('span', { class: 'pill' }, Gd.email) : null,
+            signed
+              ? h('button', { class: 'btn', onClick: () => Sync.sync(Gd) }, U.ic(U.G.sync), ' Синхронизировать')
+              : h('button', { class: 'btn primary', onClick: () => googleLogin() }, 'Войти через Google'),
+            signed ? h('button', { class: 'btn', title: 'Всё, что есть здесь, останется. Из облака добавятся доски и карточки, которых тут нет', onClick: () => Sync.addNew(Gd) }, U.ic(U.G.download), ' Добавить новое из облака') : null,
+            signed ? h('button', { class: 'btn ghost', onClick: () => Gd.disconnect() }, 'Выйти') : null),
+      Gd.configured && signed ? h('label', { class: 'radio' }, h('input', { type: 'checkbox', checked: Gd.auto, onChange: e => Gd.setAuto(e.target.checked) }), h('span', null, 'Синхронизировать автоматически после изменений')) : null,
+      Gd.configured && signed ? h('p', { class: 'muted small' }, 'Последняя синхронизация: ' + U.fmtTime(Gd.lastSync) + (Gd.message ? ' · ' + Gd.message : '')) : null,
+      Gd.configured && !signed ? h('p', null, h('button', { class: 'link-btn', onClick: () => openGoogleKeySetup() }, 'Заменить ключ приложения…')) : null);
+  }
+
+  function diskSection(D, m) {
+    return h('section', { class: 'st-card' },
+      h('h3', null, U.ic(U.G.folder, 'tile'), 'Папка на диске', statusBadge(D)),
+      h('p', { class: 'muted small' }, D.path
+        ? 'Доски, описания и картинки сохраняются в эту папку. Если положить её в облако, тирлисты будут на всех устройствах.'
+        : 'Сейчас данные хранятся только внутри приложения. Выберите папку, она создастся сама.'),
+      D.path ? h('p', null, h('span', { class: 'pill' }, D.path)) : null,
+      h('div', { class: 'row gap wrap' },
+        h('button', { class: 'btn' + (D.path ? '' : ' primary'), onClick: () => { m.close(); openStorageSetup(false); } }, D.path ? 'Изменить место' : 'Выбрать место…'),
+        D.path ? h('button', { class: 'btn', onClick: () => Sync.sync(D) }, U.ic(U.G.sync), ' Синхронизировать') : null,
+        D.path ? h('button', { class: 'btn', title: 'Всё, что есть здесь, останется. Из облака добавятся доски и карточки, которых тут нет', onClick: () => Sync.addNew(D) }, U.ic(U.G.download), ' Добавить новое') : null,
+        D.path ? h('button', { class: 'btn', onClick: () => D.openInExplorer() }, U.ic(U.G.folder), ' Открыть папку') : null,
+        D.path ? h('button', { class: 'btn ghost', onClick: () => D.disconnect() }, 'Отключить') : null),
+      D.path ? h('p', { class: 'muted small' }, 'Последняя синхронизация: ' + U.fmtTime(D.lastSync) + (D.message ? ' · ' + D.message : '')) : null);
+  }
+
+  function statusBadge(p) {
+    const map = {
+      off: ['off', 'не подключено'], ok: ['ok', 'подключено'], 'needs-permission': ['warn', 'нужно разрешение'],
+      'needs-login': ['warn', 'нужно войти'], conflict: ['warn', 'конфликт'], error: ['err', 'ошибка'],
+    };
+    const [cls, label] = p.busy ? ['busy', 'синхронизация…'] : (map[p.status] || ['off', p.status]);
+    return h('span', { class: 'badge ' + cls }, label);
+  }
+
+  // Кнопка аккаунта Google внизу боковой панели
+  function renderAccount() {
+    const el = $('#account');
+    el.innerHTML = '';
+    const Gd = Sync.GDrive;
+    if (!Gd.native) return;
+    const signed = !['off', 'needs-login'].includes(Gd.status);
+    let sub = 'Синхронизация на всех устройствах';
+    if (Gd.status === 'needs-login') sub = 'Нужно войти снова';
+    else if (signed) {
+      sub = Gd.busy ? 'Синхронизация…'
+        : Gd.status === 'conflict' ? 'Конфликт: нажмите, чтобы решить'
+        : Gd.status === 'error' ? 'Ошибка синхронизации'
+        : 'Синхронизировано ' + U.fmtTime(Gd.lastSync);
+    }
+    el.appendChild(h('button', {
+      class: 'account-btn' + (signed ? ' on' : ''), title: signed ? 'Google Диск: настройки синхронизации' : 'Войти через Google',
+      onClick: () => {
+        if (!signed) googleLogin();
+        else if (Gd.status === 'conflict') Sync.sync(Gd);
+        else openStorage();
+      },
+    },
+      h('span', { class: 'acc-avatar' }, signed && Gd.email ? Gd.email[0].toUpperCase() : ic(G.cloud)),
+      h('span', { class: 'acc-text' },
+        h('span', { class: 'acc-title' }, signed ? (Gd.email || 'Google Диск') : 'Войти через Google'),
+        h('span', { class: 'acc-sub' + (Gd.status === 'error' || Gd.status === 'conflict' || Gd.status === 'needs-login' ? ' warn' : '') }, sub))));
+  }
+
+  function renderSyncState() {
+    renderAccount();
+    const st = Sync.overallStatus();
+    const dot = $('#sync-dot');
+    dot.className = 'dot ' + st;
+    dot.title = { local: 'Только локально', ok: 'Синхронизировано', busy: 'Синхронизация…', warn: 'Требует внимания' }[st];
+    const banner = $('#sync-banner');
+    banner.innerHTML = '';
+    const p = Sync.providers.find(x => ['conflict', 'needs-permission', 'needs-login'].includes(x.status));
+    if (!p) { banner.classList.add('hidden'); return; }
+    banner.classList.remove('hidden');
+    const text = { conflict: `${p.name}: данные изменились и здесь, и в облаке.`, 'needs-permission': `${p.name}: браузер просит снова разрешить доступ к папке.`, 'needs-login': `${p.name}: нужно снова войти.` }[p.status];
+    const act = { conflict: ['Разобраться', () => Sync.sync(p)], 'needs-permission': ['Разрешить', () => p.reauth()], 'needs-login': ['Войти', () => googleLogin()] }[p.status];
+    banner.append(U.ic(U.G.cloud), h('span', null, text), h('button', { class: 'btn small primary', onClick: act[1] }, act[0]), h('button', { class: 'icon-btn sm', title: 'Скрыть', onClick: () => banner.classList.add('hidden') }, '✕'));
+  }
+
+  /* ================= Теги ================= */
+  function openTags() {
+    const body = h('div', { class: 'tags-manager' });
+    const m = UI.modal({ title: 'Теги', body, onClose: () => off() });
+    const off = Store.on(() => draw());
+    const newInp = h('input', { class: 'input grow', placeholder: 'Новый тег, например: песни' });
+    newInp.addEventListener('keydown', e => { if (e.key === 'Enter') { Store.ensureTag(newInp.value); newInp.value = ''; } });
+    function draw() {
+      const s = Store.get();
+      const counts = {};
+      s.boards.forEach(b => Object.values(b.items).forEach(it => it.tags.forEach(t => { counts[t] = (counts[t] || 0) + 1; })));
+      const focusedId = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.tagname;
+      body.innerHTML = '';
+      body.append(
+        h('p', { class: 'muted small' }, 'Теги общие для всех досок, по ним удобно объединять тирлисты и фильтровать: #песни, #фильмы, #2026… Тег можно добавить в окне карточки или строкой «Название #тег» при быстром добавлении.'),
+        h('div', { class: 'row gap' }, newInp, h('button', { class: 'btn primary', onClick: () => { Store.ensureTag(newInp.value); newInp.value = ''; } }, 'Добавить')),
+        h('div', { class: 'tag-rows' }, s.tags.map(t => h('div', { class: 'tag-row' },
+          h('input', { type: 'color', value: t.color, onInput: e => Store.updateTag(t.id, { color: e.target.value }) }),
+          h('input', { class: 'input grow', value: t.name, dataset: { tagname: t.id }, onChange: e => { const v = e.target.value.trim().replace(/^#/, ''); if (v) Store.updateTag(t.id, { name: v }); } }),
+          h('span', { class: 'muted small' }, (counts[t.id] || 0) + ' шт.'),
+          h('button', { class: 'icon-btn', title: 'Фильтровать по тегу', onClick: () => { m.close(); setFilter(tagToken(t.name)); } }, ic(G.search)),
+          h('button', { class: 'icon-btn', title: 'Удалить тег', onClick: async () => { if (await UI.confirm(`Удалить тег «${t.name}»? Он снимется со всех карточек.`, { ok: 'Удалить', danger: true })) Store.deleteTag(t.id); } }, ic(G.del))))));
+      if (focusedId) { const el = body.querySelector(`[data-tagname="${focusedId}"]`); if (el) el.focus(); }
+    }
+    draw();
+  }
+
+  function updateTagDatalist() {
+    const dl = $('#tag-datalist');
+    dl.innerHTML = '';
+    Store.get().tags.forEach(t => dl.appendChild(h('option', { value: t.name })));
+  }
+
+  /* ================= Настройки ================= */
+  let nativeInfo = null;   // { gpu, dataDir } из EasyTierLister.exe
+  let gpuPending = null;   // выбранное значение аппаратного ускорения до перезапуска
+
+  function setMotion(v) {
+    try { localStorage.setItem('etl-motion', v); } catch (e) { /* ignore */ }
+    document.documentElement.dataset.motion = v;
+  }
+
+  function segControl(options, value, onPick) {
+    const idx = Math.max(0, options.findIndex(o => o[0] === value));
+    const seg = h('div', { class: 'segment slide', style: { '--seg-n': options.length, '--seg-i': idx } },
+      options.map(([v, label], i) => h('button', { class: i === idx ? 'on' : '', onClick: () => {
+        seg.style.setProperty('--seg-i', i);
+        seg.querySelectorAll('button').forEach((x, j) => x.classList.toggle('on', j === i));
+        onPick(v);
+      } }, label)));
+    return seg;
+  }
+
+  function toggleSwitch(on, onChange) {
+    const sw = h('button', { class: 'switch' + (on ? ' on' : ''), role: 'switch', 'aria-checked': on ? 'true' : 'false', onClick: () => {
+      const v = !sw.classList.contains('on');
+      sw.classList.toggle('on', v);
+      sw.setAttribute('aria-checked', v ? 'true' : 'false');
+      onChange(v);
+    } }, h('i'));
+    return sw;
+  }
+
+  function openSettings() {
+    const body = h('div', { class: 'settings' });
+    const m = UI.modal({ title: 'Настройки', wide: true, cls: 'settings-modal', body, onClose: () => off() });
+    const off = Sync.onStatus(() => drawAccount());
+    const row = (icon, title, desc, ...ctl) => h('div', { class: 'set-row' }, ic(icon, 'tile'),
+      h('div', { class: 'set-text' }, h('div', { class: 'set-title' }, title), desc ? h('div', { class: 'set-desc' }, desc) : null),
+      h('div', { class: 'set-ctl' }, ctl));
+    const group = (title, ...rows) => h('section', { class: 'set-group' }, h('div', { class: 'set-group-title' }, title), h('div', { class: 'set-card' }, rows));
+    const s = Store.get();
+
+    const langSel = h('select', { class: 'input select', value: I18n.lang, onChange: e => I18n.setLang(e.target.value) },
+      I18n.LANGS.map(l => h('option', { value: l.code, textContent: l.name })));
+
+    // Аппаратное ускорение (только в EasyTierLister.exe)
+    let perf = null;
+    if (Sync.Native.available) {
+      const gpuNote = h('div', { class: 'set-note hidden' }, ic(G.info), h('span', null, 'Нужен перезапуск приложения'), h('div', { class: 'spacer' }),
+        h('button', { class: 'btn small primary', onClick: () => Sync.Native.call('restart').catch(e => UI.toast(e.message, { type: 'error' })) }, ic(G.restart), ' Перезапустить'));
+      const cur = gpuPending != null ? gpuPending : (nativeInfo ? (nativeInfo.gpuSaved != null ? nativeInfo.gpuSaved : nativeInfo.gpu) : true);
+      if (nativeInfo && cur !== nativeInfo.gpu) gpuNote.classList.remove('hidden');
+      perf = group('Производительность',
+        row(G.speed, 'Аппаратное ускорение', 'Интерфейс рисует видеокарта, так плавнее. Выключите, если окно мерцает, тормозит или видеокарта слабая.',
+          toggleSwitch(cur, async v => {
+            try {
+              await Sync.Native.call('setNative', { gpu: v });
+              gpuPending = v;
+              gpuNote.classList.toggle('hidden', !!nativeInfo && v === nativeInfo.gpu);
+            } catch (e) { UI.toast(e.message, { type: 'error' }); }
+          })),
+        gpuNote);
+    }
+
+    const accountBox = h('div', { class: 'set-slot' });
+    function drawAccount() {
+      const Gd = Sync.GDrive;
+      if (!Gd.native) return;
+      const signed = !['off', 'needs-login'].includes(Gd.status);
+      accountBox.innerHTML = '';
+      accountBox.appendChild(row(G.cloud, 'Аккаунт Google',
+        signed ? (Gd.email || 'Google Диск') : (Gd.status === 'needs-login' ? 'Нужно войти снова' : 'не выполнен вход'),
+        signed ? h('button', { class: 'btn', onClick: () => Sync.sync(Gd) }, ic(G.sync), ' Синхронизировать') : null,
+        signed ? h('button', { class: 'btn', title: 'Всё, что есть здесь, останется. Из облака добавятся доски и карточки, которых тут нет', onClick: () => Sync.addNew(Gd) }, ic(G.download), ' Добавить новое') : null,
+        signed ? h('button', { class: 'btn ghost', onClick: () => Gd.disconnect() }, 'Выйти')
+          : h('button', { class: 'btn primary', onClick: () => googleLogin() }, 'Войти через Google')));
+    }
+    drawAccount();
+
+    const logo = document.querySelector('.brand .logo-mark');
+    body.append(
+      group('Внешний вид',
+        row(G.globe, 'Язык интерфейса', 'Окно перезагрузится, данные не пострадают.', langSel),
+        row(G.theme, 'Тема', null, segControl([['dark', 'Тёмная'], ['light', 'Светлая'], ['system', 'Как в системе']], s.settings.theme || 'dark', v => Store.setSetting('theme', v))),
+        row(G.motion, 'Анимации', 'Чем меньше анимаций, тем меньше нагрузка на компьютер.', segControl([['full', 'Плавные'], ['reduced', 'Минимум'], ['off', 'Выкл.']], motion(), setMotion))),
+      perf,
+      group('Данные и аккаунт',
+        Sync.GDrive.native ? accountBox : null,
+        row(G.folder, 'Хранилище', 'Хранилище, синхронизация, экспорт и импорт', h('button', { class: 'btn', onClick: () => { m.close(); openStorage(); } }, 'Открыть')),
+        row(G.tag, 'Теги', null, h('button', { class: 'btn', onClick: () => { m.close(); openTags(); } }, 'Открыть')),
+        row(G.del, 'Удалить все данные', Sync.Native.available ? 'Тирлисты, файлы на Google Диске, вход в Google и сама программа' : 'Тирлисты, файлы на Google Диске и вход в Google',
+          h('button', { class: 'btn danger', onClick: () => { m.close(); openWipe(); } }, 'Удалить…'))),
+      group('О программе',
+        row(G.keyboard, 'Горячие клавиши и подсказки', null, h('button', { class: 'btn', onClick: () => { m.close(); openHelp(); } }, 'Открыть')),
+        row(G.lock, 'Конфиденциальность', 'Какие данные хранит приложение и где', h('button', { class: 'btn', onClick: () => openPrivacy() }, 'Открыть')),
+        h('div', { class: 'set-about' },
+          logo ? logo.cloneNode(true) : null,
+          h('div', { class: 'set-text' },
+            h('div', { class: 'set-title' }, 'EasyTierLister'),
+            h('div', { class: 'set-desc' }, 'Лёгкое приложение для тирлистов. Работает без интернета, данные остаются у вас.'),
+            h('div', { class: 'set-desc' }, h('span', null, 'Версия'), ' ' + APP_VERSION)),
+          nativeInfo && nativeInfo.dataDir ? h('button', { class: 'btn', onClick: () => Sync.Native.call('openFolder', { path: nativeInfo.dataDir }) }, ic(G.folder), ' Папка данных приложения') : null)));
+  }
+
+  /* ================= Полное удаление данных ================= */
+  function openWipe() {
+    const Gd = Sync.GDrive, native = Sync.Native.available, tg = Sync.Tg.available;
+    const gOn = Gd.status !== 'off';
+    const gReady = gOn && Gd.status !== 'needs-login';
+    const folderPath = native ? Sync.Disk.path : (Sync.Folder.handle ? Sync.Folder.label : '');
+    const opt = { drive: gReady, google: gOn, folder: !!folderPath, exe: false };
+    const check = (key, title, desc) => h('label', { class: 'wipe-opt' + (key ? '' : ' locked') },
+      h('input', { type: 'checkbox', checked: key ? opt[key] : true, disabled: !key, onChange: e => { opt[key] = e.target.checked; } }),
+      h('span', null, h('b', null, title), desc ? h('span', { class: 'muted small' }, desc) : null));
+    const m = UI.modal({
+      title: 'Удалить все данные', cls: 'wipe-modal',
+      body: [
+        h('p', null, 'Здесь можно удалить всё, что EasyTierLister хранит о вас. Отменить это будет нельзя.'),
+        h('p', { class: 'muted small' }, h('span', null, 'Если хотите оставить себе копию, сначала сохраните её:'), ' ',
+          h('button', { class: 'link-btn', onClick: () => Sync.exportFile() }, 'Экспорт всего (.json)')),
+        check(null, 'Тирлисты, картинки и настройки в приложении', null),
+        gReady ? check('drive', 'Файлы на Google Диске', 'Папка «EasyTierLister» со всем содержимым') : null,
+        gOn ? check('google', tg ? 'Вход в Google и привязка в боте' : 'Вход в Google', 'Выйти и отозвать доступ приложения к аккаунту') : null,
+        folderPath ? check('folder', 'Файлы в папке на диске', folderPath) : null,
+        native ? check('exe', 'Сам файл EasyTierLister.exe', 'Программа закроется и удалит себя') : null,
+      ],
+      footer: [
+        h('button', { class: 'btn', onClick: () => m.close() }, 'Отмена'),
+        h('button', { class: 'btn danger', onClick: () => run() }, 'Удалить…'),
+      ],
+    });
+    async function run() {
+      const ok = await UI.confirm('Вы действительно хотите всё удалить? Восстановить данные будет нельзя.', { ok: 'Да, удалить всё', danger: true, title: 'Удалить все данные?' });
+      if (!ok) return;
+      m.close();
+      const wait = UI.modal({ title: null, cls: 'small', body: h('p', { class: 'confirm-text' }, 'Удаление…') });
+      const errors = await Sync.wipe(opt);
+      wait.close();
+      if (errors.length) await UI.confirm('Не всё удалось удалить: ' + errors.join('; '), { ok: 'Продолжить', title: 'Удаление' });
+      if (native) {
+        try { if ((await Sync.Native.call('wipeAndExit', { exe: opt.exe })) === 'test') { window.__wiped = errors; return; } } catch (e) { UI.toast(e.message, { type: 'error' }); }
+        return;
+      }
+      UI.toast('Все данные удалены');
+      setTimeout(() => location.reload(), 1200);
+    }
+  }
+
+  /* ================= Политика конфиденциальности ================= */
+  function openPrivacy() {
+    const P = Privacy.get();
+    // ссылки в тексте делаем кликабельными
+    const para = text => h('p', { 'data-no-i18n': '' }, text.split(/(https:\/\/\S+?)(?=[\s.,]*(?:\s|$))/).map((part, i) =>
+      i % 2 ? h('a', { href: part, target: '_blank', rel: 'noopener noreferrer' }, part.replace(/^https:\/\//, '')) : part));
+    UI.modal({
+      title: P.title, wide: true, cls: 'privacy-modal',
+      body: [
+        h('p', { class: 'muted small' }, P.updated),
+        ...P.s.map(([head, text]) => h('section', { class: 'privacy-sec' }, h('h3', null, head), para(text))),
+      ],
+    });
+  }
+
+  /* ================= Справка ================= */
+  function openHelp() {
+    const rows = [
+      ['Ctrl+V', 'вставить картинку / ссылки / список названий (в тир под курсором или в неразобранное)'],
+      ['Перетаскивание', 'карточки между тирами; файлы и ссылки из браузера прямо на доску'],
+      ['Клик по карточке', 'открыть: описание «почему это место», теги, ссылки, картинка'],
+      ['Ctrl+Z / Ctrl+Shift+Z', 'отменить / повторить'],
+      ['Ctrl+F или /', 'фильтр'],
+      ['N', 'новая карточка'],
+      ['B', 'битва карточек'],
+      ['← →', 'предыдущая / следующая карточка в её окне'],
+      ['Delete', 'удалить карточку под фокусом'],
+      ['Esc', 'закрыть окно'],
+    ];
+    UI.modal({
+      title: 'Подсказки', wide: true,
+      body: [
+        h('table', { class: 'help-table' }, rows.map(([a, c]) => h('tr', null, h('td', null, h('kbd', null, a)), h('td', null, c)))),
+        h('p', { class: 'muted small' }, 'Быстрое добавление понимает строки вида «Название #тег #тег2» и «Название | https://ссылка». Для ссылок YouTube, Spotify, SoundCloud и Vimeo название и обложка подтягиваются автоматически.'),
+        h('p', null, h('button', { class: 'link-btn', onClick: filterHelp }, 'Синтаксис умного фильтра →')),
+      ],
+    });
+  }
+
+  /* ================= PNG ================= */
+  async function exportPng(b) {
+    UI.toast('Готовлю картинку…', { timeout: 1500 });
+    const W = 1600, pad = 24, gap = 6, cs = 120;
+    const lw = Math.max(110, Math.round((b.labelWidth || 110) * 1.2));
+    const perRow = Math.max(1, Math.floor((W - pad * 2 - lw - gap) / (cs + gap)));
+    const headH = b.subtitle ? 120 : 96;
+    const rows = b.tiers.map(t => Math.max(1, Math.ceil(t.items.length / perRow)));
+    const H = pad + headH + rows.reduce((a, r) => a + r * (cs + gap) + gap + 4, 0) + pad + 24;
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    g.fillStyle = '#121319'; g.fillRect(0, 0, W, H);
+
+    const load = src => new Promise(res => {
+      if (!src) return res(null);
+      const im = new Image();
+      if (!src.startsWith('blob:')) im.crossOrigin = 'anonymous';
+      im.onload = () => res(im); im.onerror = () => res(null);
+      im.src = src;
+    });
+    const cover = await load(Img.urlSync(b.cover));
+    if (cover) {
+      const ch = pad + headH;
+      drawCover(g, cover, 0, 0, W, ch, (b.coverPos == null ? 50 : b.coverPos) / 100);
+      const gr = g.createLinearGradient(0, 0, 0, ch);
+      gr.addColorStop(0, 'rgba(18,19,25,.2)'); gr.addColorStop(1, 'rgba(18,19,25,.92)');
+      g.fillStyle = gr; g.fillRect(0, 0, W, ch);
+    }
+    g.fillStyle = '#fff'; g.font = '700 44px system-ui, Segoe UI, sans-serif'; g.textBaseline = 'top';
+    g.fillText(b.title, pad, pad + 8, W - pad * 2);
+    if (b.subtitle) { g.fillStyle = 'rgba(255,255,255,.7)'; g.font = '400 24px system-ui, Segoe UI, sans-serif'; g.fillText(b.subtitle, pad, pad + 66, W - pad * 2); }
+
+    let y = pad + headH;
+    for (let ti = 0; ti < b.tiers.length; ti++) {
+      const t = b.tiers[ti];
+      const rh = rows[ti] * (cs + gap) + gap;
+      g.fillStyle = '#1b1c25'; roundRect(g, pad, y, W - pad * 2, rh, 10); g.fill();
+      g.fillStyle = t.color; roundRect(g, pad, y, lw, rh, 10); g.fill();
+      g.fillStyle = U.contrastText(t.color); g.textAlign = 'center'; g.textBaseline = 'middle';
+      let fs = 40; g.font = `700 ${fs}px system-ui, Segoe UI, sans-serif`;
+      while (g.measureText(t.label).width > lw - 16 && fs > 12) { fs -= 2; g.font = `700 ${fs}px system-ui, Segoe UI, sans-serif`; }
+      g.fillText(t.label, pad + lw / 2, y + rh / 2);
+      g.textAlign = 'left'; g.textBaseline = 'top';
+      for (let i = 0; i < t.items.length; i++) {
+        const it = b.items[t.items[i]];
+        const x = pad + lw + gap + (i % perRow) * (cs + gap);
+        const yy = y + gap + Math.floor(i / perRow) * (cs + gap);
+        const im = await load(Img.urlSync(it.image) || it.imageUrl);
+        g.save(); roundRect(g, x, yy, cs, cs, 8); g.clip();
+        if (im) drawCover(g, im, x, yy, cs, cs, 0.5);
+        else { g.fillStyle = `hsl(${U.hashHue(it.title || it.id)} 45% 32%)`; g.fillRect(x, yy, cs, cs); }
+        if (it.title && (!im || b.captions !== 'none')) {
+          if (im) { const gr = g.createLinearGradient(0, yy + cs * 0.55, 0, yy + cs); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.85)'); g.fillStyle = gr; g.fillRect(x, yy + cs * 0.5, cs, cs * 0.5); }
+          g.fillStyle = '#fff'; g.font = '600 14px system-ui, Segoe UI, sans-serif';
+          wrapText(g, it.title, x + 6, im ? yy + cs - 38 : yy + 8, cs - 12, 17, im ? 2 : 6);
+        }
+        g.restore();
+      }
+      y += rh + 4;
+    }
+    g.fillStyle = 'rgba(255,255,255,.35)'; g.font = '400 14px system-ui, sans-serif'; g.textAlign = 'right';
+    g.fillText(new Date().toLocaleDateString(I18n.locale()), W - pad, H - pad - 4);
+    c.toBlob(blob => { if (blob) U.download((b.title || 'tierlist').replace(/[\\/:*?"<>|]+/g, '_') + '.png', blob); }, 'image/png');
+  }
+  function drawCover(g, im, x, y, w, hh, posY) {
+    const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height;
+    const s = Math.max(w / iw, hh / ih);
+    const sw = w / s, sh = hh / s;
+    g.drawImage(im, (iw - sw) / 2, (ih - sh) * posY, sw, sh, x, y, w, hh);
+  }
+  function roundRect(g, x, y, w, hh, r) {
+    g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + hh, r); g.arcTo(x + w, y + hh, x, y + hh, r);
+    g.arcTo(x, y + hh, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+  }
+  function wrapText(g, text, x, y, maxW, lh, maxLines) {
+    const words = text.split(/\s+/);
+    let line = '', n = 0;
+    for (let i = 0; i < words.length; i++) {
+      const test = line ? line + ' ' + words[i] : words[i];
+      if (g.measureText(test).width > maxW && line) {
+        g.fillText(line, x, y + n * lh); n++; line = words[i];
+        if (n >= maxLines - 1) { const rest = words.slice(i).join(' '); let r = rest; while (g.measureText(r + '…').width > maxW && r.length) r = r.slice(0, -1); g.fillText(r + (r === rest ? '' : '…'), x, y + n * lh); return; }
+      } else line = test;
+    }
+    if (line) g.fillText(line, x, y + n * lh);
+  }
+
+  /* ================= Инициализация ================= */
+  function setupStatic() {
+    $('#btn-new-board').addEventListener('click', openNewBoard);
+    $('#btn-merge').addEventListener('click', () => openMerge());
+    $('#btn-storage').addEventListener('click', openStorage);
+    $('#btn-tags').addEventListener('click', openTags);
+    $('#btn-settings').addEventListener('click', openSettings);
+    if (mqDark && mqDark.addEventListener) mqDark.addEventListener('change', () => { if (Store.get().settings.theme === 'system') applyTheme(); });
+    $('#btn-collapse').addEventListener('click', () => Store.setSetting('sidebar', !Store.get().settings.sidebar));
+    $('#btn-expand').addEventListener('click', () => Store.setSetting('sidebar', true));
+    $('#sidebar-backdrop').addEventListener('click', () => document.body.classList.remove('sidebar-open'));
+    $('#filter-mode').addEventListener('click', e => { const bt = e.target.closest('button'); if (bt) Store.setSetting('filterMode', bt.dataset.mode); });
+    $('#filter-help').addEventListener('click', filterHelp);
+    $('#filter-clear').addEventListener('click', () => { setFilter(''); $('#filter').focus(); });
+    $('#filter-save').addEventListener('click', async () => {
+      if (!filterQ.trim()) { UI.toast('Сначала введите фильтр'); return; }
+      const name = await UI.prompt('Название для быстрого фильтра', filterQ.trim().slice(0, 24), { title: 'Сохранить фильтр' });
+      if (name && name.trim()) Store.saveFilter(name.trim(), filterQ.trim());
+    });
+
+    const quick = $('#quick-add');
+    quick.addEventListener('keydown', async e => {
+      if (e.key === 'Enter' && quick.value.trim()) { const v = quick.value; quick.value = ''; await addFromText(v, 'pool'); }
+    });
+
+    const inp = $('#filter');
+    const onInput = U.debounce(() => { setFilter(inp.value); }, 90);
+    inp.addEventListener('input', () => { $('#filter-clear').classList.toggle('hidden', !inp.value); onInput(); renderSuggest(); });
+    inp.addEventListener('focus', renderSuggest);
+    inp.addEventListener('click', renderSuggest);
+    inp.addEventListener('blur', () => setTimeout(() => $('#filter-suggest').classList.add('hidden'), 120));
+    inp.addEventListener('keydown', e => {
+      const box = $('#filter-suggest');
+      const open = !box.classList.contains('hidden') && suggestState.items.length;
+      if (open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+        e.preventDefault();
+        const n = suggestState.items.length;
+        suggestState.index = (suggestState.index + (e.key === 'ArrowDown' ? 1 : -1) + n) % n;
+        box.querySelectorAll('.sg-item').forEach((el, i) => el.classList.toggle('active', i === suggestState.index));
+      } else if (open && (e.key === 'Enter' || e.key === 'Tab') && suggestState.index >= 0) {
+        e.preventDefault(); applySuggestion(suggestState.index);
+      } else if (e.key === 'Enter') {
+        onInput.flush(); box.classList.add('hidden');
+      } else if (e.key === 'Escape') {
+        e.stopPropagation();
+        if (open) box.classList.add('hidden'); else { setFilter(''); inp.blur(); }
+      }
+    });
+
+    // клики по карточкам и подсказки
+    const main = $('#main');
+    main.addEventListener('click', e => {
+      if (e.target.closest('a')) return;
+      const c = e.target.closest('.card');
+      if (c) openItem(c.dataset.id);
+    });
+    main.addEventListener('mouseover', e => {
+      const c = e.target.closest('.card');
+      if (!c || document.body.classList.contains('is-dragging')) return;
+      if (e.relatedTarget && c.contains(e.relatedTarget)) return;
+      const it = Store.board().items[c.dataset.id];
+      if (it) UI.showTip(c, tipContent(it));
+    });
+    main.addEventListener('mouseout', e => {
+      const c = e.target.closest('.card');
+      if (c && !(e.relatedTarget && c.contains(e.relatedTarget))) UI.hideTip();
+    });
+    main.addEventListener('keydown', e => {
+      const c = e.target.closest && e.target.closest('.card');
+      if (!c) return;
+      if (e.key === 'Enter') { e.preventDefault(); openItem(c.dataset.id); }
+      if (e.key === 'Delete') { e.preventDefault(); Store.deleteItems([c.dataset.id]); UI.toast('Карточка удалена', { action: { label: 'Отменить', fn: () => Store.undo() } }); }
+    });
+    $('#board-scroll').addEventListener('scroll', () => UI.hideTip(), { passive: true });
+
+    document.addEventListener('keydown', e => {
+      const t = UI.top();
+      if (t && t.onKey && t.onKey(e)) { e.preventDefault(); return; }
+      if (t || UI.isMenuOpen()) return;
+      const typing = U.isTyping(e.target);
+      const mod = e.ctrlKey || e.metaKey;
+      if (view === 'battle' && battleCtl && !mod && battleCtl.onKey(e)) { e.preventDefault(); return; }
+      if (view === 'battle' && e.key === 'Escape') { setView('board'); return; }
+      if (mod && e.code === 'KeyZ' && !typing) { e.preventDefault(); if (e.shiftKey ? Store.redo() : Store.undo()) UI.toast(e.shiftKey ? 'Повторено' : 'Отменено', { timeout: 1200 }); }
+      else if (mod && e.code === 'KeyY' && !typing) { e.preventDefault(); if (Store.redo()) UI.toast('Повторено', { timeout: 1200 }); }
+      else if (mod && e.code === 'KeyF') { e.preventDefault(); $('#filter').focus(); $('#filter').select(); }
+      else if (!typing && !mod && !e.altKey) {
+        if (e.key === '/') { e.preventDefault(); $('#filter').focus(); }
+        else if (e.code === 'KeyN') { e.preventDefault(); addEmptyCard(hoverZone); }
+        else if (e.code === 'KeyB') { e.preventDefault(); if (view === 'battle') setView('board'); else openBattle(matchSet && matchSet.size >= 2 ? [...matchSet] : null, 'По фильтру'); }
+        else if (e.key === '?') { e.preventDefault(); openHelp(); }
+      }
+    });
+
+    window.addEventListener('beforeunload', () => Store.flush());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) Store.flush(); });
+  }
+
+  async function init() {
+    try {
+      await Img.preloadAll();
+      await Store.load();
+    } catch (e) {
+      console.error(e);
+      document.body.appendChild(h('div', { class: 'fatal' }, 'Не удалось открыть хранилище браузера: ' + e.message));
+      throw e;
+    }
+    I18n.translateStatic();
+    setupStatic();
+    setupDnD();
+    setupPaste();
+    Store.on(reason => { scheduleRender(reason); if (reason !== 'active') updateTagDatalist(); });
+    Sync.onStatus(renderSyncState);
+    render();
+    if (Sync.Native.available) {
+      Sync.Native.call('getNative').then(info => {
+        nativeInfo = info;
+        document.documentElement.dataset.gpu = info && info.gpu === false ? 'off' : 'on';
+      }).catch(() => {});
+    }
+    updateTagDatalist();
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    Img.gc(Store.referencedImages()).catch(() => {});
+    Sync.init().then(async () => {
+      if (Sync.Native.available && !Sync.Disk.path && !(await DB.get('kv', 'storage:chosen'))) openStorageSetup(true);
+      else if (Sync.Tg.available && Sync.GDrive.status === 'off' && !(await DB.get('kv', 'storage:chosen'))) openStorageSetup(true);
+    }).catch(e => console.error(e));
+    window.__ready = true;
+  }
+
+  return { init, openItem, setFilter, addFromText, addImages, render, exportPng, openStorage, openStorageSetup, openGoogleKeySetup, openSettings, openPrivacy, openWipe };
+})();
+
+App.init();

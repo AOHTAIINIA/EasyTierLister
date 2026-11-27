@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EasyTierLister</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='.5' y='.5' width='63' height='63' rx='18' fill='%23111113' stroke='%233A3A40'/%3E%3Cg fill='none' stroke='%23F4F4F5' stroke-width='6.5' stroke-linecap='round'%3E%3Cpath d='M17 21H47M17 32H47M17 43H47' stroke-opacity='.18'/%3E%3Cpath d='M17 21H47M17 32H38M17 43H27'/%3E%3C/g%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+  <script>
+    window.__errors = [];
+    addEventListener('error', function (e) { __errors.push(e.message + ' @ ' + (e.filename || '').split('/').pop() + ':' + e.lineno); });
+    addEventListener('unhandledrejection', function (e) { __errors.push('promise: ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason)); });
+    (function () {
+      var d = document.documentElement, q = new URLSearchParams(location.search), m = null;
+      try { m = localStorage.getItem('etl-motion'); } catch (e) { /* ignore */ }
+      if (!m) m = (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) ? 'reduced' : 'full';
+      d.dataset.motion = q.get('motion') || m;
+      if (q.get('gpu') === '0') d.dataset.gpu = 'off';
+    })();
+  </script>
+</head>
+<body>
+  <div id="app">
+    <aside id="sidebar">
+      <div class="brand">
+        <svg class="logo-mark" viewBox="0 0 64 64" aria-hidden="true">
+          <rect x=".5" y=".5" width="63" height="63" rx="18" class="lm-tile"/>
+          <g fill="none" stroke-width="6.5" stroke-linecap="round" class="lm-ink">
+            <path d="M17 21H47M17 32H47M17 43H47" stroke-opacity=".18"/>
+            <path d="M17 21H47M17 32H38M17 43H27"/>
+          </g>
+        </svg>
+        <span class="brand-name">EasyTierLister</span>
+        <button id="btn-collapse" class="icon-btn" title="Свернуть панель"><span class="ic">&#xE89F;</span></button>
+      </div>
+      <button class="btn primary block" id="btn-new-board"><span class="ic">&#xE710;</span> Новая доска</button>
+      <div class="side-label">Доски</div>
+      <nav id="board-list"></nav>
+      <div id="account"></div>
+      <div class="side-bottom">
+        <button class="side-btn" id="btn-merge"><span class="ic">&#xE8AB;</span> Объединить доски</button>
+        <button class="side-btn" id="btn-tags"><span class="ic">&#xE8EC;</span> Теги</button>
+        <button class="side-btn" id="btn-storage"><span class="ic">&#xE753;</span> Хранилище <i id="sync-dot" class="dot local"></i></button>
+        <button class="side-btn" id="btn-settings"><span class="ic">&#xE713;</span> Настройки</button>
+      </div>
+    </aside>
+    <div id="sidebar-backdrop"></div>
+
+    <main id="main">
+      <div id="board-bg"><div id="bg-img"></div><div id="bg-shade"></div></div>
+      <button id="btn-expand" class="icon-btn" title="Показать панель досок"><span class="ic">&#xE8A0;</span></button>
+
+      <div id="board-scroll">
+        <div id="sync-banner" class="banner hidden"></div>
+        <header id="board-header"></header>
+
+        <div id="view-board">
+          <div id="toolbar">
+            <div class="filter-wrap">
+              <span class="filter-icon ic">&#xE721;</span>
+              <input id="filter" autocomplete="off" spellcheck="false"
+                     placeholder='Фильтр: текст, #тег, tier:S, has:link, rating>1100, "фраза", -исключить, A | B'>
+              <button id="filter-clear" class="icon-btn sm hidden" title="Очистить"><span class="ic">&#xE711;</span></button>
+              <button id="filter-help" class="icon-btn sm" title="Синтаксис фильтра"><span class="ic">&#xE897;</span></button>
+              <div id="filter-suggest" class="suggest hidden"></div>
+            </div>
+            <div class="segment small" id="filter-mode">
+              <button data-mode="dim">Затемнять</button>
+              <button data-mode="hide">Скрывать</button>
+            </div>
+            <button id="filter-save" class="btn icon" title="Сохранить фильтр как чип"><span class="ic">&#xE734;</span></button>
+          </div>
+          <div id="filter-chips"></div>
+          <div id="filter-info"></div>
+
+          <section id="tiers"></section>
+
+          <section id="pool-wrap" class="card-box">
+            <div class="pool-head">
+              <div>
+                <div class="section-title">Неразобранное <span id="pool-count" class="count"></span></div>
+                <div class="muted small">Ctrl+V вставляет картинку или ссылки. Ещё можно перетащить файлы или вписать название.</div>
+              </div>
+              <input id="quick-add" class="input" autocomplete="off"
+                     placeholder="Название, «Название #тег» или ссылка, затем Enter">
+            </div>
+            <div id="pool-items" class="pool-items dropzone" data-zone="pool"></div>
+          </section>
+        </div>
+
+        <div id="view-battle" class="hidden"></div>
+      </div>
+
+      <div id="action-bar"></div>
+    </main>
+  </div>
+
+  <datalist id="tag-datalist"></datalist>
+  <div id="modal-root"></div>
+  <div id="toast-root"></div>
+
+  <script src="js/i18n.js"></script>
+  <script src="js/util.js"></script>
+  <script src="js/db.js"></script>
+  <script src="js/images.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/filter.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/sync.js"></script>
+  <script src="js/privacy.js"></script>
+  <script src="js/battle.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
