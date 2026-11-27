@@ -383,8 +383,9 @@ const Sync = (() => {
       this.status = 'ok'; emit();
       return runSync(this, { interactive: true, first: !(await DB.get('kv', 'gdrive:base')) });
     },
-    async disconnect() {
-      if (this.native) { try { await GAuth.call('googleSignOut'); } catch (e) { /* ignore */ } }
+    async disconnect(strict = false) {
+      // strict: ошибку выхода не глотаем (нужно при полном удалении, чтобы не сообщить об успехе зря)
+      if (this.native) { try { await GAuth.call('googleSignOut'); } catch (e) { if (strict) throw e; } }
       else if (this.token && window.google) try { google.accounts.oauth2.revoke(this.token, () => {}); } catch (e) { /* ignore */ }
       this.token = null; this.email = ''; this.status = 'off'; this.folderId = this.stateId = null; this.imgIndex = null;
       await DB.put('kv', 'gdrive:connected', false);
@@ -494,9 +495,11 @@ const Sync = (() => {
      Удалённое изменилось, локальное нет → загрузить. Локальное изменилось, удалённое нет → выгрузить.
      Изменились оба → конфликт (спросить или показать баннер). */
   async function push(p) {
+    if (wiping) throw new Error('wiping');
     const s = Store.get();
     const idx = await p.listImages();
     for (const id of Store.referencedImages()) {
+      if (wiping) throw new Error('wiping'); // идёт полное удаление: ничего не выгружаем
       if (idx.has(id)) continue;
       const blob = await Img.getBlob(id);
       if (blob) await p.writeImage(id, blob);
@@ -504,6 +507,7 @@ const Sync = (() => {
     // стартовую доску, которую ещё не трогали, в облако не отправляем
     const out = Object.assign({}, s, { boards: s.boards.filter(b => !Store.isStarter(b)) });
     if (!out.boards.find(b => b.id === out.activeId)) out.activeId = out.boards[0] ? out.boards[0].id : null;
+    if (wiping) throw new Error('wiping');
     await p.writeState(JSON.stringify(out));
     await setBase(p, s.updatedAt);
   }
@@ -545,9 +549,12 @@ const Sync = (() => {
       const local = Store.get();
       const base = await DB.get('kv', p.key + ':base');
       let result;
-      if (!remote || !Store.hasRealBoards(remote)) { await push(p); result = 'pushed'; }
+      // первая синхронизация устройства: пустую сторону просто заполняем; дальше решает сравнение с base
+      const fresh = first || base == null;
+      if (!remote) { await push(p); result = 'pushed'; }
       else if (remote.updatedAt === local.updatedAt) { await setBase(p, local.updatedAt); result = 'same'; }
-      else if (!Store.hasRealBoards(local)) { await pull(p, remote); result = 'pulled'; }
+      else if (fresh && !Store.hasRealBoards(remote)) { await push(p); result = 'pushed'; }
+      else if (fresh && !Store.hasRealBoards(local)) { await pull(p, remote); result = 'pulled'; }
       else {
         const remoteChanged = first || remote.updatedAt !== base;
         const localChanged = first || local.updatedAt !== base;
@@ -578,7 +585,7 @@ const Sync = (() => {
         ? `В «${p.name}» уже есть данные (${rb} ${U.plural(rb, 'доска', 'доски', 'досок')}, изменены ${U.fmtTime(remote.updatedAt)}). Что сделать?`
         : `Данные изменились и здесь, и в «${p.name}» (там: ${U.fmtTime(remote.updatedAt)}). Как поступить?`,
       [
-        { label: 'Добавить новое из облака', value: 'add', hint: 'Всё, что есть здесь, останется. Из облака добавятся доски и карточки, которых тут нет' },
+        { label: 'Добавить новое из облака', value: 'add', hint: 'Здесь всё останется, из облака добавятся доски и карточки, которых тут нет. Правки общих досок в облаке заменятся здешними' },
         { label: 'Объединить', value: 'merge', hint: 'У каждой доски возьмётся более свежая версия, доски с обеих сторон останутся' },
         { label: 'Загрузить из облака', value: 'pull', hint: 'Локальные данные будут заменены (можно отменить Ctrl+Z)' },
         { label: 'Оставить мои', value: 'push', hint: 'Перезаписать данные в облаке текущими', cls: 'danger' },
@@ -606,6 +613,7 @@ const Sync = (() => {
 
   // Кнопка «Добавить новое из облака»: здешнее не трогаем, добавляем то, чего тут нет, и сразу выгружаем результат
   async function addNew(p) {
+    if (wiping) return 'wiping';
     if (!p.ready()) { UI.toast(p.name + ': ' + I18n.tr('не подключено'), { type: 'error' }); return 'not-ready'; }
     if (p.busy) return 'busy';
     p.busy = true; emit();
@@ -641,9 +649,14 @@ const Sync = (() => {
   // opts: { drive, google, folder } - что удалить кроме данных внутри приложения (они удаляются всегда)
   async function wipe(opts = {}) {
     wiping = true;
+    // дождаться, пока закончится синхронизация, которая уже шла (она прервётся на следующем шаге)
+    for (let i = 0; i < 150 && providers.some(p => p.busy); i++) await new Promise(r => setTimeout(r, 200));
     const errors = [];
-    const step = async (name, fn) => { try { await fn(); } catch (e) { console.error(e); errors.push(name + ': ' + e.message); } };
-    if (opts.drive && GDrive.ready()) await step('Google Диск', wipeDrive);
+    const step = async (name, fn) => { try { await fn(); } catch (e) { console.error(e); errors.push(I18n.tr(name) + ': ' + e.message); } };
+    if (opts.drive) {
+      if (GDrive.ready()) await step('Google Диск', wipeDrive);
+      else errors.push(I18n.tr('Google Диск') + ': ' + I18n.tr('Войдите в Google снова'));
+    }
     if (opts.folder) {
       if (Native.available && Disk.path) await step('Папка', () => Native.call('removeAppFiles', { path: Disk.path }));
       else if (!Native.available && Folder.handle && Folder.handle.removeEntry) {
@@ -653,7 +666,7 @@ const Sync = (() => {
         });
       }
     }
-    if (opts.google && GDrive.status !== 'off') await step('Google', () => GDrive.disconnect());
+    if (opts.google && GDrive.status !== 'off') await step('Google', () => GDrive.disconnect(true));
     await step('Данные', async () => { try { Store.flush(); } catch (e) { /* ignore */ } await DB.destroy(); });
     try { localStorage.clear(); sessionStorage.clear(); } catch (e) { /* ignore */ }
     return errors;

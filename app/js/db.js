@@ -14,7 +14,12 @@ const DB = (() => {
           if (!d.objectStoreNames.contains('kv')) d.createObjectStore('kv');
           if (!d.objectStoreNames.contains('images')) d.createObjectStore('images');
         };
-        r.onsuccess = () => res(r.result);
+        r.onsuccess = () => {
+          const d = r.result;
+          // другая вкладка удаляет базу: закрываем соединение, чтобы не мешать
+          d.onversionchange = () => { d.close(); dbp = null; dead = true; };
+          res(d);
+        };
         r.onerror = () => rej(r.error);
         r.onblocked = () => rej(new Error('База данных заблокирована другой вкладкой'));
       });
@@ -52,9 +57,13 @@ const DB = (() => {
   async function destroy() {
     dead = true;
     if (dbp) { try { (await dbp).close(); } catch (e) { /* ignore */ } dbp = null; }
-    await new Promise(res => {
+    await new Promise((res, rej) => {
       const r = indexedDB.deleteDatabase('tierlists-app');
-      r.onsuccess = r.onerror = r.onblocked = () => res();
+      let timer = null;
+      r.onsuccess = () => { clearTimeout(timer); res(); };
+      r.onerror = () => { clearTimeout(timer); rej(r.error || new Error('Транзакция прервана')); };
+      // базу держит другая вкладка: ждём, пока она закроется, иначе сообщаем об ошибке
+      r.onblocked = () => { timer = setTimeout(() => rej(new Error('База данных заблокирована другой вкладкой')), 5000); };
     });
   }
 

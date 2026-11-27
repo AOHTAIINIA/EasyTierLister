@@ -564,7 +564,11 @@ const Store = (() => {
   function isStarter(b) {
     if (!b) return false;
     if (b.starter) return true;
-    return !Object.keys(b.items || {}).length && STARTER_TITLES.includes(b.title);
+    // доски из старых версий без флага: стартовая, только если её совсем не трогали
+    if (Object.keys(b.items || {}).length || !STARTER_TITLES.includes(b.title)) return false;
+    if (b.cover || (b.bg && b.bg.image) || (b.description || '').trim()) return false;
+    const labels = (b.tiers || []).map(x => x.label).join(',');
+    return labels === '' || labels === 'S,A,B,C,D,F';
   }
   // Убрать стартовые доски, если есть хоть одна настоящая
   function dropStarters(s) {

@@ -623,9 +623,10 @@ const App = (() => {
     if (!indicator) { indicator = h('div', { class: 'drop-indicator' }); document.body.appendChild(indicator); }
     const cards = [...zone.querySelectorAll(':scope > .card')].filter(c => !c.classList.contains('dragging') && c.offsetParent !== null);
     let x, y, hh;
-    if (before) { const r = before.getBoundingClientRect(); x = r.left - 5; y = r.top; hh = r.height; }
-    else if (cards.length) { const r = cards[cards.length - 1].getBoundingClientRect(); x = r.right + 3; y = r.top; hh = r.height; }
-    else { const r = zone.getBoundingClientRect(); x = r.left + 6; y = r.top + 6; hh = Math.max(24, Math.min(r.height - 12, 120)); }
+    const rtl = document.documentElement.dir === 'rtl'; // в арабском карточки идут справа налево
+    if (before) { const r = before.getBoundingClientRect(); x = rtl ? r.right + 3 : r.left - 5; y = r.top; hh = r.height; }
+    else if (cards.length) { const r = cards[cards.length - 1].getBoundingClientRect(); x = rtl ? r.left - 5 : r.right + 3; y = r.top; hh = r.height; }
+    else { const r = zone.getBoundingClientRect(); x = rtl ? r.right - 8 : r.left + 6; y = r.top + 6; hh = Math.max(24, Math.min(r.height - 12, 120)); }
     const first = !indicator.classList.contains('on');
     if (first) indicator.style.transition = 'none';
     indicator.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
@@ -637,11 +638,12 @@ const App = (() => {
   const removePlaceholder = hideIndicator;
 
   function dropTarget(zone, x, y) {
+    const rtl = document.documentElement.dir === 'rtl';
     const cards = [...zone.querySelectorAll(':scope > .card')].filter(c => !c.classList.contains('dragging') && c.offsetParent !== null);
     for (const c of cards) {
       const r = c.getBoundingClientRect();
       if (y < r.top) return c;
-      if (y <= r.bottom && x < r.left + r.width / 2) return c;
+      if (y <= r.bottom && (rtl ? x > r.right - r.width / 2 : x < r.left + r.width / 2)) return c;
     }
     return null;
   }
@@ -1319,7 +1321,7 @@ const App = (() => {
             signed
               ? h('button', { class: 'btn', onClick: () => Sync.sync(Gd) }, U.ic(U.G.sync), ' Синхронизировать')
               : h('button', { class: 'btn primary', onClick: () => googleLogin() }, 'Войти через Google'),
-            signed ? h('button', { class: 'btn', title: 'Всё, что есть здесь, останется. Из облака добавятся доски и карточки, которых тут нет', onClick: () => Sync.addNew(Gd) }, U.ic(U.G.download), ' Добавить новое из облака') : null,
+            signed ? h('button', { class: 'btn', title: 'Здесь всё останется, из облака добавятся доски и карточки, которых тут нет. Правки общих досок в облаке заменятся здешними', onClick: () => Sync.addNew(Gd) }, U.ic(U.G.download), ' Добавить новое из облака') : null,
             signed ? h('button', { class: 'btn ghost', onClick: () => Gd.disconnect() }, 'Выйти') : null),
       Gd.configured && signed ? h('label', { class: 'radio' }, h('input', { type: 'checkbox', checked: Gd.auto, onChange: e => Gd.setAuto(e.target.checked) }), h('span', null, 'Синхронизировать автоматически после изменений')) : null,
       Gd.configured && signed ? h('p', { class: 'muted small' }, 'Последняя синхронизация: ' + U.fmtTime(Gd.lastSync) + (Gd.message ? ' · ' + Gd.message : '')) : null,
@@ -1336,7 +1338,7 @@ const App = (() => {
       h('div', { class: 'row gap wrap' },
         h('button', { class: 'btn' + (D.path ? '' : ' primary'), onClick: () => { m.close(); openStorageSetup(false); } }, D.path ? 'Изменить место' : 'Выбрать место…'),
         D.path ? h('button', { class: 'btn', onClick: () => Sync.sync(D) }, U.ic(U.G.sync), ' Синхронизировать') : null,
-        D.path ? h('button', { class: 'btn', title: 'Всё, что есть здесь, останется. Из облака добавятся доски и карточки, которых тут нет', onClick: () => Sync.addNew(D) }, U.ic(U.G.download), ' Добавить новое') : null,
+        D.path ? h('button', { class: 'btn', title: 'Здесь всё останется, из облака добавятся доски и карточки, которых тут нет. Правки общих досок в облаке заменятся здешними', onClick: () => Sync.addNew(D) }, U.ic(U.G.download), ' Добавить новое') : null,
         D.path ? h('button', { class: 'btn', onClick: () => D.openInExplorer() }, U.ic(U.G.folder), ' Открыть папку') : null,
         D.path ? h('button', { class: 'btn ghost', onClick: () => D.disconnect() }, 'Отключить') : null),
       D.path ? h('p', { class: 'muted small' }, 'Последняя синхронизация: ' + U.fmtTime(D.lastSync) + (D.message ? ' · ' + D.message : '')) : null);
@@ -1500,7 +1502,7 @@ const App = (() => {
       accountBox.appendChild(row(G.cloud, 'Аккаунт Google',
         signed ? (Gd.email || 'Google Диск') : (Gd.status === 'needs-login' ? 'Нужно войти снова' : 'не выполнен вход'),
         signed ? h('button', { class: 'btn', onClick: () => Sync.sync(Gd) }, ic(G.sync), ' Синхронизировать') : null,
-        signed ? h('button', { class: 'btn', title: 'Всё, что есть здесь, останется. Из облака добавятся доски и карточки, которых тут нет', onClick: () => Sync.addNew(Gd) }, ic(G.download), ' Добавить новое') : null,
+        signed ? h('button', { class: 'btn', title: 'Здесь всё останется, из облака добавятся доски и карточки, которых тут нет. Правки общих досок в облаке заменятся здешними', onClick: () => Sync.addNew(Gd) }, ic(G.download), ' Добавить новое') : null,
         signed ? h('button', { class: 'btn ghost', onClick: () => Gd.disconnect() }, 'Выйти')
           : h('button', { class: 'btn primary', onClick: () => googleLogin() }, 'Войти через Google')));
     }
@@ -1538,9 +1540,13 @@ const App = (() => {
     const gReady = gOn && Gd.status !== 'needs-login';
     const folderPath = native ? Sync.Disk.path : (Sync.Folder.handle ? Sync.Folder.label : '');
     const opt = { drive: gReady, google: gOn, folder: !!folderPath, exe: false };
-    const check = (key, title, desc) => h('label', { class: 'wipe-opt' + (key ? '' : ' locked') },
-      h('input', { type: 'checkbox', checked: key ? opt[key] : true, disabled: !key, onChange: e => { opt[key] = e.target.checked; } }),
-      h('span', null, h('b', null, title), desc ? h('span', { class: 'muted small' }, desc) : null));
+    // locked: пункт всегда удаляется (галочку снять нельзя)
+    const check = (key, title, desc, locked) => {
+      const lock = !key || !!locked;
+      return h('label', { class: 'wipe-opt' + (lock ? ' locked' : '') },
+        h('input', { type: 'checkbox', checked: lock ? true : opt[key], disabled: lock, onChange: e => { opt[key] = e.target.checked; } }),
+        h('span', null, h('b', null, title), desc ? h('span', { class: 'muted small' }, desc) : null));
+    };
     const m = UI.modal({
       title: 'Удалить все данные', cls: 'wipe-modal',
       body: [
@@ -1549,9 +1555,11 @@ const App = (() => {
           h('button', { class: 'link-btn', onClick: () => Sync.exportFile() }, 'Экспорт всего (.json)')),
         check(null, 'Тирлисты, картинки и настройки в приложении', null),
         gReady ? check('drive', 'Файлы на Google Диске', 'Папка «EasyTierLister» со всем содержимым') : null,
-        gOn ? check('google', tg ? 'Вход в Google и привязка в боте' : 'Вход в Google', 'Выйти и отозвать доступ приложения к аккаунту') : null,
+        // в exe ключ входа лежит в папке данных, которая удаляется целиком, поэтому выход из Google обязателен
+        gOn ? check('google', tg ? 'Вход в Google и привязка в боте' : 'Вход в Google', 'Выйти и отозвать доступ приложения к аккаунту', native) : null,
         folderPath ? check('folder', 'Файлы в папке на диске', folderPath) : null,
         native ? check('exe', 'Сам файл EasyTierLister.exe', 'Программа закроется и удалит себя') : null,
+        gReady ? h('p', { class: 'muted small' }, 'Если вы вошли в этот аккаунт Google на другом устройстве, удалите данные и там. Иначе оно снова загрузит свою копию на Диск.') : null,
       ],
       footer: [
         h('button', { class: 'btn', onClick: () => m.close() }, 'Отмена'),
@@ -1565,7 +1573,13 @@ const App = (() => {
       const wait = UI.modal({ title: null, cls: 'small', body: h('p', { class: 'confirm-text' }, 'Удаление…') });
       const errors = await Sync.wipe(opt);
       wait.close();
-      if (errors.length) await UI.confirm('Не всё удалось удалить: ' + errors.join('; '), { ok: 'Продолжить', title: 'Удаление' });
+      if (errors.length) {
+        await new Promise(res => {
+          const n = UI.modal({ title: 'Удаление', cls: 'small', onClose: res,
+            body: h('p', { class: 'confirm-text' }, 'Не всё удалось удалить: ' + errors.join('; ')),
+            footer: [h('button', { class: 'btn primary', onClick: () => n.close() }, 'Продолжить')] });
+        });
+      }
       if (native) {
         try { if ((await Sync.Native.call('wipeAndExit', { exe: opt.exe })) === 'test') { window.__wiped = errors; return; } } catch (e) { UI.toast(e.message, { type: 'error' }); }
         return;
@@ -1580,7 +1594,7 @@ const App = (() => {
     const P = Privacy.get();
     // ссылки в тексте делаем кликабельными
     const para = text => h('p', { 'data-no-i18n': '' }, text.split(/(https:\/\/\S+?)(?=[\s.,]*(?:\s|$))/).map((part, i) =>
-      i % 2 ? h('a', { href: part, target: '_blank', rel: 'noopener noreferrer' }, part.replace(/^https:\/\//, '')) : part));
+      i % 2 ? extLink(part, part.replace(/^https:\/\//, '')) : part));
     UI.modal({
       title: P.title, wide: true, cls: 'privacy-modal',
       body: [
