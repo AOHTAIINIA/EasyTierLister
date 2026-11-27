@@ -6,15 +6,19 @@ const App = (() => {
 
   const APP_VERSION = '1.3.0';
   const BOT_URL = 'https://t.me/EasyTierLister_bot';
-  const RELEASES_URL = 'https://github.com/AOHTAIINIA/EasyTierLister/releases/latest';
+  const RELEASES_URL = Privacy.REPO + '/releases/latest';
 
   // Внешняя ссылка: в Telegram открываем средствами Telegram, иначе в браузере
   function extLink(href, text) {
     return h('a', { href, target: '_blank', rel: 'noopener noreferrer', onClick: e => {
-      const w = window.Telegram && Telegram.WebApp;
-      if (w && w.initData) { e.preventDefault(); if (/^https:\/\/t\.me\//.test(href)) w.openTelegramLink(href); else w.openLink(href); }
+      const w = Sync.Tg.available && Sync.Tg.webApp;
+      if (w) { e.preventDefault(); if (/^https:\/\/t\.me\//.test(href)) w.openTelegramLink(href); else w.openLink(href); }
     } }, text);
   }
+  // «Добавить новое из облака» для провайдера p
+  const addNewBtn = (p, label) => h('button', { class: 'btn', title: Sync.ADD_NEW_HINT, onClick: () => Sync.addNew(p) }, ic(G.download), ' ' + label);
+  // Выйти из Google; ошибку выхода на сервере показываем
+  const signOut = Gd => Gd.disconnect().catch(e => UI.toast(e.message, { type: 'error' }));
   let view = 'board';           // 'board' | 'battle'
   let battleCtl = null;
   let battleOpts = {};
@@ -619,14 +623,20 @@ const App = (() => {
   let indicator = null;
   let dropAt = null; // { zone, before }
 
+  // карточки зоны, кроме перетаскиваемой и скрытых фильтром
+  const visibleCards = zone => [...zone.querySelectorAll(':scope > .card')].filter(c => !c.classList.contains('dragging') && c.offsetParent !== null);
+  // в арабском карточки идут справа налево: начало и конец карточки меняются местами
+  const isRtl = () => document.documentElement.dir === 'rtl';
+  const edgeBefore = r => (isRtl() ? r.right + 3 : r.left - 5);
+  const edgeAfter = r => (isRtl() ? r.left - 5 : r.right + 3);
+
   function showIndicator(zone, before) {
     if (!indicator) { indicator = h('div', { class: 'drop-indicator' }); document.body.appendChild(indicator); }
-    const cards = [...zone.querySelectorAll(':scope > .card')].filter(c => !c.classList.contains('dragging') && c.offsetParent !== null);
+    const cards = visibleCards(zone);
     let x, y, hh;
-    const rtl = document.documentElement.dir === 'rtl'; // в арабском карточки идут справа налево
-    if (before) { const r = before.getBoundingClientRect(); x = rtl ? r.right + 3 : r.left - 5; y = r.top; hh = r.height; }
-    else if (cards.length) { const r = cards[cards.length - 1].getBoundingClientRect(); x = rtl ? r.left - 5 : r.right + 3; y = r.top; hh = r.height; }
-    else { const r = zone.getBoundingClientRect(); x = rtl ? r.right - 8 : r.left + 6; y = r.top + 6; hh = Math.max(24, Math.min(r.height - 12, 120)); }
+    if (before) { const r = before.getBoundingClientRect(); x = edgeBefore(r); y = r.top; hh = r.height; }
+    else if (cards.length) { const r = cards[cards.length - 1].getBoundingClientRect(); x = edgeAfter(r); y = r.top; hh = r.height; }
+    else { const r = zone.getBoundingClientRect(); x = isRtl() ? r.right - 8 : r.left + 6; y = r.top + 6; hh = Math.max(24, Math.min(r.height - 12, 120)); }
     const first = !indicator.classList.contains('on');
     if (first) indicator.style.transition = 'none';
     indicator.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
@@ -638,12 +648,12 @@ const App = (() => {
   const removePlaceholder = hideIndicator;
 
   function dropTarget(zone, x, y) {
-    const rtl = document.documentElement.dir === 'rtl';
-    const cards = [...zone.querySelectorAll(':scope > .card')].filter(c => !c.classList.contains('dragging') && c.offsetParent !== null);
-    for (const c of cards) {
+    const rtl = isRtl();
+    for (const c of visibleCards(zone)) {
       const r = c.getBoundingClientRect();
       if (y < r.top) return c;
-      if (y <= r.bottom && (rtl ? x > r.right - r.width / 2 : x < r.left + r.width / 2)) return c;
+      // курсор над первой половиной карточки (в арабском первая половина справа)
+      if (y <= r.bottom && (x < r.left + r.width / 2) !== rtl) return c;
     }
     return null;
   }
@@ -1184,7 +1194,7 @@ const App = (() => {
                   G.status === 'ok'
                     ? h('button', { class: 'btn', onClick: () => Sync.sync(G) }, ic(U.G.sync), ' Синхронизировать')
                     : h('button', { class: 'btn primary', onClick: () => G.login().catch(e => UI.toast(e.message, { type: 'error' })) }, 'Войти в Google'),
-                  G.status !== 'off' ? h('button', { class: 'btn ghost', onClick: () => G.disconnect() }, 'Отключить') : null),
+                  G.status !== 'off' ? h('button', { class: 'btn ghost', onClick: () => signOut(G) }, 'Отключить') : null),
                 h('label', { class: 'radio' }, h('input', { type: 'checkbox', checked: G.auto, onChange: e => G.setAuto(e.target.checked) }), h('span', null, 'Синхронизировать автоматически после изменений')),
                 G.status !== 'off' ? h('p', { class: 'muted small' }, 'Последняя синхронизация: ' + U.fmtTime(G.lastSync) + (G.message ? ' · ' + G.message : '')) : null)),
 
@@ -1308,7 +1318,7 @@ const App = (() => {
   }
 
   function googleSection(Gd) {
-    const signed = Gd.status !== 'off' && Gd.status !== 'needs-login';
+    const signed = Gd.signedIn;
     return h('section', { class: 'st-card' },
       h('h3', null, U.ic(U.G.cloud, 'tile'), 'Google Диск', statusBadge(Gd)),
       h('p', { class: 'muted small' }, 'Доски, описания, теги, рейтинги и картинки синхронизируются через ваш Google Диск, в папку «EasyTierLister». Тирлисты будут на всех ваших компьютерах и на телефоне. Приложение видит на Диске только свои файлы.'),
@@ -1321,8 +1331,8 @@ const App = (() => {
             signed
               ? h('button', { class: 'btn', onClick: () => Sync.sync(Gd) }, U.ic(U.G.sync), ' Синхронизировать')
               : h('button', { class: 'btn primary', onClick: () => googleLogin() }, 'Войти через Google'),
-            signed ? h('button', { class: 'btn', title: 'Здесь всё останется, из облака добавятся доски и карточки, которых тут нет. Правки общих досок в облаке заменятся здешними', onClick: () => Sync.addNew(Gd) }, U.ic(U.G.download), ' Добавить новое из облака') : null,
-            signed ? h('button', { class: 'btn ghost', onClick: () => Gd.disconnect() }, 'Выйти') : null),
+            signed ? addNewBtn(Gd, 'Добавить новое из облака') : null,
+            signed ? h('button', { class: 'btn ghost', onClick: () => signOut(Gd) }, 'Выйти') : null),
       Gd.configured && signed ? h('label', { class: 'radio' }, h('input', { type: 'checkbox', checked: Gd.auto, onChange: e => Gd.setAuto(e.target.checked) }), h('span', null, 'Синхронизировать автоматически после изменений')) : null,
       Gd.configured && signed ? h('p', { class: 'muted small' }, 'Последняя синхронизация: ' + U.fmtTime(Gd.lastSync) + (Gd.message ? ' · ' + Gd.message : '')) : null,
       Gd.configured && !signed ? h('p', null, h('button', { class: 'link-btn', onClick: () => openGoogleKeySetup() }, 'Заменить ключ приложения…')) : null);
@@ -1338,7 +1348,7 @@ const App = (() => {
       h('div', { class: 'row gap wrap' },
         h('button', { class: 'btn' + (D.path ? '' : ' primary'), onClick: () => { m.close(); openStorageSetup(false); } }, D.path ? 'Изменить место' : 'Выбрать место…'),
         D.path ? h('button', { class: 'btn', onClick: () => Sync.sync(D) }, U.ic(U.G.sync), ' Синхронизировать') : null,
-        D.path ? h('button', { class: 'btn', title: 'Здесь всё останется, из облака добавятся доски и карточки, которых тут нет. Правки общих досок в облаке заменятся здешними', onClick: () => Sync.addNew(D) }, U.ic(U.G.download), ' Добавить новое') : null,
+        D.path ? addNewBtn(D, 'Добавить новое') : null,
         D.path ? h('button', { class: 'btn', onClick: () => D.openInExplorer() }, U.ic(U.G.folder), ' Открыть папку') : null,
         D.path ? h('button', { class: 'btn ghost', onClick: () => D.disconnect() }, 'Отключить') : null),
       D.path ? h('p', { class: 'muted small' }, 'Последняя синхронизация: ' + U.fmtTime(D.lastSync) + (D.message ? ' · ' + D.message : '')) : null);
@@ -1359,7 +1369,7 @@ const App = (() => {
     el.innerHTML = '';
     const Gd = Sync.GDrive;
     if (!Gd.native) return;
-    const signed = !['off', 'needs-login'].includes(Gd.status);
+    const signed = Gd.signedIn;
     let sub = 'Синхронизация на всех устройствах';
     if (Gd.status === 'needs-login') sub = 'Нужно войти снова';
     else if (signed) {
@@ -1497,13 +1507,13 @@ const App = (() => {
     function drawAccount() {
       const Gd = Sync.GDrive;
       if (!Gd.native) return;
-      const signed = !['off', 'needs-login'].includes(Gd.status);
+      const signed = Gd.signedIn;
       accountBox.innerHTML = '';
       accountBox.appendChild(row(G.cloud, 'Аккаунт Google',
         signed ? (Gd.email || 'Google Диск') : (Gd.status === 'needs-login' ? 'Нужно войти снова' : 'не выполнен вход'),
         signed ? h('button', { class: 'btn', onClick: () => Sync.sync(Gd) }, ic(G.sync), ' Синхронизировать') : null,
-        signed ? h('button', { class: 'btn', title: 'Здесь всё останется, из облака добавятся доски и карточки, которых тут нет. Правки общих досок в облаке заменятся здешними', onClick: () => Sync.addNew(Gd) }, ic(G.download), ' Добавить новое') : null,
-        signed ? h('button', { class: 'btn ghost', onClick: () => Gd.disconnect() }, 'Выйти')
+        signed ? addNewBtn(Gd, 'Добавить новое') : null,
+        signed ? h('button', { class: 'btn ghost', onClick: () => signOut(Gd) }, 'Выйти')
           : h('button', { class: 'btn primary', onClick: () => googleLogin() }, 'Войти через Google')));
     }
     drawAccount();
@@ -1537,7 +1547,7 @@ const App = (() => {
   function openWipe() {
     const Gd = Sync.GDrive, native = Sync.Native.available, tg = Sync.Tg.available;
     const gOn = Gd.status !== 'off';
-    const gReady = gOn && Gd.status !== 'needs-login';
+    const gReady = Gd.signedIn;
     const folderPath = native ? Sync.Disk.path : (Sync.Folder.handle ? Sync.Folder.label : '');
     const opt = { drive: gReady, google: gOn, folder: !!folderPath, exe: false };
     // locked: пункт всегда удаляется (галочку снять нельзя)
@@ -1573,13 +1583,7 @@ const App = (() => {
       const wait = UI.modal({ title: null, cls: 'small', body: h('p', { class: 'confirm-text' }, 'Удаление…') });
       const errors = await Sync.wipe(opt);
       wait.close();
-      if (errors.length) {
-        await new Promise(res => {
-          const n = UI.modal({ title: 'Удаление', cls: 'small', onClose: res,
-            body: h('p', { class: 'confirm-text' }, 'Не всё удалось удалить: ' + errors.join('; ')),
-            footer: [h('button', { class: 'btn primary', onClick: () => n.close() }, 'Продолжить')] });
-        });
-      }
+      if (errors.length) await UI.confirm('Не всё удалось удалить: ' + errors.join('; '), { ok: 'Продолжить', cancel: null, title: 'Удаление' });
       if (native) {
         try { if ((await Sync.Native.call('wipeAndExit', { exe: opt.exe })) === 'test') { window.__wiped = errors; return; } } catch (e) { UI.toast(e.message, { type: 'error' }); }
         return;

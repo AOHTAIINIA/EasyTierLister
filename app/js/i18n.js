@@ -15,16 +15,13 @@ const I18n = (() => {
     { code: 'ja', name: '日本語', locale: 'ja-JP' },
     { code: 'ar', name: 'العربية', locale: 'ar-u-nu-latn' },
   ];
-  const COL = { en: 1, es: 2, zh: 3, ja: 4, ar: 5 };
+  // колонка перевода = номер языка в LANGS (русский - сам ключ, колонка 0)
+  const COL = Object.fromEntries(LANGS.slice(1).map((l, i) => [l.code, i + 1]));
 
   function detect() {
-    const nav = (navigator.language || 'en').toLowerCase();
-    if (/^(ru|uk|be|kk)/.test(nav)) return 'ru';
-    if (nav.startsWith('es')) return 'es';
-    if (nav.startsWith('zh')) return 'zh';
-    if (nav.startsWith('ja')) return 'ja';
-    if (nav.startsWith('ar')) return 'ar';
-    return 'en'; // язык системы не поддерживается или не определился
+    const c = (navigator.language || 'en').toLowerCase().slice(0, 2);
+    if (['ru', 'uk', 'be', 'kk'].includes(c)) return 'ru';
+    return COL[c] ? c : 'en'; // язык системы не поддерживается или не определился
   }
   let lang = 'ru';
   try { lang = localStorage.getItem('etl-lang') || detect(); } catch (e) { lang = detect(); }
@@ -646,5 +643,7 @@ const I18n = (() => {
     LANGS,
     locale: () => (LANGS.find(l => l.code === lang) || LANGS[0]).locale,
     tr, t, plural, translateStatic, setLang,
+    // все переводы строки (например, название стартовой доски на каждом языке)
+    variants: ru => (D.find(r => r[0] === ru) || T.find(r => r[0] === ru) || [ru]).slice(),
   };
 })();

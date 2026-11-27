@@ -13,11 +13,13 @@ $fw = Split-Path $csc -Parent
 
 # 1. Библиотеки WebView2 SDK (Microsoft.Web.WebView2 из NuGet)
 New-Item -ItemType Directory -Force $sdk | Out-Null
-if ($SdkSource) {
-  Copy-Item (Join-Path $SdkSource 'lib\net462\Microsoft.Web.WebView2.Core.dll') $sdk -Force
-  Copy-Item (Join-Path $SdkSource 'lib\net462\Microsoft.Web.WebView2.WinForms.dll') $sdk -Force
-  Copy-Item (Join-Path $SdkSource 'runtimes\win-x64\native\WebView2Loader.dll') $sdk -Force
+# три файла из распакованного пакета Microsoft.Web.WebView2
+function Copy-Sdk($pkg) {
+  foreach ($f in 'lib\net462\Microsoft.Web.WebView2.Core.dll', 'lib\net462\Microsoft.Web.WebView2.WinForms.dll', 'runtimes\win-x64\native\WebView2Loader.dll') {
+    Copy-Item (Join-Path $pkg $f) $sdk -Force
+  }
 }
+if ($SdkSource) { Copy-Sdk $SdkSource }
 $need = 'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll', 'WebView2Loader.dll'
 if (@($need | Where-Object { -not (Test-Path (Join-Path $sdk $_)) }).Count) {
   # SDK нет рядом: скачиваем пакет Microsoft.Web.WebView2 с NuGet (один раз)
@@ -30,9 +32,7 @@ if (@($need | Where-Object { -not (Test-Path (Join-Path $sdk $_)) }).Count) {
   if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
   Add-Type -AssemblyName System.IO.Compression.FileSystem
   [IO.Compression.ZipFile]::ExtractToDirectory($zip, $tmp)
-  Copy-Item (Join-Path $tmp 'lib\net462\Microsoft.Web.WebView2.Core.dll') $sdk -Force
-  Copy-Item (Join-Path $tmp 'lib\net462\Microsoft.Web.WebView2.WinForms.dll') $sdk -Force
-  Copy-Item (Join-Path $tmp 'runtimes\win-x64\native\WebView2Loader.dll') $sdk -Force
+  Copy-Sdk $tmp
   Remove-Item $tmp, $zip -Recurse -Force
 }
 

@@ -43,6 +43,7 @@ const UI = (() => {
   const top = () => stack[stack.length - 1] || null;
   const closeAll = () => { while (stack.length) stack[stack.length - 1].close(); };
 
+  // cancel: null - окно-уведомление с одной кнопкой
   function confirm(text, { ok = 'OK', cancel = 'Отмена', danger = false, title = 'Подтверждение' } = {}) {
     return new Promise(res => {
       let done = false;
@@ -51,7 +52,7 @@ const UI = (() => {
       const m = modal({
         title, cls: 'small',
         body: h('p', { class: 'confirm-text' }, text),
-        footer: [h('button', { class: 'btn', onClick: () => fin(false) }, cancel), okBtn],
+        footer: [cancel === null ? null : h('button', { class: 'btn', onClick: () => fin(false) }, cancel), okBtn],
         onClose: () => { if (!done) { done = true; res(false); } },
       });
       setTimeout(() => okBtn.focus(), 0);

@@ -198,15 +198,19 @@ namespace TierListApp
             string enc = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
             Process.Start(new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -EncodedCommand " + enc)
                 { UseShellExecute = false, CreateNoWindow = true });
-            Form f = Application.OpenForms.Count > 0 ? Application.OpenForms[0] : null;
-            if (f != null) f.BeginInvoke((Action)delegate { f.Close(); });
-            else Application.Exit();
+            CloseMain();
         }
 
         public static void Restart()
         {
             string args = "--wait-pid " + Process.GetCurrentProcess().Id;
             Process.Start(new ProcessStartInfo(Application.ExecutablePath, args) { UseShellExecute = false });
+            CloseMain();
+        }
+
+        // Закрыть главное окно из потока моста (или выйти, если окна уже нет)
+        private static void CloseMain()
+        {
             MainForm f = ActiveForm2;
             if (f != null) f.BeginInvoke((Action)delegate { f.Close(); });
             else Application.Exit();
@@ -771,7 +775,6 @@ namespace TierListApp
         {
             switch (lang)
             {
-                case "en": return new[] { "Done!", "You are signed in. You can close this tab and return to EasyTierLister." };
                 case "es": return new[] { "¡Listo!", "Has iniciado sesión. Puedes cerrar esta pestaña y volver a EasyTierLister." };
                 case "zh": return new[] { "完成！", "登录成功。可以关闭此标签页并返回 EasyTierLister。" };
                 case "ja": return new[] { "完了！", "ログインしました。このタブを閉じて EasyTierLister に戻ってください。" };
@@ -785,7 +788,6 @@ namespace TierListApp
         {
             switch (lang)
             {
-                case "en": return new[] { "Sign-in cancelled", "Return to EasyTierLister and try again." };
                 case "es": return new[] { "Inicio de sesión cancelado", "Vuelve a EasyTierLister e inténtalo de nuevo." };
                 case "zh": return new[] { "已取消登录", "请返回 EasyTierLister 并重试。" };
                 case "ja": return new[] { "ログインがキャンセルされました", "EasyTierLister に戻って、もう一度お試しください。" };

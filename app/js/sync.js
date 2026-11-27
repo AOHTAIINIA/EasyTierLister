@@ -23,12 +23,7 @@ const Sync = (() => {
       s.boards.forEach(b => Object.values(b.items).forEach(it => it.tags.forEach(t => used.add(t))));
       s.tags = s.tags.filter(t => used.has(t.id));
     }
-    const refs = new Set();
-    s.boards.forEach(b => {
-      if (b.cover) refs.add(b.cover);
-      if (b.bg && b.bg.image) refs.add(b.bg.image);
-      Object.values(b.items).forEach(it => { if (it.image) refs.add(it.image); });
-    });
+    const refs = Store.referencedImages(s);
     const images = {};
     for (const id of refs) {
       const blob = await Img.getBlob(id);
@@ -71,10 +66,21 @@ const Sync = (() => {
 
   /* ================= Провайдеры ================= */
   function makeProvider(key, name, backend) {
-    const p = { key, name, status: 'off', message: '', lastSync: 0, busy: false, again: false, conflict: false };
+    const p = { key, name, status: 'off', message: '', lastSync: 0, busy: false, again: false, conflict: false, running: null };
     // копируем дескрипторы, чтобы геттеры (label, supported…) оставались живыми
     Object.defineProperties(p, Object.getOwnPropertyDescriptors(backend));
+    // во время полного удаления в хранилище ничего не пишем: одна проверка на все пути записи
+    for (const m of ['writeState', 'writeImage']) {
+      const fn = p[m];
+      if (typeof fn === 'function') p[m] = function (...a) { return wiping ? Promise.reject(new Error('wiping')) : fn.apply(this, a); };
+    }
     return p;
+  }
+
+  // Выполнить fn для каждого элемента, не больше n одновременно
+  async function pool(items, n, fn) {
+    let i = 0;
+    await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) await fn(items[i++]); }));
   }
 
   /* ---------- Папка (File System Access API) ---------- */
@@ -310,7 +316,8 @@ const Sync = (() => {
   const FOLDER_NAME = 'EasyTierLister';
   const GDrive = makeProvider('gdrive', 'Google Диск', {
     clientId: '', token: null, tokenExp: 0, tokenClient: null, folderId: null, stateId: null, imgIndex: null, auto: true,
-    email: '', configured: false,
+    email: '', configured: false, stateCache: null,
+    get signedIn() { return this.status !== 'off' && this.status !== 'needs-login'; },
     // В EasyTierLister.exe вход делает само приложение (браузер + постоянный ключ), в браузере - Google Identity Services
     get native() { return !!GAuth; },
     get supported() { return !!GAuth || /^https?:$/.test(location.protocol); },
@@ -383,14 +390,16 @@ const Sync = (() => {
       this.status = 'ok'; emit();
       return runSync(this, { interactive: true, first: !(await DB.get('kv', 'gdrive:base')) });
     },
-    async disconnect(strict = false) {
-      // strict: ошибку выхода не глотаем (нужно при полном удалении, чтобы не сообщить об успехе зря)
-      if (this.native) { try { await GAuth.call('googleSignOut'); } catch (e) { if (strict) throw e; } }
+    // Локально выходим всегда; ошибку выхода на сервере/у Google сообщаем вызывающему
+    async disconnect() {
+      let err = null;
+      if (this.native) { try { await GAuth.call('googleSignOut'); } catch (e) { err = e; } }
       else if (this.token && window.google) try { google.accounts.oauth2.revoke(this.token, () => {}); } catch (e) { /* ignore */ }
-      this.token = null; this.email = ''; this.status = 'off'; this.folderId = this.stateId = null; this.imgIndex = null;
+      this.token = null; this.email = ''; this.status = 'off'; this.folderId = this.stateId = null; this.imgIndex = null; this.stateCache = null;
       await DB.put('kv', 'gdrive:connected', false);
       await DB.put('kv', 'gdrive:base', null);
       emit();
+      if (err) throw err;
     },
     ready() {
       if (this.native) return ['ok', 'conflict', 'error'].includes(this.status);
@@ -456,13 +465,19 @@ const Sync = (() => {
     async readState() {
       const folder = await this.ensureFolder();
       const f = await this.list(`'${folder}' in parents and name='${STATE_FILE}' and trashed=false`);
-      if (!f.length) { this.stateId = null; return null; }
+      if (!f.length) { this.stateId = null; this.stateCache = null; return null; }
       this.stateId = f[0].id;
-      return (await this.req(API + '/' + this.stateId + '?alt=media')).json();
+      // файл не менялся с прошлого чтения: не скачиваем его заново (проверка каждые 90 секунд)
+      const c = this.stateCache;
+      if (!(c && c.id === f[0].id && c.mod === f[0].modifiedTime)) {
+        this.stateCache = { id: f[0].id, mod: f[0].modifiedTime, json: await (await this.req(API + '/' + this.stateId + '?alt=media')).text() };
+      }
+      return JSON.parse(this.stateCache.json);
     },
     async writeState(json) {
       const folder = await this.ensureFolder();
       if (!this.stateId) this.stateId = (await this.create(STATE_FILE, 'application/json', folder)).id;
+      this.stateCache = null;
       await this.upload(this.stateId, json, 'application/json');
     },
     async listImages() {
@@ -495,19 +510,15 @@ const Sync = (() => {
      Удалённое изменилось, локальное нет → загрузить. Локальное изменилось, удалённое нет → выгрузить.
      Изменились оба → конфликт (спросить или показать баннер). */
   async function push(p) {
-    if (wiping) throw new Error('wiping');
     const s = Store.get();
     const idx = await p.listImages();
-    for (const id of Store.referencedImages()) {
-      if (wiping) throw new Error('wiping'); // идёт полное удаление: ничего не выгружаем
-      if (idx.has(id)) continue;
+    await pool([...Store.referencedImages()].filter(id => !idx.has(id)), 4, async id => {
       const blob = await Img.getBlob(id);
       if (blob) await p.writeImage(id, blob);
-    }
+    });
     // стартовую доску, которую ещё не трогали, в облако не отправляем
     const out = Object.assign({}, s, { boards: s.boards.filter(b => !Store.isStarter(b)) });
     if (!out.boards.find(b => b.id === out.activeId)) out.activeId = out.boards[0] ? out.boards[0].id : null;
-    if (wiping) throw new Error('wiping');
     await p.writeState(JSON.stringify(out));
     await setBase(p, s.updatedAt);
   }
@@ -515,16 +526,33 @@ const Sync = (() => {
   // Скачать картинки, на которые ссылается состояние из облака
   async function fetchImages(p, remote) {
     await p.listImages();
-    const refs = new Set();
-    (remote.boards || []).forEach(b => {
-      if (b.cover) refs.add(b.cover);
-      if (b.bg && b.bg.image) refs.add(b.bg.image);
-      Object.values(b.items || {}).forEach(it => { if (it.image) refs.add(it.image); });
-    });
-    for (const id of refs) {
-      if (Img.has(id)) continue;
+    await pool([...Store.referencedImages(remote)].filter(id => !Img.has(id)), 4, async id => {
       try { const blob = await p.readImage(id); if (blob) await Img.putRaw(id, blob); } catch (e) { console.warn('pull image', id, e); }
-    }
+    });
+  }
+
+  // Добавить из облака то, чего тут нет (здешнее не меняется)
+  async function addFromRemote(p, remote) {
+    await fetchImages(p, remote);
+    const r = Store.addNewFrom(remote);
+    if (!r.boards && !r.cards) UI.toast('В облаке нет ничего нового');
+    else UI.toast(`Из облака добавлено: досок ${r.boards}, карточек ${r.cards}`);
+  }
+
+  function fail(p, e, toast) {
+    console.error(e);
+    if (p.status !== 'needs-login') p.status = 'error';
+    p.message = e.message;
+    if (toast) UI.toast(p.name + ': ' + e.message, { type: 'error' });
+  }
+
+  // Отметить провайдер занятым; вернуть функцию «закончили». wipe() ждёт p.running
+  function begin(p) {
+    let done;
+    p.busy = true;
+    p.running = new Promise(r => { done = r; });
+    emit();
+    return () => { p.busy = false; done(); emit(); };
   }
 
   async function pull(p, remote) {
@@ -543,7 +571,8 @@ const Sync = (() => {
     if (wiping) return 'wiping';
     if (!p.ready()) return 'not-ready';
     if (p.busy) { p.again = true; return 'busy'; }
-    p.busy = true; p.message = 'Синхронизация…'; emit();
+    p.message = 'Синхронизация…';
+    const end = begin(p);
     try {
       const remote = await p.readState();
       const local = Store.get();
@@ -567,13 +596,10 @@ const Sync = (() => {
       p.message = '';
       return result;
     } catch (e) {
-      console.error(e);
-      if (p.status !== 'needs-login') p.status = 'error';
-      p.message = e.message;
-      if (interactive) UI.toast(p.name + ': ' + e.message, { type: 'error' });
+      fail(p, e, interactive);
       return 'error';
     } finally {
-      p.busy = false; emit();
+      end();
       if (p.again) { p.again = false; setTimeout(() => runSync(p), 500); }
     }
   }
@@ -585,54 +611,40 @@ const Sync = (() => {
         ? `В «${p.name}» уже есть данные (${rb} ${U.plural(rb, 'доска', 'доски', 'досок')}, изменены ${U.fmtTime(remote.updatedAt)}). Что сделать?`
         : `Данные изменились и здесь, и в «${p.name}» (там: ${U.fmtTime(remote.updatedAt)}). Как поступить?`,
       [
-        { label: 'Добавить новое из облака', value: 'add', hint: 'Здесь всё останется, из облака добавятся доски и карточки, которых тут нет. Правки общих досок в облаке заменятся здешними' },
+        { label: 'Добавить новое из облака', value: 'add', hint: ADD_NEW_HINT },
         { label: 'Объединить', value: 'merge', hint: 'У каждой доски возьмётся более свежая версия, доски с обеих сторон останутся' },
         { label: 'Загрузить из облака', value: 'pull', hint: 'Локальные данные будут заменены (можно отменить Ctrl+Z)' },
         { label: 'Оставить мои', value: 'push', hint: 'Перезаписать данные в облаке текущими', cls: 'danger' },
       ], { title: 'Синхронизация' });
     if (!choice) { p.conflict = true; p.status = 'conflict'; return 'conflict'; }
     if (choice === 'pull') { await pull(p, remote); return 'pulled'; }
-    if (choice === 'add') {
-      await fetchImages(p, remote);
-      const r = Store.addNewFrom(remote);
-      toastAdded(r);
-    }
+    if (choice === 'add') await addFromRemote(p, remote);
     if (choice === 'merge') {
-      const localSnap = JSON.parse(JSON.stringify(Store.get()));
-      await pull(p, remote);              // подтягиваем картинки из облака
-      Store.replaceState(Store.mergeStates(localSnap, remote));
+      await fetchImages(p, remote);
+      Store.replaceState(Store.mergeStates(Store.get(), remote));
     }
     await push(p);
     return 'pushed';
   }
 
-  function toastAdded(r) {
-    if (!r.boards && !r.cards) UI.toast('В облаке нет ничего нового');
-    else UI.toast(`Из облака добавлено: досок ${r.boards}, карточек ${r.cards}`);
-  }
+  const ADD_NEW_HINT = 'Здесь всё останется, из облака добавятся доски и карточки, которых тут нет. Правки общих досок в облаке заменятся здешними';
 
   // Кнопка «Добавить новое из облака»: здешнее не трогаем, добавляем то, чего тут нет, и сразу выгружаем результат
   async function addNew(p) {
-    if (wiping) return 'wiping';
     if (!p.ready()) { UI.toast(p.name + ': ' + I18n.tr('не подключено'), { type: 'error' }); return 'not-ready'; }
     if (p.busy) return 'busy';
-    p.busy = true; emit();
+    const end = begin(p);
     try {
       const remote = await p.readState();
       if (!remote || !Store.hasRealBoards(remote)) { UI.toast('В облаке пока пусто'); return 'empty'; }
-      await fetchImages(p, remote);
-      const r = Store.addNewFrom(remote);
-      toastAdded(r);
+      await addFromRemote(p, remote);
       await push(p);
       p.conflict = false; p.status = 'ok'; p.message = '';
       return 'added';
     } catch (e) {
-      console.error(e);
-      if (p.status !== 'needs-login') p.status = 'error';
-      p.message = e.message;
-      UI.toast(p.name + ': ' + e.message, { type: 'error' });
+      fail(p, e, true);
       return 'error';
-    } finally { p.busy = false; emit(); }
+    } finally { end(); }
   }
 
   /* ================= Полное удаление данных ================= */
@@ -643,14 +655,14 @@ const Sync = (() => {
     const G = GDrive;
     const folders = await G.list(`name='${FOLDER_NAME}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
     for (const f of folders) await G.req(API + '/' + f.id, { method: 'DELETE' });
-    G.folderId = G.stateId = null; G.imgIndex = null;
+    G.folderId = G.stateId = null; G.imgIndex = null; G.stateCache = null;
   }
 
   // opts: { drive, google, folder } - что удалить кроме данных внутри приложения (они удаляются всегда)
   async function wipe(opts = {}) {
     wiping = true;
-    // дождаться, пока закончится синхронизация, которая уже шла (она прервётся на следующем шаге)
-    for (let i = 0; i < 150 && providers.some(p => p.busy); i++) await new Promise(r => setTimeout(r, 200));
+    // дождаться синхронизации, которая уже шла: её запись в хранилище теперь отклоняется
+    await Promise.all(providers.map(p => p.running));
     const errors = [];
     const step = async (name, fn) => { try { await fn(); } catch (e) { console.error(e); errors.push(I18n.tr(name) + ': ' + e.message); } };
     if (opts.drive) {
@@ -666,7 +678,7 @@ const Sync = (() => {
         });
       }
     }
-    if (opts.google && GDrive.status !== 'off') await step('Google', () => GDrive.disconnect(true));
+    if (opts.google && GDrive.status !== 'off') await step('Google', () => GDrive.disconnect());
     await step('Данные', async () => { try { Store.flush(); } catch (e) { /* ignore */ } await DB.destroy(); });
     try { localStorage.clear(); sessionStorage.clear(); } catch (e) { /* ignore */ }
     return errors;
@@ -716,6 +728,6 @@ const Sync = (() => {
 
   return {
     init, onStatus, exportFile, importFile, makeBundle, Folder, GDrive, Disk, Native, Tg, join, providers, overallStatus,
-    sync: (p, interactive = true) => runSync(p, { interactive }), addNew, wipe,
+    sync: (p, interactive = true) => runSync(p, { interactive }), addNew, wipe, ADD_NEW_HINT,
   };
 })();

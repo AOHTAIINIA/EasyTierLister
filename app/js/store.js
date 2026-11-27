@@ -200,12 +200,13 @@ const Store = (() => {
     return out;
   }
 
-  function referencedImages() {
+  // Все картинки, на которые ссылается состояние (по умолчанию текущее)
+  function referencedImages(s = state) {
     const set = new Set();
-    for (const b of state.boards) {
+    for (const b of (s && s.boards) || []) {
       if (b.cover) set.add(b.cover);
       if (b.bg && b.bg.image) set.add(b.bg.image);
-      for (const id in b.items) if (b.items[id].image) set.add(b.items[id].image);
+      for (const id in b.items || {}) if (b.items[id].image) set.add(b.items[id].image);
     }
     return set;
   }
@@ -560,24 +561,39 @@ const Store = (() => {
   /* ---------- стартовая доска ---------- */
   // Пустая доска «Мой первый тирлист» создаётся на каждом устройстве сама. Её не синхронизируем,
   // иначе после входа в Google у пользователя копится по одной такой доске с каждого устройства.
-  const STARTER_TITLES = ['Мой первый тирлист', 'My first tier list', 'Mi primera lista', '我的第一个等级列表', 'はじめてのティアリスト', 'قائمتي الأولى'];
+  let starterTitles = null; // название стартовой доски на всех языках (из таблицы переводов)
   function isStarter(b) {
     if (!b) return false;
     if (b.starter) return true;
     // доски из старых версий без флага: стартовая, только если её совсем не трогали
-    if (Object.keys(b.items || {}).length || !STARTER_TITLES.includes(b.title)) return false;
+    if (!starterTitles) starterTitles = I18n.variants('Мой первый тирлист');
+    if (Object.keys(b.items || {}).length || !starterTitles.includes(b.title)) return false;
     if (b.cover || (b.bg && b.bg.image) || (b.description || '').trim()) return false;
     const labels = (b.tiers || []).map(x => x.label).join(',');
     return labels === '' || labels === 'S,A,B,C,D,F';
   }
+  const hasRealBoards = s => !!(s && Array.isArray(s.boards) && s.boards.some(b => !isStarter(b)));
   // Убрать стартовые доски, если есть хоть одна настоящая
   function dropStarters(s) {
-    if (!s || !Array.isArray(s.boards) || !s.boards.some(b => !isStarter(b))) return s;
+    if (!hasRealBoards(s)) return s;
     s.boards = s.boards.filter(b => !isStarter(b));
     if (!s.boards.find(b => b.id === s.activeId)) s.activeId = s.boards[0].id;
     return s;
   }
-  const hasRealBoards = s => !!(s && Array.isArray(s.boards) && s.boards.some(b => !isStarter(b)));
+
+  // Сопоставить теги другого состояния со здешними: по id (keepIds) или по названию; недостающие добавить.
+  // Возвращает функцию, которая переводит теги карточки на здешние.
+  function tagMapper(s, other, keepIds) {
+    const map = {};
+    for (const t of other.tags || []) {
+      const ex = (keepIds && s.tags.find(x => x.id === t.id)) || s.tags.find(x => U.norm(x.name) === U.norm(t.name));
+      if (ex) { map[t.id] = ex.id; continue; }
+      const nt = Object.assign({}, t, keepIds ? {} : { id: U.uid('g_') });
+      s.tags.push(nt);
+      map[t.id] = nt.id;
+    }
+    return it => { it.tags = (it.tags || []).map(id => map[id]).filter(Boolean); return it; };
+  }
 
   /* ---------- добавить новое из другого состояния (облака) ----------
      Ничего здешнего не меняет и не удаляет. Добавляет доски, которых тут нет,
@@ -586,19 +602,12 @@ const Store = (() => {
     let boards = 0, cards = 0;
     if (!other || !Array.isArray(other.boards)) return { boards, cards };
     update(s => {
-      const tagMap = {};
-      for (const t of other.tags || []) {
-        const ex = s.tags.find(x => x.id === t.id) || s.tags.find(x => U.norm(x.name) === U.norm(t.name));
-        if (ex) tagMap[t.id] = ex.id;
-        else { s.tags.push(Object.assign({}, t)); tagMap[t.id] = t.id; }
-      }
-      const mapTags = it => { it.tags = (it.tags || []).map(id => tagMap[id]).filter(Boolean); return it; };
+      const mapTags = tagMapper(s, other, true);
       for (const ob of other.boards) {
         if (isStarter(ob)) continue;
         const lb = s.boards.find(b => b.id === ob.id);
         if (!lb) {
           const nb = JSON.parse(JSON.stringify(ob));
-          delete nb.starter;
           Object.values(nb.items || {}).forEach(mapTags);
           s.boards.push(nb);
           boards++;
@@ -626,17 +635,12 @@ const Store = (() => {
   // Добавить доски из другого состояния (импорт) как новые, с сопоставлением тегов по имени
   function importBoards(other, boardIds) {
     return update(s => {
-      const tagMap = {};
-      for (const t of other.tags || []) {
-        const ex = s.tags.find(x => U.norm(x.name) === U.norm(t.name));
-        if (ex) tagMap[t.id] = ex.id;
-        else { const nt = Object.assign({}, t, { id: U.uid('g_') }); s.tags.push(nt); tagMap[t.id] = nt.id; }
-      }
+      const mapTags = tagMapper(s, other, false);
       const added = [];
       for (const ob of other.boards) {
         if (boardIds && !boardIds.includes(ob.id)) continue;
         const c = cloneBoard(ob, ob.title);
-        for (const id in c.items) c.items[id].tags = (c.items[id].tags || []).map(t => tagMap[t]).filter(Boolean);
+        for (const id in c.items) mapTags(c.items[id]);
         s.boards.unshift(c);
         added.push(c.id);
       }
