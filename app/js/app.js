@@ -467,7 +467,7 @@ const App = (() => {
     if (it.note && it.note.trim()) badges.push(h('span', { class: 'bdg', title: 'Есть описание' }, ic(G.edit)));
     if (it.links.length) {
       const li = U.linkInfo(it.links[0].url);
-      badges.push(h('a', { class: 'bdg link', href: it.links[0].url, target: '_blank', rel: 'noopener noreferrer', draggable: 'false', title: li.service + ': ' + it.links[0].url, onClick: e => e.stopPropagation() }, ic(li.icon)));
+      badges.push(h('a', { class: 'bdg link', href: U.safeUrl(it.links[0].url), target: '_blank', rel: 'noopener noreferrer', draggable: 'false', title: li.service + ': ' + it.links[0].url, onClick: e => e.stopPropagation() }, ic(li.icon)));
     }
     if (badges.length) el.appendChild(h('div', { class: 'badges' }, badges));
     const tags = it.tags.map(id => Store.tag(id)).filter(Boolean);
@@ -924,7 +924,7 @@ const App = (() => {
         const li = U.linkInfo(l.url);
         linksBox.appendChild(h('div', { class: 'link-row' },
           h('span', { class: 'link-ic' }, ic(li.icon)),
-          h('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer', title: l.url }, l.title || li.service, h('span', { class: 'muted small' }, ' ' + li.host)),
+          h('a', { href: U.safeUrl(l.url), target: '_blank', rel: 'noopener noreferrer', title: l.url }, l.title || li.service, h('span', { class: 'muted small' }, ' ' + li.host)),
           h('button', { class: 'icon-btn sm', title: 'Удалить ссылку', onClick: () => { Store.updateItem(id, cur => ({ links: cur.links.filter((_, j) => j !== i) })); renderLinks(); } }, '✕')));
       });
     }

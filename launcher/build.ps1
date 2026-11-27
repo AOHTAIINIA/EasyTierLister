@@ -29,6 +29,8 @@ if (@($need | Where-Object { -not (Test-Path (Join-Path $sdk $_)) }).Count) {
   Write-Host "Скачиваю WebView2 SDK $ver с nuget.org..."
   [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
   Invoke-WebRequest "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/$ver" -OutFile $zip -UseBasicParsing
+  # проверка, что скачан именно официальный пакет (хэш закреплён для этой версии)
+  if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne '90778DEB1B77E36292828B4B5833C9255C27533F40E0DDD55891AE718944EDC4') { Remove-Item $zip -Force; throw 'Хэш пакета WebView2 не совпал, сборка остановлена' }
   if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
   Add-Type -AssemblyName System.IO.Compression.FileSystem
   [IO.Compression.ZipFile]::ExtractToDirectory($zip, $tmp)

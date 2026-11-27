@@ -43,6 +43,11 @@ const U = (() => {
   }
 
   const uid = (p = '') => p + Date.now().toString(36).slice(-5) + Math.random().toString(36).slice(2, 9);
+  // Безопасность данных из чужих файлов и облака:
+  // ссылка - только http(s) (никаких javascript:, file: и т. п.)
+  const safeUrl = u => (typeof u === 'string' && /^https?:\/\//i.test(u.trim()) ? u.trim() : null);
+  // id картинки - только вида img_… (из него собирается имя файла на диске)
+  const validImgId = id => typeof id === 'string' && /^img_[A-Za-z0-9_-]{1,64}$/.test(id);
   const norm = s => String(s == null ? '' : s).toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -209,7 +214,7 @@ const U = (() => {
   const isTyping = el =>!!(el && el.closest && el.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'));
 
   return {
-    h, append, uid, norm, clamp, debounce, linkInfo, youtubeId, isUrl, isImageUrl, titleFromUrl,
+    h, append, uid, safeUrl, validImgId, norm, clamp, debounce, linkInfo, youtubeId, isUrl, isImageUrl, titleFromUrl,
     levenshtein, download, pickFiles, blobToDataURL, dataURLToBlob, fmtBytes, fmtTime, plural, hashHue,
     contrastText, isTyping, G, ic, BOARD_ICONS, boardIcon, boardIconKey,
   };

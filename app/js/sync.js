@@ -42,7 +42,7 @@ const Sync = (() => {
 
   async function storeBundleImages(bundle) {
     for (const [id, data] of Object.entries(bundle.images || {})) {
-      if (Img.has(id)) continue;
+      if (!U.validImgId(id) || Img.has(id)) continue;
       try { await Img.putRaw(id, await U.dataURLToBlob(data)); } catch (e) { console.warn('image', id, e); }
     }
   }

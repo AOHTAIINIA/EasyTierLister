@@ -81,6 +81,14 @@ const Store = (() => {
     return s;
   }
 
+  // Карточка из чужого файла или облака: только http(s)-ссылки и картинки с правильным id
+  function cleanItem(it) {
+    it.links = (Array.isArray(it.links) ? it.links : []).filter(l => l && U.safeUrl(l.url));
+    if (!U.validImgId(it.image)) it.image = null;
+    if (it.imageUrl && !U.safeUrl(it.imageUrl)) it.imageUrl = null;
+    return it;
+  }
+
   // Достраиваем отсутствующие поля (миграция / импорт)
   function normalize(s) {
     const d = defaultState();
@@ -96,7 +104,9 @@ const Store = (() => {
       nb.pool = (nb.pool || []).filter(id => nb.items[id]);
       nb.tiers = (nb.tiers || []).map(t => Object.assign({ id: U.uid('t_'), label: '?', color: '#999', items: [] }, t));
       nb.tiers.forEach(t => { t.items = t.items.filter(id => nb.items[id]); });
-      for (const id in nb.items) nb.items[id] = makeItem(Object.assign({}, nb.items[id], { id }));
+      for (const id in nb.items) nb.items[id] = cleanItem(makeItem(Object.assign({}, nb.items[id], { id })));
+      if (!U.validImgId(nb.cover)) nb.cover = null;
+      if (!U.validImgId(nb.bg.image)) nb.bg.image = null;
       // карточки, потерявшие место, - в неразобранное
       const placed = new Set(nb.pool);
       nb.tiers.forEach(t => t.items.forEach(id => placed.add(id)));
@@ -204,10 +214,11 @@ const Store = (() => {
   function referencedImages(s = state) {
     const set = new Set();
     for (const b of (s && s.boards) || []) {
-      if (b.cover) set.add(b.cover);
-      if (b.bg && b.bg.image) set.add(b.bg.image);
-      for (const id in b.items || {}) if (b.items[id].image) set.add(b.items[id].image);
+      set.add(b.cover);
+      if (b.bg) set.add(b.bg.image);
+      for (const id in b.items || {}) set.add(b.items[id].image);
     }
+    for (const id of set) if (!U.validImgId(id)) set.delete(id);
     return set;
   }
 
@@ -600,7 +611,8 @@ const Store = (() => {
      а в общие доски добавляет карточки, которых тут нет (в тир с тем же id или названием). */
   function addNewFrom(other) {
     let boards = 0, cards = 0;
-    if (!other || !Array.isArray(other.boards)) return { boards, cards };
+    if (!other || !Array.isArray(other.boards) || !other.boards.length) return { boards, cards };
+    other = normalize(JSON.parse(JSON.stringify(other)));
     update(s => {
       const mapTags = tagMapper(s, other, true);
       for (const ob of other.boards) {
@@ -634,6 +646,7 @@ const Store = (() => {
 
   // Добавить доски из другого состояния (импорт) как новые, с сопоставлением тегов по имени
   function importBoards(other, boardIds) {
+    other = normalize(JSON.parse(JSON.stringify(other)));
     return update(s => {
       const mapTags = tagMapper(s, other, false);
       const added = [];

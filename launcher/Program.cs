@@ -335,9 +335,7 @@ namespace TierListApp
 
             core.NewWindowRequested += delegate (object s, Microsoft.Web.WebView2.Core.CoreWebView2NewWindowRequestedEventArgs a)
             {
-                // окно входа Google (для синхронизации с Drive) открываем внутри приложения, остальное - в браузере
-                Uri u;
-                if (Uri.TryCreate(a.Uri, UriKind.Absolute, out u) && u.Host == "accounts.google.com") return;
+                // новые окна не открываем внутри приложения: всё уходит в обычный браузер
                 a.Handled = true;
                 Program.OpenExternal(a.Uri);
             };
@@ -454,6 +452,33 @@ namespace TierListApp
             return Path.GetFullPath(p);
         }
 
+        // Файлы, с которыми интерфейсу можно работать: состояние и картинки в папке images.
+        // Даже если в интерфейс попадёт чужой код, читать и писать другие файлы через мост он не сможет.
+        private static readonly System.Text.RegularExpressions.Regex ImageName =
+            new System.Text.RegularExpressions.Regex(@"^img_[A-Za-z0-9_-]{1,64}\.(webp|jpg|jpeg|png|gif|svg|avif|bin)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        private static string StateFileArg(Dictionary<string, object> a)
+        {
+            string p = PathArg(a);
+            if (!string.Equals(Path.GetFileName(p), "tierlists-state.json", StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("Недопустимый файл");
+            return p;
+        }
+
+        private static string ImagesDirArg(Dictionary<string, object> a)
+        {
+            string p = PathArg(a);
+            if (!string.Equals(Path.GetFileName(p.TrimEnd('\\')), "images", StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("Недопустимая папка");
+            return p;
+        }
+
+        private static string ImageFileArg(Dictionary<string, object> a)
+        {
+            string p = PathArg(a);
+            string dir = Path.GetFileName(Path.GetDirectoryName(p) ?? "");
+            if (!string.Equals(dir, "images", StringComparison.OrdinalIgnoreCase) || !ImageName.IsMatch(Path.GetFileName(p))) throw new ArgumentException("Недопустимый файл");
+            return p;
+        }
+
         public static object Handle(string cmd, Dictionary<string, object> a, IWin32Window owner)
         {
             switch (cmd)
@@ -476,30 +501,30 @@ namespace TierListApp
                     return true;
                 case "readText":
                 {
-                    string p = PathArg(a);
+                    string p = StateFileArg(a);
                     return File.Exists(p) ? File.ReadAllText(p, Encoding.UTF8) : null;
                 }
                 case "writeText":
                 {
-                    string p = PathArg(a);
+                    string p = StateFileArg(a);
                     WriteAtomic(p, new UTF8Encoding(false).GetBytes(Str(a, "text") ?? ""));
                     return true;
                 }
                 case "list":
                 {
-                    string p = PathArg(a);
+                    string p = ImagesDirArg(a);
                     List<string> names = new List<string>();
                     if (Directory.Exists(p)) foreach (string f in Directory.GetFiles(p)) names.Add(Path.GetFileName(f));
                     return names;
                 }
                 case "readBase64":
                 {
-                    string p = PathArg(a);
+                    string p = ImageFileArg(a);
                     return File.Exists(p) ? Convert.ToBase64String(File.ReadAllBytes(p)) : null;
                 }
                 case "writeBase64":
                 {
-                    string p = PathArg(a);
+                    string p = ImageFileArg(a);
                     WriteAtomic(p, Convert.FromBase64String(Str(a, "data") ?? ""));
                     return true;
                 }
