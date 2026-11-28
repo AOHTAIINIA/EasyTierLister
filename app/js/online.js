@@ -49,6 +49,13 @@ const Online = (() => {
   // onEvent(msg) - сообщение от соперника или служебное ({t:'joined'|'left'|'closed'}); onPeer({name, online})
   function connect({ code, token }, onEvent, onPeer) {
     let after = 0, alive = true, ctrl = null, fails = 0;
+    // окно закрыли или перезагрузили: сообщаем серверу (простой запрос без предварительного - успевает уйти)
+    const bye = () => {
+      if (!alive) return;
+      alive = false;
+      try { fetch(base() + '/api/room/leave', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ code, token }) }); } catch (e) { /* ignore */ }
+    };
+    window.addEventListener('pagehide', bye);
     (async () => {
       while (alive) {
         try {
@@ -75,6 +82,7 @@ const Online = (() => {
     return {
       send: msg => call('send', { code, token, msg }),
       close: () => {
+        window.removeEventListener('pagehide', bye);
         if (!alive) return;
         alive = false;
         if (ctrl) ctrl.abort();

@@ -538,6 +538,8 @@ const I18n = (() => {
     ['В сети', 'Online', 'En línea', '在线', 'オンライン', 'متصل'],
     ['Новую партию начнёт соперник', 'Your opponent will start the next game', 'Tu rival empezará la siguiente partida', '下一局由对手开始', '次のゲームは相手が始めます', 'سيبدأ خصمك الجولة التالية'],
     ['Нет', 'None', 'Ninguno', '无', 'なし', 'لا شيء'],
+    ['Присоединиться', 'Join', 'Unirse', '加入', '参加', 'انضمام'],
+    ['Выйти из игры', 'Leave the game', 'Salir de la partida', '退出游戏', 'ゲームを終了', 'الخروج من اللعبة'],
     ['Участники', 'Contestants', 'Participantes', '参赛者', '参加者', 'المتنافسون'],
     ['Файл называется примерно client_secret_….json.', 'The file is named something like client_secret_….json.', 'El archivo se llama algo como client_secret_….json.', '文件名类似 client_secret_….json。', 'ファイル名は client_secret_….json のような形です。', 'اسم الملف يشبه client_secret_….json.'],
     ['Файл не похож на экспорт тирлистов', 'This file does not look like a tier list export', 'Este archivo no parece una exportación de listas', '该文件不像是等级列表导出文件', 'ティアリストのエクスポートファイルではないようです', 'هذا الملف لا يبدو تصديرًا لقوائم المستويات'],

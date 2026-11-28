@@ -223,7 +223,15 @@ const App = (() => {
   }
 
   /* ---------- вкладки «Тирлист | Битва» и нижняя панель ---------- */
+  // Идёт игра с другом: уход с «Битвы» (или пересборка её) закончит партию у обоих - сначала спросить
+  function leaveGameThen(fn) {
+    if (!(view === 'battle' && Durak.online())) { fn(); return; }
+    UI.confirm('Выйти из игры? Партия закончится и у соперника.', { ok: 'Выйти из игры', danger: true }).then(ok => { if (ok) fn(); });
+  }
+
   function setView(v, opts = {}) {
+    if (!opts.force && view === 'battle' && Durak.online()) { leaveGameThen(() => setView(v, Object.assign({}, opts, { force: true }))); return; }
+    if (opts.force) { opts = Object.assign({}, opts); delete opts.force; }
     const changed = v !== view;
     view = v;
     if (v === 'battle') { battleOpts = opts; mountBattle(); }
@@ -299,7 +307,7 @@ const App = (() => {
       const cov = Img.urlSync(b.cover);
       list.appendChild(h('button', {
         class: 'board-link' + (b.id === s.activeId ? ' active' : ''), title: b.title,
-        onClick: () => { Store.setActive(b.id); document.body.classList.remove('sidebar-open'); },
+        onClick: () => leaveGameThen(() => { Store.setActive(b.id); document.body.classList.remove('sidebar-open'); }),
       },
         h('span', { class: 'bl-thumb', style: cov ? { backgroundImage: `url("${cov}")` } : null }, cov ? null : ic(U.boardIcon(b))),
         h('span', { class: 'bl-text' },
@@ -490,7 +498,7 @@ const App = (() => {
       { icon: G.edit, label: 'Открыть', onClick: () => openItem(id) },
       { header: 'Переместить' },
       { el: h('div', { class: 'tier-pick menu-tiers' },
-        b.tiers.map((t, ti) => h('button', { class: 'tp' + (loc && loc.zone === t.id ? ' on' : ''), style: { '--c': t.color, '--fg': inks[ti] }, onClick: () => { UI.closeMenu(); moveTo(t.id)(); } }, t.label)),
+        b.tiers.map((t, ti) => h('button', { class: 'tp' + (loc && loc.zone === t.id ? ' on' : ''), style: { '--c': t.color, '--fg': inks[ti] }, textContent: t.label, onClick: () => { UI.closeMenu(); moveTo(t.id)(); } })),
         h('button', { class: 'tp pool' + (loc && loc.zone === 'pool' ? ' on' : ''), onClick: () => { UI.closeMenu(); moveTo('pool')(); } }, 'Не разобрано')) },
       'sep',
       { icon: G.copy, label: 'Дублировать', onClick: () => Store.duplicateItem(id) },
@@ -522,6 +530,7 @@ const App = (() => {
   function setupTierDrag() {
     const tierRows = () => [...document.querySelectorAll('#tiers > .tier')];
     let line = null, scrollRaf = 0, lastY = 0;
+    const noScroll = e => e.preventDefault(); // пока тащим тир пальцем, доска не прокручивается
     function start() {
       const d = tierDrag;
       d.active = true;
@@ -532,6 +541,7 @@ const App = (() => {
       document.body.classList.add('tier-dragging');
       UI.hideTip();
       if (!line) { line = h('div', { class: 'tier-drop-line' }); document.body.appendChild(line); }
+      document.addEventListener('touchmove', noScroll, { passive: false });
       autoScroll();
     }
     function place(y) {
@@ -567,6 +577,7 @@ const App = (() => {
       clearTimeout(d.timer);
       cancelAnimationFrame(scrollRaf);
       if (!d.active) return;
+      document.removeEventListener('touchmove', noScroll, { passive: false });
       d.el.classList.remove('tier-lifted');
       d.el.style.transform = '';
       document.body.classList.remove('tier-dragging');
@@ -577,7 +588,7 @@ const App = (() => {
     document.addEventListener('pointerdown', e => {
       if (e.button !== 0 || tierDrag || UI.top()) return;
       const grip = e.target.closest && e.target.closest('#tiers > .tier > .tier-label, #tiers > .tier > .tier-tools');
-      if (!grip || e.target.closest('button')) return;
+      if (!grip || e.target.closest('button, .tl-text, [contenteditable]')) return;
       const el = grip.parentElement;
       tierDrag = { tier: el.dataset.tier, el, startY: e.clientY, startX: e.clientX, startScroll: $('#board-scroll').scrollTop, active: false, index: null, touch: e.pointerType !== 'mouse' };
       lastY = e.clientY;
@@ -597,7 +608,6 @@ const App = (() => {
       e.preventDefault();
       place(e.clientY);
     });
-    document.addEventListener('touchmove', e => { if (tierDrag && tierDrag.active) e.preventDefault(); }, { passive: false });
     document.addEventListener('pointerup', () => finish(true));
     document.addEventListener('pointercancel', () => finish(false));
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && tierDrag) finish(false); }, true);
@@ -1067,9 +1077,9 @@ const App = (() => {
       const loc = Store.locate(bb, id);
       const inks = U.inkFor(bb.tiers.map(t => t.color));
       bb.tiers.forEach((t, ti) => tierRow.appendChild(h('button', {
-        class: 'tp' + (loc && loc.zone === t.id ? ' on' : ''), style: { '--c': t.color, '--fg': inks[ti] },
+        class: 'tp' + (loc && loc.zone === t.id ? ' on' : ''), style: { '--c': t.color, '--fg': inks[ti] }, textContent: t.label,
         onClick: () => { Store.moveItem(id, t.id, null); renderTierRow(); },
-      }, t.label)));
+      })));
       tierRow.appendChild(h('button', { class: 'tp pool' + (loc && loc.zone === 'pool' ? ' on' : ''), onClick: () => { Store.moveItem(id, 'pool', null); renderTierRow(); } }, 'Не разобрано'));
     }
     renderTierRow();
@@ -1717,9 +1727,9 @@ const App = (() => {
   }
   function applyZoom(z, save = true) {
     z = Math.round(U.clamp(+z || 1, 0.5, 2) * 100) / 100;
+    if (!Sync.Native.available) return 1;
     if (save) { try { localStorage.setItem('etl-zoom', String(z)); } catch (e) { /* ignore */ } }
-    if (Sync.Native.available) Sync.Native.call('setZoom', { value: z }).catch(() => {});
-    else { document.documentElement.style.zoom = z === 1 ? '' : String(z); document.documentElement.style.setProperty('--zoom', String(z)); }
+    Sync.Native.call('setZoom', { value: z }).catch(() => {});
     zoomListeners.forEach(fn => fn(z));
     return z;
   }
@@ -1732,11 +1742,12 @@ const App = (() => {
     UI.toast(h('span', null, h('span', null, 'Масштаб'), ': ' + Math.round(z * 100) + '%'), { timeout: 1200 });
   }
   function setupZoom() {
+    if (!Sync.Native.available) return;
     applyZoom(getZoom(), false);
     let acc = 0;
+    // встроенный масштаб окна выключен, поэтому событие можно не отменять - прокрутку не тормозим
     window.addEventListener('wheel', e => {
       if (!e.ctrlKey) return;
-      e.preventDefault();
       acc += e.deltaY;
       if (Math.abs(acc) >= 60) { stepZoom(acc < 0 ? 1 : -1); acc = 0; }
     }, { passive: false });
@@ -1750,7 +1761,7 @@ const App = (() => {
   }
   function zoomControl() {
     const val = h('button', { class: 'btn zoom-val', title: 'Сбросить до 100%', onClick: () => stepZoom(0) });
-    const show = z => { val.textContent = Math.round(z * 100) + '%'; };
+    const show = z => { if (!val.isConnected && val.dataset.shown) { zoomListeners.delete(show); return; } val.dataset.shown = '1'; val.textContent = Math.round(z * 100) + '%'; };
     show(getZoom());
     zoomListeners.add(show);
     return h('div', { class: 'zoom-ctl' },
@@ -1851,7 +1862,7 @@ const App = (() => {
         row(G.globe, 'Язык интерфейса', 'Окно перезагрузится, данные не пострадают.', langSel),
         row(G.theme, 'Тема', null, segControl([['dark', 'Тёмная'], ['light', 'Светлая'], ['system', 'Как в системе']], s.settings.theme || 'dark', v => Store.setSetting('theme', v))),
         row(G.motion, 'Анимации', 'Чем меньше анимаций, тем меньше нагрузка на компьютер.', segControl([['full', 'Плавные'], ['reduced', 'Минимум'], ['off', 'Выкл.']], motion(), setMotion)),
-        row(G.search, 'Масштаб', 'Размер всего интерфейса на этом устройстве. Также Ctrl и колёсико мыши, Ctrl + и Ctrl -.', zoomControl())),
+        Sync.Native.available ? row(G.search, 'Масштаб', 'Размер всего интерфейса на этом устройстве. Также Ctrl и колёсико мыши, Ctrl + и Ctrl -.', zoomControl()) : null),
       perf,
       group('Данные и аккаунт',
         Sync.GDrive.native ? accountBox : null,

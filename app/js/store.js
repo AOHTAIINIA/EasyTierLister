@@ -153,10 +153,19 @@ const Store = (() => {
     return r;
   }
 
+  // Никнейм не участвует в отмене: Ctrl+Z правки доски его не откатывает
+  const KEEP_ON_UNDO = ['nickname', 'nicknameAt'];
+  function restore(json) {
+    const keep = {};
+    KEEP_ON_UNDO.forEach(k => { keep[k] = state.settings[k]; });
+    state = JSON.parse(json);
+    KEEP_ON_UNDO.forEach(k => { if (keep[k] === undefined) delete state.settings[k]; else state.settings[k] = keep[k]; });
+  }
+
   function undo() {
     if (!undoStack.length) return false;
     redoStack.push(JSON.stringify(state));
-    state = JSON.parse(undoStack.pop());
+    restore(undoStack.pop());
     state.updatedAt = Date.now();
     lastUndoKey = null;
     emit('undo'); save();
@@ -166,7 +175,7 @@ const Store = (() => {
   function redo() {
     if (!redoStack.length) return false;
     undoStack.push(JSON.stringify(state));
-    state = JSON.parse(redoStack.pop());
+    restore(redoStack.pop());
     state.updatedAt = Date.now();
     lastUndoKey = null;
     emit('redo'); save();
@@ -602,7 +611,17 @@ const Store = (() => {
     }
     for (const t of b.tags || []) if (!out.tags.find(x => x.id === t.id)) out.tags.push(Object.assign({}, t));
     for (const f of b.savedFilters || []) if (!out.savedFilters.find(x => x.id === f.id)) out.savedFilters.push(Object.assign({}, f));
+    mergeSyncedSettings(out.settings, b.settings);
     return dropStarters(out);
+  }
+
+  // Настройки, которые едут между устройствами: свои палитры объединяются, никнейм - более свежий
+  function mergeSyncedSettings(dst, src) {
+    if (!dst || !src) return;
+    const own = Array.isArray(dst.palettes) ? dst.palettes : [];
+    for (const p of Array.isArray(src.palettes) ? src.palettes : []) if (p && p.id && !own.find(x => x.id === p.id)) own.push(JSON.parse(JSON.stringify(p)));
+    if (own.length) dst.palettes = own;
+    if (src.nickname && (!dst.nickname || (src.nicknameAt || 0) > (dst.nicknameAt || 0))) { dst.nickname = src.nickname; dst.nicknameAt = src.nicknameAt || 0; }
   }
 
   /* ---------- стартовая доска ---------- */
@@ -675,6 +694,7 @@ const Store = (() => {
         }
         if (cards > before) lb.updatedAt = Date.now();
       }
+      mergeSyncedSettings(s.settings, other.settings);
       dropStarters(s);
     }, { board: false });
     return { boards, cards };
@@ -703,7 +723,7 @@ const Store = (() => {
   function deleteFilter(id) { update(s => { s.savedFilters = s.savedFilters.filter(f => f.id !== id); }, { board: false }); }
   function setSetting(k, v) { state.settings[k] = v; emit('settings'); save(); }
   // Настройка, которая едет на другие устройства вместе с тирлистами (никнейм и т. п.)
-  function setSyncedSetting(k, v) { update(s => { s.settings[k] = v; }, { board: false, undo: false, reason: 'settings' }); }
+  function setSyncedSetting(k, v) { update(s => { s.settings[k] = v; s.settings[k + 'At'] = Date.now(); }, { board: false, undo: false, reason: 'settings' }); }
 
   return {
     TIER_PALETTES, TEMPLATES, TAG_COLORS,

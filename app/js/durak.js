@@ -378,6 +378,8 @@ const Durak = (() => {
   /* ================= интерфейс ================= */
   const CODE_RE = /^[A-Z2-9]{6}$/;
   let opponent = 'bot'; // на экране подготовки: 'bot' или 'friend'
+  let liveNet = null;   // идёт игра с другом (уход с «Битвы» её закончит - приложение спросит)
+  const online = () => !!liveNet;
 
   function mount(container) {
     const boardId = Store.board().id;
@@ -386,6 +388,7 @@ const Durak = (() => {
     // Игра с другом. role 'host' - создал комнату и ведёт партию (он место 0), 'guest' - зашёл по коду.
     // У гостя game - вид партии от хозяина: своя рука, стол, сколько карт у соперника и в колоде
     let net = null;
+    const setNet = v => { if (liveNet === net) liveNet = v; else if (v) liveNet = v; net = v; };
     const timers = new Set();
     // Отложенное действие выполняется, только если партия с тех пор не изменилась
     // (игрок успел нажать «Бито», начал новую игру и т. п.)
@@ -460,7 +463,7 @@ const Durak = (() => {
       return h('div', { class: 'dk-friend-col' },
         h('b', null, 'Войти по коду'),
         h('span', { class: 'muted small' }, 'Код пришлёт друг, который создал комнату.'),
-        h('div', { class: 'row gap' }, codeInp, h('button', { class: 'btn', onClick: () => join(codeInp.value) }, 'Войти')));
+        h('div', { class: 'row gap' }, codeInp, h('button', { class: 'btn', onClick: () => join(codeInp.value) }, 'Присоединиться')));
     }
 
     function renderSetup() {
@@ -538,12 +541,12 @@ const Durak = (() => {
         const pack = await Online.packDeck(board(), deck.cards);
         const j = await Online.call('create', { name, deck: pack });
         if (!alive) { Online.call('leave', { code: j.code, token: j.token }).catch(() => {}); return; }
-        net = { role: 'host', code: j.code, token: j.token, peer: '', online: false };
+        setNet({ role: 'host', code: j.code, token: j.token, peer: '', online: false });
         net.conn = Online.connect({ code: j.code, token: j.token }, onNet, onPeer);
         game = null;
       } catch (e) {
         UI.toast(Online.errorText(e), { type: 'error' });
-        net = null;
+        setNet(null);
       } finally { busy = false; }
       render();
     }
@@ -558,9 +561,12 @@ const Durak = (() => {
       try {
         const j = await Online.call('join', { code, name });
         const d = Online.parseDeck(j.deck);
-        if (!d) throw new Error(I18n.tr('Комната прислала неверную колоду'));
+        if (!d) {
+          Online.call('leave', { code, token: j.token }).catch(() => {}); // место в комнате не держим
+          throw new Error(I18n.tr('Комната прислала неверную колоду'));
+        }
         if (!alive) { Online.call('leave', { code, token: j.token }).catch(() => {}); return; }
-        net = { role: 'guest', code, token: j.token, peer: Online.cleanName(j.host), online: true, faces: d.faces, back: d.back, cards: d.cards, waiting: false };
+        setNet({ role: 'guest', code, token: j.token, peer: Online.cleanName(j.host), online: true, faces: d.faces, back: d.back, cards: d.cards, waiting: false, lastKey: '' });
         cardEls = new Map(); backTpl = null; game = null; target = null;
         net.conn = Online.connect({ code, token: j.token }, onNet, onPeer);
         net.conn.send({ t: 'hello' }).catch(() => {});
@@ -572,11 +578,11 @@ const Durak = (() => {
 
     function leaveRoom() {
       if (net && net.conn) net.conn.close();
-      net = null; game = null; target = null; cardEls = new Map(); backTpl = null;
+      setNet(null); game = null; target = null; cardEls = new Map(); backTpl = null;
       render();
     }
     async function askLeave() {
-      if (game && !game.result && !(await UI.confirm('Выйти из игры? Партия закончится и у соперника.', { ok: 'Выйти', danger: true }))) return;
+      if (game && !game.result && !(await UI.confirm('Выйти из игры? Партия закончится и у соперника.', { ok: 'Выйти из игры', danger: true }))) return;
       leaveRoom();
     }
 
@@ -591,10 +597,21 @@ const Durak = (() => {
         result: !g.result ? null : g.result === 'draw' ? 'draw' : ((g.result === 'win') === (seat === 0) ? 'win' : 'lose'),
       };
     }
+    // Состояние для гостя. Связь моргнула - повторяем, пока это состояние ещё актуально (иначе оба ждали бы друг друга)
+    const stateMsg = () => (game ? { t: 'state', s: viewFor(game, 1) } : { t: 'wait' });
     function sendState() {
       if (!net || net.role !== 'host' || !net.peer) return;
-      net.conn.send(game ? { t: 'state', s: viewFor(game, 1) } : { t: 'wait' }).catch(() => {});
+      const n0 = net, msg = stateMsg(), key = JSON.stringify(msg);
+      const attempt = tries => n0.conn.send(msg).catch(() => {
+        if (tries < 8) setTimeout(() => { if (alive && net === n0 && JSON.stringify(stateMsg()) === key) attempt(tries + 1); }, Math.min(8000, 1000 * (tries + 1)));
+      });
+      attempt(0);
     }
+    // Гость сам переспрашивает состояние, если долго ждёт соперника: потерянное сообщение не подвесит игру
+    const resync = setInterval(() => {
+      if (!alive || !isGuest() || net.waiting) return;
+      if (!game || (!game.result && actor(game) !== me)) net.conn.send({ t: 'hello' }).catch(() => {});
+    }, 12000);
     // Вид партии от хозяина - в объект, с которым умеют работать правила и отрисовка
     function fromView(v) {
       if (!v || !Array.isArray(v.hand) || !Array.isArray(v.table)) return null;
@@ -623,7 +640,7 @@ const Durak = (() => {
       if (m.t === 'closed' || m.t === 'left') {
         const who = net.peer;
         if (net.conn) net.conn.close();
-        net = null; game = null; target = null;
+        setNet(null); game = null; target = null;
         UI.toast(m.t === 'left' && who ? h('span', null, h('span', { textContent: who }), ': ', h('span', null, 'вышел из игры')) : 'Комната закрыта');
         render();
         return;
@@ -637,12 +654,15 @@ const Durak = (() => {
         } else if (m.t === 'hello') sendState();
         else if (m.t === 'act') applyRemote(m.a);
       } else if (m.t === 'state') {
+        net.waiting = false;
+        const key = JSON.stringify(m.s);
+        if (key === net.lastKey) return; // то же, что уже на экране (ответ на переспрос)
         const g = fromView(m.s);
         if (!g) return;
+        net.lastKey = key;
         const was = target ? target.a : null;
         game = g;
         target = was ? game.table.find(p => p.a === was && !p.d) || null : null;
-        net.waiting = false;
         render();
         autoFinish();
       } else if (m.t === 'wait') { game = null; render(); }
@@ -754,7 +774,7 @@ const Durak = (() => {
           h('div', { class: 'side-title' }, 'Игра с другом'),
           h('p', null, h('span', { class: 'muted' }, 'Соперник'), ': ', h('b', { textContent: net.peer || '?' })),
           h('div', { class: 'muted' }, 'Ждём, когда соперник раздаст карты…'),
-          h('div', { class: 'row gap wrap' }, h('button', { class: 'btn ghost', onClick: leaveRoom }, 'Выйти'))));
+          h('div', { class: 'row gap wrap' }, h('button', { class: 'btn ghost', onClick: leaveRoom }, 'Выйти из игры'))));
       }
     }
 
@@ -803,10 +823,10 @@ const Durak = (() => {
         tail = g.result ? [h('button', { class: 'btn primary', onClick: () => deal(false) }, 'Сыграть ещё'), h('button', { class: 'btn', onClick: reset }, 'Сменить колоду')]
           : h('button', { class: 'btn ghost', onClick: reset }, 'Новая игра');
       } else if (g.result && net.role === 'host') {
-        tail = [h('button', { class: 'btn primary', onClick: () => deal(false) }, 'Сыграть ещё'), h('button', { class: 'btn ghost', onClick: leaveRoom }, 'Выйти')];
+        tail = [h('button', { class: 'btn primary', onClick: () => deal(false) }, 'Сыграть ещё'), h('button', { class: 'btn ghost', onClick: leaveRoom }, 'Выйти из игры')];
       } else if (g.result) {
-        tail = [h('span', { class: 'muted small' }, 'Новую партию начнёт соперник'), h('button', { class: 'btn ghost', onClick: leaveRoom }, 'Выйти')];
-      } else tail = h('button', { class: 'btn ghost', onClick: askLeave }, 'Выйти');
+        tail = [h('span', { class: 'muted small' }, 'Новую партию начнёт соперник'), h('button', { class: 'btn ghost', onClick: leaveRoom }, 'Выйти из игры')];
+      } else tail = h('button', { class: 'btn ghost', onClick: askLeave }, 'Выйти из игры');
 
       root.append(
         oppHand,
@@ -830,13 +850,14 @@ const Durak = (() => {
       destroy: () => {
         alive = false;
         timers.forEach(clearTimeout);
+        clearInterval(resync);
         if (net && net.conn) net.conn.close();
-        net = null;
+        setNet(null);
         container.innerHTML = '';
       },
     };
   }
 
   // mount - для «Битвы»; остальное нужно автотестам движка
-  return { mount, newGame, autoStep, beats, allocate, buildDeck, check, buildGroups };
+  return { mount, online, newGame, autoStep, beats, allocate, buildDeck, check, buildGroups };
 })();
