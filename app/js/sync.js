@@ -48,7 +48,7 @@ const Sync = (() => {
   }
 
   async function importFile() {
-    const [file] = await U.pickFiles('.json,application/json', false);
+    const [file] = await U.pickFiles('.json,application/json,.txt,text/plain', false);
     if (!file) return;
     let bundle;
     try { bundle = JSON.parse(await file.text()); } catch (e) { UI.toast('Файл не похож на экспорт тирлистов', { type: 'error' }); return; }
@@ -187,29 +187,41 @@ const Sync = (() => {
   const Tg = (() => {
     const w = window.Telegram && window.Telegram.WebApp;
     const available = !!(w && w.initData);
-    let session = '';
+    let session = '', sessionAt = 0;
     let sessionP = null;
     const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const post = (path, body, auth) => fetch('/api/' + path, {
+      method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, auth ? { Authorization: 'Bearer ' + auth } : {}), body: JSON.stringify(body || {}),
+    });
 
     function ensureSession(force) {
       if (session && !force) return Promise.resolve(session);
       if (!sessionP) {
         sessionP = (async () => {
-          const r = await fetch('/api/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ initData: w.initData }) });
+          const r = await post('session', { initData: w.initData });
           const j = await r.json().catch(() => ({}));
+          // данные запуска Telegram живут сутки: дальше поможет только открыть мини-приложение заново
+          if (r.status === 401) throw new Error(I18n.tr('Откройте мини-приложение заново'));
           if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
-          session = j.session;
+          session = j.session; sessionAt = Date.now();
           return session;
         })().finally(() => { sessionP = null; });
       }
       return sessionP;
     }
+    // сессия живёт 12 часов; если приложение открыто долго, продлеваем её заранее
+    async function renewIfOld() {
+      if (!session || Date.now() - sessionAt < 6 * 3600 * 1000) return;
+      try {
+        const r = await post('session/renew', {}, session);
+        if (r.ok) { session = (await r.json()).session; sessionAt = Date.now(); }
+      } catch (e) { /* не вышло - сработает обычный путь через initData */ }
+    }
 
     async function api(path, body) {
-      const send = () => fetch('/api/' + path, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session }, body: JSON.stringify(body || {}),
-      });
+      const send = () => post(path, body, session);
       await ensureSession();
+      await renewIfOld();
       let r = await send();
       if (r.status === 401) { await ensureSession(true); r = await send(); }
       const j = await r.json().catch(() => ({}));
@@ -217,21 +229,45 @@ const Sync = (() => {
       return j;
     }
 
-    async function call(cmd) {
+    // Ссылку на вход получаем заранее: Telegram открывает браузер только прямо в ответ на нажатие
+    let loginUrl = '', loginAt = 0;
+    async function prepareLogin() {
+      if (loginUrl && Date.now() - loginAt < 3 * 60 * 1000) return;
+      try { loginUrl = (await api('google/login')).url; loginAt = Date.now(); } catch (e) { loginUrl = ''; }
+    }
+
+    // Вход завершён в браузере: ждём код со страницы Google, без него привязка не включится
+    async function confirmCode() {
+      let msg = 'Введите код со страницы, которая открылась после входа в Google';
+      for (let i = 0; i < 5; i++) {
+        const code = await UI.prompt(msg, '', { title: 'Код подтверждения', ok: 'Подтвердить', placeholder: '123 456' });
+        if (code == null) throw new Error(I18n.tr('Вход отменён'));
+        try { return await api('google/confirm', { code }); } catch (e) {
+          if (/wrong code/.test(e.message)) { msg = 'Неверный код. Проверьте и введите ещё раз'; continue; }
+          throw new Error(I18n.tr(/expired|attempts/.test(e.message) ? 'Код устарел. Войдите через Google ещё раз' : e.message));
+        }
+      }
+      throw new Error(I18n.tr('Код устарел. Войдите через Google ещё раз'));
+    }
+
+    async function call(cmd, args) {
       switch (cmd) {
-        case 'googleStatus': return api('me');
-        case 'googleToken': { const t = await api('google/token'); return t.token ? t : null; }
+        case 'googleStatus': { const st = await api('me'); if (!st.signedIn && st.configured) prepareLogin(); return st; }
+        case 'googleToken': { const t = await api('google/token', { force: !!(args && args.force) }); return t.token ? t : null; }
         case 'googleSignOut': return api('google/signout');
         case 'googleSignIn': {
-          const { url } = await api('google/login');
-          w.openLink(url); // Google не пускает вход внутри встроенных браузеров - открываем обычный
+          // Google не пускает вход внутри встроенных браузеров - открываем обычный
+          const fresh = loginUrl && Date.now() - loginAt < 4 * 60 * 1000;
+          if (fresh) w.openLink(loginUrl); else w.openLink((await api('google/login')).url);
+          loginUrl = '';
           const t0 = Date.now();
-          while (Date.now() - t0 < 5 * 60 * 1000) {
+          while (Date.now() - t0 < 10 * 60 * 1000) {
             await sleep(2500);
             const st = await api('me').catch(() => null);
             if (st && st.signedIn) return st;
+            if (st && st.pending) return confirmCode();
           }
-          throw new Error(I18n.tr('Вход не завершён за 5 минут. Попробуйте ещё раз.'));
+          throw new Error(I18n.tr('Вход не завершён за 10 минут. Попробуйте ещё раз.'));
         }
         default: throw new Error('Unsupported in Telegram: ' + cmd);
       }
@@ -256,7 +292,7 @@ const Sync = (() => {
         if (bar && w.setBottomBarColor) w.setBottomBarColor(bar);
       } catch (e) { /* старые клиенты Telegram */ }
     }
-    return { available, call, webApp: w, paint };
+    return { available, call, webApp: w, paint, prepareLogin };
   })();
 
   // Кто выдаёт ключи Google: оболочка exe или наш сервер для Telegram
@@ -418,17 +454,27 @@ const Sync = (() => {
       if (Date.now() > this.tokenExp) { this.status = 'needs-login'; emit(); return false; }
       return true;
     },
-    async ensureToken() {
+    async ensureToken(force) {
       if (!this.native) return;
-      if (this.token && Date.now() < this.tokenExp) return;
-      const t = await GAuth.call('googleToken');
+      if (!force && this.token && Date.now() < this.tokenExp) return;
+      const t = await GAuth.call('googleToken', { force: !!force });
       if (!t) { this.token = null; this.status = 'needs-login'; emit(); throw new Error('Войдите в Google снова'); }
       this.token = t.token; this.tokenExp = t.exp;
+      if (t.email && this.email && t.email !== this.email) {
+        // на другом устройстве вошли в другой аккаунт: папка и файлы прошлого Диска здесь больше не годятся
+        this.folderId = this.stateId = null; this.imgIndex = null; this.stateCache = null;
+        await DB.put('kv', 'gdrive:base', null);
+      }
       if (t.email) this.email = t.email;
     },
-    async req(url, opts = {}) {
+    async req(url, opts = {}, retried = false) {
       await this.ensureToken();
       const r = await fetch(url, Object.assign({}, opts, { headers: Object.assign({ Authorization: 'Bearer ' + this.token }, opts.headers || {}) }));
+      if (r.status === 401 && this.native && !retried) {
+        // ключ из кэша уже не годится (доступ отозвали или сменили пароль): просим новый и пробуем ещё раз
+        await this.ensureToken(true);
+        return this.req(url, opts, true);
+      }
       if (r.status === 401) {
         this.token = null;
         if (!this.native) { this.status = 'needs-login'; emit(); }
@@ -452,7 +498,7 @@ const Sync = (() => {
       const files = [];
       let page = '';
       do {
-        const u = API + '?spaces=drive&pageSize=1000&fields=nextPageToken,files(id,name,modifiedTime)&q=' + encodeURIComponent(q) + (page ? '&pageToken=' + page : '');
+        const u = API + '?spaces=drive&pageSize=1000&fields=nextPageToken,files(id,name,modifiedTime,size)&q=' + encodeURIComponent(q) + (page ? '&pageToken=' + page : '');
         const j = await (await this.req(u)).json();
         files.push(...j.files);
         page = j.nextPageToken || '';
@@ -494,14 +540,19 @@ const Sync = (() => {
     async listImages() {
       const folder = await this.ensureFolder();
       const files = await this.list(`'${folder}' in parents and name contains 'img_' and trashed=false`);
-      this.imgIndex = new Map(files.map(f => [f.name.replace(/\.[^.]+$/, ''), f]));
+      // пустой файл остаётся, если загрузка оборвалась: такую картинку считаем не загруженной
+      this.imgIndex = new Map(files.filter(f => f.size !== '0').map(f => [f.name.replace(/\.[^.]+$/, ''), f]));
       return this.imgIndex;
     },
+    // Один запрос (файл и его имя вместе): при обрыве не остаётся пустого файла
     async writeImage(id, blob) {
       const folder = await this.ensureFolder();
-      const f = await this.create(id + '.' + Img.extOf(blob), blob.type, folder);
-      await this.upload(f.id, blob, blob.type);
-      if (this.imgIndex) this.imgIndex.set(id, { id: f.id, name: id });
+      const type = blob.type || 'application/octet-stream';
+      const meta = { name: id + '.' + Img.extOf(blob), mimeType: type, parents: [folder] };
+      const b = 'etl' + Math.random().toString(36).slice(2);
+      const body = new Blob([`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: ${type}\r\n\r\n`, blob, `\r\n--${b}--`]);
+      const f = await (await this.req(UPLOAD + '?uploadType=multipart&fields=id,name', { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + b }, body })).json();
+      if (this.imgIndex) this.imgIndex.set(id, { id: f.id, name: f.name });
     },
     async readImage(id) {
       const f = this.imgIndex && this.imgIndex.get(id);

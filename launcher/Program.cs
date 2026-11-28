@@ -563,7 +563,11 @@ namespace TierListApp
                 case "googleSignIn":
                     return GoogleAuth.SignIn(owner as MainForm, Str(a, "lang"));
                 case "googleToken":
-                    return GoogleAuth.GetToken();
+                {
+                    object fv;
+                    // force: Диск ответил 401, ключ из памяти уже не годится
+                    return GoogleAuth.GetToken(a.TryGetValue("force", out fv) && fv is bool && (bool)fv);
+                }
                 case "googleSignOut":
                     return GoogleAuth.SignOut();
                 case "removeAppFiles":
@@ -860,12 +864,10 @@ namespace TierListApp
                         string path = line.Split(' ')[1];
                         int qi = path.IndexOf('?');
                         Dictionary<string, string> q = ParseQuery(qi < 0 ? "" : path.Substring(qi));
-                        if (q.ContainsKey("error")) err = q["error"];
-                        else if (q.ContainsKey("code"))
-                        {
-                            if (!q.ContainsKey("state") || q["state"] != state) err = "неверный state";
-                            else code = q["code"];
-                        }
+                        // ответ принимаем только с нашим state: чужой запрос на этот порт не может ни войти, ни отменить вход
+                        bool ours = q.ContainsKey("state") && q["state"] == state;
+                        if (ours && q.ContainsKey("error")) err = q["error"];
+                        else if (ours && q.ContainsKey("code")) code = q["code"];
                         string[] okText = OkText(lang), cancelText = CancelText(lang);
                         if (code != null) await Respond(ns, 200, Page(okText[0], okText[1]));
                         else if (err != null) await Respond(ns, 200, Page(cancelText[0], cancelText[1]));
@@ -910,11 +912,11 @@ namespace TierListApp
             catch (Exception) { }
         }
 
-        public static async Task<object> GetToken()
+        public static async Task<object> GetToken(bool force)
         {
             Load();
             if (string.IsNullOrEmpty(refreshToken)) return null;
-            if (accessToken == null || DateTime.UtcNow >= accessExp)
+            if (force || accessToken == null || DateTime.UtcNow >= accessExp)
             {
                 Dictionary<string, object> tok;
                 try

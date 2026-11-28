@@ -1327,7 +1327,10 @@ const App = (() => {
       h('p', { class: 'muted small' }, 'Доски, описания, теги, рейтинги и картинки синхронизируются через ваш Google Диск, в папку «EasyTierLister». Тирлисты будут на всех ваших компьютерах и на телефоне. Приложение видит на Диске только свои файлы.'),
       Sync.Native.available ? h('p', { class: 'muted small' }, h('span', null, 'Те же тирлисты можно открыть в Telegram, если войти там в этот же аккаунт Google:'), ' ', extLink(BOT_URL, '@EasyTierLister_bot')) : null,
       Sync.Tg.available ? h('p', { class: 'muted small' }, h('span', null, 'Есть программа для Windows. Если войти в ней в этот же аккаунт Google, тирлисты будут одинаковыми:'), ' ', extLink(RELEASES_URL, 'EasyTierLister.exe')) : null,
-      !Gd.configured
+      !Gd.configured && Sync.Tg.available
+        ? h('div', { class: 'row gap wrap' }, h('span', { class: 'muted' }, 'Не удалось связаться с сервером входа'),
+            h('button', { class: 'btn', onClick: () => Gd.refreshStatus() }, U.ic(U.G.restart), ' Повторить'))
+      : !Gd.configured
         ? h('div', { class: 'row gap wrap' }, h('button', { class: 'btn primary', onClick: () => openGoogleKeySetup() }, 'Подключить Google…'))
         : h('div', { class: 'row gap wrap' },
             signed && Gd.email ? h('span', { class: 'pill' }, Gd.email) : null,
@@ -1338,7 +1341,7 @@ const App = (() => {
             signed ? h('button', { class: 'btn ghost', onClick: () => signOut(Gd) }, 'Выйти') : null),
       Gd.configured && signed ? h('label', { class: 'radio' }, h('input', { type: 'checkbox', checked: Gd.auto, onChange: e => Gd.setAuto(e.target.checked) }), h('span', null, 'Синхронизировать автоматически после изменений')) : null,
       Gd.configured && signed ? h('p', { class: 'muted small' }, 'Последняя синхронизация: ' + U.fmtTime(Gd.lastSync) + (Gd.message ? ' · ' + Gd.message : '')) : null,
-      Gd.configured && !signed ? h('p', null, h('button', { class: 'link-btn', onClick: () => openGoogleKeySetup() }, 'Заменить ключ приложения…')) : null);
+      Gd.configured && !signed && !Sync.Tg.available ? h('p', null, h('button', { class: 'link-btn', onClick: () => openGoogleKeySetup() }, 'Заменить ключ приложения…')) : null);
   }
 
   function diskSection(D, m) {

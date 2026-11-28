@@ -88,7 +88,15 @@ const Durak = (() => {
   }
 
   function loadImg(src) {
-    return new Promise((res, rej) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = rej; im.src = src; });
+    return new Promise((res, rej) => {
+      const im = new Image();
+      im.crossOrigin = 'anonymous';
+      im.referrerPolicy = 'no-referrer';
+      const timer = setTimeout(() => rej(new Error('timeout')), 1500); // медленный сайт не задерживает раздачу
+      im.onload = () => { clearTimeout(timer); res(im); };
+      im.onerror = e => { clearTimeout(timer); rej(e); };
+      im.src = src;
+    });
   }
 
   // Насколько обложка красная, чёрная, синяя и зелёная (в порядке SUITS)
@@ -115,7 +123,7 @@ const Durak = (() => {
     const s = [0, 0, 0, 0];
     let data = null;
     try {
-      const src = it.image ? await Img.url(it.image) : it.imageUrl;
+      const src = (it.image && await Img.url(it.image)) || it.imageUrl;
       if (src) {
         const im = await loadImg(src);
         const c = document.createElement('canvas'); c.width = c.height = 24;
@@ -136,8 +144,10 @@ const Durak = (() => {
   async function buildDeck(b, strongest, size) {
     const groups = buildGroups(b, strongest, size);
     const cards = [];
-    for (const gr of groups) {
-      const scores = await Promise.all(gr.ids.map(id => colorScores(b.items[id])));
+    // цвета всех обложек считаем сразу, параллельно
+    const all = await Promise.all(groups.map(gr => Promise.all(gr.ids.map(id => colorScores(b.items[id])))));
+    for (const [gi, gr] of groups.entries()) {
+      const scores = all[gi];
       let best = null, bestV = -1;
       for (const p of shuffle(PERMS.slice())) {
         const v = p.reduce((a, suit, i) => a + (scores[i] ? scores[i][suit] : 0), 0);
@@ -156,7 +166,7 @@ const Durak = (() => {
     const deck = shuffle(deckCards.map(c => Object.assign({}, c)));
     // all - вся колода; outCards - вышедшие в «бито»; known[p] - карты игрока p, которые видел соперник (забранные со стола, козырь со дна)
     const g = { deck, all: deck.slice(), trump: deck[0].suit, trumpCard: deck[0], hands: [[], []], table: [], out: 0, outCards: [], known: [new Set(), new Set()],
-      attacker: 0, taking: false, limit: HAND, result: null };
+      attacker: 0, taking: false, limit: HAND, result: null, ver: 0 };
     draw(g, 0); draw(g, 1);
     // первым ходит тот, у кого младший козырь
     const low = p => Math.min(99, ...g.hands[p].filter(c => c.suit === g.trump).map(c => c.v));
@@ -189,6 +199,7 @@ const Durak = (() => {
     hand.splice(hand.indexOf(c), 1);
     g.known[g.attacker].delete(c);
     g.table.push({ a: c, d: null });
+    g.ver++;
     return true;
   }
   function defend(g, c, pair) {
@@ -197,9 +208,12 @@ const Durak = (() => {
     hand.splice(hand.indexOf(c), 1);
     g.known[defender(g)].delete(c);
     pair.d = c;
+    g.ver++;
     return true;
   }
+  const setTaking = g => { g.taking = true; g.ver++; };
   function endBout(g, took) {
+    g.ver++;
     const d = defender(g);
     const cards = g.table.flatMap(p => (p.d ? [p.a, p.d] : [p.a]));
     if (took) { g.hands[d].push(...cards); cards.forEach(c => g.known[d].add(c)); sortHand(g.hands[d], g.trump); }
@@ -256,7 +270,7 @@ const Durak = (() => {
   function applyAction(g, act) {
     if (act.t === 'a') return attack(g, act.c);
     if (act.t === 'd') return defend(g, act.c, g.table[act.i]);
-    if (act.t === 'take') { g.taking = true; return true; }
+    if (act.t === 'take') { setTaking(g); return true; }
     endBout(g, g.taking); // pass: «бито» или «забирай»
     return true;
   }
@@ -332,7 +346,7 @@ const Durak = (() => {
     const pair = g.table.find(x => !x.d);
     const c = botDefendCard(g, p, pair.a, lvl);
     if (c) return defend(g, c, pair);
-    g.taking = true;
+    setTaking(g);
     return true;
   }
 
@@ -342,7 +356,13 @@ const Durak = (() => {
     const board = () => Store.board(boardId);
     let deck = null, game = null, target = null, busy = false, alive = true;
     const timers = new Set();
-    const later = (fn, ms) => { const t = setTimeout(() => { timers.delete(t); if (alive) fn(); }, ms); timers.add(t); };
+    // Отложенное действие выполняется, только если партия с тех пор не изменилась
+    // (игрок успел нажать «Бито», начал новую игру и т. п.)
+    const later = (fn, ms) => {
+      const g0 = game, v0 = game && game.ver;
+      const t = setTimeout(() => { timers.delete(t); if (alive && game === g0 && g0 && g0.ver === v0) fn(); }, ms);
+      timers.add(t);
+    };
 
     const root = h('div', { class: 'dk' });
     container.innerHTML = '';
@@ -424,7 +444,8 @@ const Durak = (() => {
         target = null;
       } finally { busy = false; }
       render();
-      (container.previousElementSibling || container).scrollIntoView({ block: 'start' });
+      const top = container.parentElement && container.parentElement.querySelector('.battle-top');
+      (top || root).scrollIntoView({ block: 'start' });
       botTurn();
     }
 
@@ -458,7 +479,7 @@ const Durak = (() => {
     // Подсказки словами - только на самом лёгком уровне; на остальных всё видно по подсветке карт и кнопкам
     const hints = () => level === 'easy';
     function refuse(el, text) {
-      if (hints()) { UI.toast(text); return; }
+      if (hints() || document.documentElement.dataset.motion !== 'full') { UI.toast(text); return; }
       if (!el) return;
       el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); // карта коротко дрогнет
     }
@@ -485,7 +506,7 @@ const Durak = (() => {
     }
     function take() {
       if (!myTurnToDefend()) return;
-      game.taking = true;
+      setTaking(game);
       render(); botTurn();
     }
 
@@ -499,7 +520,7 @@ const Durak = (() => {
       if (g.result) status = g.result === 'win' ? 'Вы выиграли!' : g.result === 'lose' ? 'Вы остались в дураках' : 'Ничья';
       else if (myTurnToAttack()) {
         status = !g.table.length ? 'Ваш ход: выберите карту' : g.taking ? 'Бот берёт. Можно подкинуть ещё' : 'Бот отбился. Подкиньте карту или нажмите «Бито»';
-        if (g.table.length) actions.push(h('button', { class: 'btn primary', onClick: done }, g.taking ? 'Готово' : 'Бито'));
+        if (g.table.length) actions.push(h('button', { class: 'btn primary', onClick: done }, g.taking ? 'Забирай' : 'Бито'));
       } else if (myTurnToDefend()) {
         status = 'Отбивайтесь или нажмите «Беру»';
         actions.push(h('button', { class: 'btn', onClick: take }, 'Беру'));
@@ -524,7 +545,7 @@ const Durak = (() => {
           p.d ? cardEl(p.d, { cls: 'dk-cover' }) : null)));
       const info = h('span', { class: 'dk-info muted small' },
         h('span', null, 'Козырь'), ' ', suitIcon(g.trump, 'inline'),
-        g.out ? [' · ', h('span', null, 'Бито'), ': ' + g.out] : null);
+        g.out ? [' · ', h('span', null, 'Сброс'), ': ' + g.out] : null);
 
       const hand = h('div', { class: 'dk-hand' }, g.hands[me].map(c => cardEl(c, { cls: playable(c) ? 'ok' : 'dim', onClick: e => play(c, e.currentTarget) })));
 
@@ -540,6 +561,7 @@ const Durak = (() => {
 
     function onKey(e) {
       if (U.isTyping(e.target) || !game) return false;
+      if (e.target && e.target.closest && e.target.closest('button, a, select, .dk-hand')) return false;
       if (e.key === 'Enter' || e.key === ' ') {
         if (myTurnToDefend()) { take(); return true; }
         if (myTurnToAttack() && game.table.length) { done(); return true; }

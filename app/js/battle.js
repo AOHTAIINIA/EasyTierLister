@@ -70,13 +70,15 @@ const Battle = (() => {
     const history = [];
     let rounds = 0;
     let mode = lastMode;
+    { const b0 = board(); if (mode === 'king' && !kingHere.has(b0.id) && b0.tiers.some(t => t.items.length)) mode = 'elo'; }
+    let voting = false; // голос принят, ждём следующую пару: повторные нажатия не считаем
     // Царь горы: places - найденные места (1-е, 2-е…), king - текущий царь, queue - кто ещё не бился в этом круге
     let K = null;
 
     function newRound() {
       const placed = new Set(K ? K.places : []);
       const ids = shuffle(liveIds().filter(id => !placed.has(id)));
-      K = { places: K ? K.places : [], king: ids[0] || null, queue: ids.slice(1), out: 0, streak: 0, fights: 0, total: Math.max(0, ids.length - 1), champ: null };
+      K = { places: K ? K.places : [], king: ids[0] || null, queue: ids.slice(1), out: 0, streak: 0, fights: 0, champ: null };
       // осталась одна карточка: её место определено без боя
       if (K.king && !K.queue.length && K.places.length) { K.places.push(K.king); K.champ = K.king; }
     }
@@ -119,7 +121,10 @@ const Battle = (() => {
       const b = board();
       const ids = liveIds();
       const n = ids.length;
-      if (mode === 'king' && K) return { n, total: K.fights, target: K.total, exact: true, rounds, pct: K.total ? Math.round(K.fights / K.total * 100) : 100 };
+      if (mode === 'king' && K) {
+        const target = K.fights + K.queue.length;
+        return { n, total: K.fights, target, exact: true, rounds, pct: target ? Math.round(K.fights / target * 100) : 100 };
+      }
       const total = Math.round(ids.reduce((a, id) => a + b.items[id].battles, 0) / 2);
       const target = Math.max(1, Math.ceil(n * Math.log2(Math.max(2, n)) * 0.75));
       return { n, total, target, rounds, pct: Math.min(100, Math.round(total / target * 100)) };
@@ -131,14 +136,20 @@ const Battle = (() => {
         // карточку могли удалить с доски: убираем её из круга
         const b = board();
         if (K) K.queue = K.queue.filter(id => b.items[id]);
-        if (K && K.king && !b.items[K.king]) K.king = K.queue.shift() || null;
+        if (K && K.king && !b.items[K.king]) {
+          K.king = K.queue.shift() || null; K.streak = 0;
+          // претендентов не осталось: новый царь сразу занимает место
+          if (K.king && !K.queue.length && !K.champ) { K.places.push(K.king); K.champ = K.king; }
+        }
         pair = K && K.king && K.queue.length ? [K.king, K.queue[0]] : null;
       } else pair = pickPair(liveIds(), board().items, last);
+      voting = false;
       render();
     }
 
     function vote(score) {
-      if (!pair || (mode === 'king' && score === 0.5)) return; // у царя горы ничьих нет
+      if (!pair || voting || (mode === 'king' && score === 0.5)) return; // у царя горы ничьих нет
+      voting = true;
       const b = board();
       history.push({ stats: pair.map(id => { const it = b.items[id]; return { id, rating: it.rating, wins: it.wins, losses: it.losses, draws: it.draws, battles: it.battles }; }),
         k: K && JSON.parse(JSON.stringify(K)) });
@@ -196,6 +207,7 @@ const Battle = (() => {
     function onKey(e) {
       if (mode === 'durak') return durak ? durak.onKey(e) : false;
       if (U.isTyping(e.target)) return false;
+      if (e.repeat && ['ArrowLeft', 'ArrowRight', 'ArrowUp', '1', '2', '='].includes(e.key)) return true; // зажатая клавиша - один голос
       if (e.key === 'ArrowLeft' || e.key === '1') { vote(1); return true; }
       if (e.key === 'ArrowRight' || e.key === '2') { vote(0); return true; }
       if (e.key === 'ArrowUp' || e.key === '=') { vote(0.5); return true; }
@@ -214,7 +226,7 @@ const Battle = (() => {
       const li = it.links[0] ? U.linkInfo(it.links[0].url) : null;
       return h('button', { class: 'fighter ' + cls, onClick: () => vote(cls === 'left' ? 1 : 0) },
         h('div', { class: 'f-img' + (img ? '' : ' empty'), style: img ? null : { '--hue': U.hashHue(it.title || it.id) } }, img || h('span', null, it.title || 'Без названия')),
-        crown ? h('div', { class: 'king-badge' }, ic(G.trophy), h('span', null, 'Царь горы'), crown > 1 ? ' · ' + crown : null) : null,
+        crown ? h('div', { class: 'king-badge' }, ic(G.starFill), h('span', null, 'Царь горы'), crown > 1 ? ' · ' + crown : null) : null,
         h('div', { class: 'f-info' },
           h('div', { class: 'f-title' }, it.title || 'Без названия'),
           h('div', { class: 'f-meta' },
@@ -225,6 +237,17 @@ const Battle = (() => {
           li ? h('a', { class: 'f-link', href: U.safeUrl(it.links[0].url), target: '_blank', rel: 'noopener noreferrer', onClick: e => e.stopPropagation() }, ic(G.link), ' ' + li.service) : null));
     }
 
+    // Положить найденное место в тир: после карточек, занявших места выше, иначе в начало тира
+    function placeInTier(id, tierId) {
+      const tier = board().tiers.find(t => t.id === tierId);
+      if (!tier) return;
+      const higher = new Set(K.places.slice(0, K.places.indexOf(id)));
+      const list = tier.items.filter(x => x !== id);
+      let index = 0;
+      list.forEach((x, i) => { if (higher.has(x)) index = i + 1; });
+      Store.moveItem(id, tierId, index + (tier.items.indexOf(id) >= 0 && tier.items.indexOf(id) < index ? 1 : 0));
+    }
+
     // Итог круга царя горы: место, тир, следующий круг
     function champion(b) {
       const id = K.champ, it = b.items[id], place = K.places.indexOf(id) + 1;
@@ -233,11 +256,11 @@ const Battle = (() => {
       const loc = Store.locate(b, id);
       if (loc && loc.tier) tierSel.value = loc.tier.id;
       return h('div', { class: 'king-done' },
-        h('div', { class: 'empty-ic' }, ic(G.trophy)),
+        h('div', { class: 'empty-ic' }, ic(G.starFill)),
         h('div', { class: 'muted' }, h('span', null, 'Место'), ' ' + place),
         h('div', { class: 'empty-title' }, it ? it.title || 'Без названия' : ''),
         it ? h('div', { class: 'king-row' }, tierSel,
-          h('button', { class: 'btn', onClick: () => { Store.moveItem(id, tierSel.value); UI.toast('Карточка положена в тир'); } }, 'Положить в тир')) : null,
+          h('button', { class: 'btn', onClick: () => { placeInTier(id, tierSel.value); UI.toast('Карточка положена в тир'); } }, 'Положить в тир')) : null,
         h('div', { class: 'king-row' },
           left ? h('button', { class: 'btn primary', onClick: () => { newRound(); next(); } }, 'Найти следующее место') : h('span', { class: 'muted' }, 'Все места определены'),
           h('button', { class: 'btn ghost', onClick: () => { restart(); next(); } }, 'Начать заново')));

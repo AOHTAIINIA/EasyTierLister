@@ -142,10 +142,17 @@ const U = (() => {
     // В Telegram на телефоне обычное скачивание не срабатывает: открываем меню «Поделиться»
     // (отправить в чат, сохранить в «Файлы»). Если меню недоступно, скачиваем как обычно.
     if (document.documentElement.classList.contains('in-telegram') && navigator.canShare) {
-      try {
-        const file = new File([blob], name, { type: blob.type || 'application/octet-stream' });
-        if (navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; }
-      } catch (e) { if (e && e.name === 'AbortError') return; /* иначе скачиваем ниже */ }
+      // Android делится не любыми файлами: JSON отдаём как текстовый .txt (импорт его тоже примет)
+      const variants = [new File([blob], name, { type: blob.type || 'application/octet-stream' })];
+      if (/json/.test(blob.type)) variants.push(new File([blob], name.replace(/\.json$/i, '') + '.txt', { type: 'text/plain' }));
+      const file = variants.find(f => { try { return navigator.canShare({ files: [f] }); } catch (e) { return false; } });
+      if (file) {
+        try { await navigator.share({ files: [file], title: name }); return; } catch (e) {
+          if (e && e.name === 'AbortError') return;
+          // пока файл готовился, разрешение «по нажатию» истекло: даём кнопку, нажатие - новое разрешение
+          if (e && e.name === 'NotAllowedError') { UI.toast('Файл готов', { timeout: 15000, action: { label: 'Поделиться', fn: () => navigator.share({ files: [file], title: name }).catch(() => {}) } }); return; }
+        }
+      }
     }
     const a = h('a', { href: URL.createObjectURL(blob), download: name });
     document.body.appendChild(a);
