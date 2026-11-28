@@ -4,7 +4,7 @@ const App = (() => {
   const { h, ic, G } = U;
   const $ = s => document.querySelector(s);
 
-  const APP_VERSION = '1.3.0';
+  const APP_VERSION = '1.4.2';
   const BOT_URL = 'https://t.me/EasyTierLister_bot';
   const RELEASES_URL = Privacy.REPO + '/releases/latest';
 
@@ -210,8 +210,9 @@ const App = (() => {
     const battle = view === 'battle' && battleCtl;
     const st = battle ? battleCtl.stats() : null;
     const total = Object.keys(b.items).length;
-    const value = battle ? st.total : total - b.pool.length;
-    const sig = JSON.stringify([view, b.id, value, battle ? st.target : total, battle && st.exact]);
+    const value = battle ? (st.game ? st.deck : st.total) : total - b.pool.length;
+    bar.classList.toggle('hidden', !!(battle && st.game));
+    const sig = JSON.stringify([view, b.id, value, battle ? st.target : total, battle && st.exact, battle && st.game, battle && st.playing]);
     if (sigs.ab === sig) return;
     sigs.ab = sig;
     const key = view + ':' + b.id;
@@ -219,6 +220,7 @@ const App = (() => {
     if (abLast.key === key) countTo(num, abLast.value, value); else num.textContent = String(value);
     abLast = { key, value };
     bar.innerHTML = '';
+    if (battle && st.game) return; // в «Дураке» панель спрятана
     if (battle) {
       bar.append(
         h('div', { class: 'ab-stat' }, h('div', { class: 'ab-label' }, 'Сыграно боёв'), h('div', { class: 'ab-value' }, num, h('span', null, ` из ${st.exact ? '' : '~'}${st.target}`))),

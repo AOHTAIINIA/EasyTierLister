@@ -667,6 +667,92 @@ a.btn { text-decoration: none; }
 .th-empty { background: color-mix(in srgb, hsl(var(--hue) 70% 62%) 25%, var(--surface-2)); }
 .rk-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rk-score { font-weight: 600; font-variant-numeric: tabular-nums; }
+/* ============ дурак ============ */
+.dk { --dk-w: 96px; display: flex; flex-direction: column; gap: 12px; }
+.dk-suit-ic { width: 1em; height: 1em; display: block; color: var(--suit); flex: none; }
+.dk-suit-ic.inline { display: inline-block; vertical-align: -2px; width: 15px; height: 15px; }
+.dk-suit { display: inline-flex; align-items: center; gap: 6px; }
+.dk-suit .dk-suit-ic { width: 16px; height: 16px; }
+.dk-level .segment { flex-wrap: wrap; }
+.dk-setup { max-width: 720px; padding: 22px; display: flex; flex-direction: column; gap: 14px; align-items: flex-start; }
+.dk-setup p { margin: 0; }
+.dk-size { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.dk-size b { min-width: 24px; font-size: 18px; }
+.dk-range { width: min(260px, 60vw); accent-color: var(--text); }
+.dk-suits, .dk-map { display: flex; flex-wrap: wrap; gap: 8px; }
+.dk-suit { padding: 5px 10px; border-radius: 10px; background: var(--surface-2); font-size: 13px; }
+.suit-red { --suit: #EF4444; } .suit-black { --suit: var(--text); } .suit-blue { --suit: #3B82F6; } .suit-green { --suit: #22C55E; }
+.dk-card {
+  position: relative; flex: none; width: var(--dk-w); aspect-ratio: 5 / 7; padding: 0; border-radius: 10px; overflow: hidden;
+  border: 3px solid var(--suit, var(--line-2)); background: var(--surface-2); color: var(--text); display: block; text-align: left;
+  transition: transform .14s, box-shadow .14s, opacity .14s, filter .14s;
+}
+button.dk-card { cursor: pointer; }
+.dk-card.small { --dk-w: 64px; }
+.dk-art { position: absolute; inset: 0; display: grid; place-items: center; }
+.dk-art img { width: 100%; height: 100%; object-fit: cover; }
+.dk-art.empty { background: color-mix(in srgb, hsl(var(--hue) 70% 62%) 22%, var(--surface-2)); padding: 10px; text-align: center; font-weight: 700; font-size: 12px; overflow-wrap: anywhere; }
+.dk-card::after { content: ""; position: absolute; inset: 3px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, .22); pointer-events: none; }
+.dk-corner {
+  position: absolute; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 24px; padding: 4px 4px 5px; border-radius: 8px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent); color: var(--suit); box-shadow: 0 2px 6px rgba(0, 0, 0, .35);
+  backdrop-filter: blur(4px);
+}
+.dk-corner b { font-family: var(--display); font-weight: 800; font-size: 17px; line-height: 1; letter-spacing: -.04em; }
+.dk-corner .dk-suit-ic { width: 13px; height: 13px; }
+.dk-corner.tl { top: 5px; left: 5px; }
+.dk-corner.br { bottom: 5px; right: 5px; transform: rotate(180deg); }
+.dk-card.small .dk-corner { min-width: 18px; padding: 2px 3px 3px; border-radius: 6px; }
+.dk-card.small .dk-corner b { font-size: 12px; }
+.dk-card.small .dk-corner .dk-suit-ic { width: 10px; height: 10px; }
+.dk-name { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 6px 4px; font-size: 10.5px; font-weight: 600; line-height: 1.15; color: #fff;
+  background: linear-gradient(transparent, rgba(0, 0, 0, .75)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 30px; }
+.dk-card.small .dk-name { display: none; }
+.dk-back { --suit: var(--line-3); background: repeating-linear-gradient(45deg, var(--surface-2) 0 6px, var(--surface) 6px 12px); display: grid; place-items: center; }
+.dk-back > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.dk-back .logo-mark { width: 55%; height: auto; opacity: .9; }
+.dk-back .dk-count { position: relative; z-index: 1; min-width: 30px; padding: 2px 8px; border-radius: 10px; background: color-mix(in srgb, var(--surface) 85%, transparent);
+  font-family: var(--display); font-weight: 800; font-size: 16px; text-align: center; box-shadow: 0 2px 8px rgba(0, 0, 0, .4); }
+.dk-back.has-cover::after, .dk-back.mini::after { display: none; }
+.dk-back.mini { --dk-w: 34px; border-width: 2px; border-radius: 6px; }
+.dk-bot { display: flex; align-items: center; gap: 12px; }
+.dk-backs { display: flex; }
+.dk-backs .dk-card + .dk-card { margin-left: -18px; }
+.dk-mid { display: flex; gap: 18px; align-items: flex-start; }
+.dk-deck { flex: none; width: 96px; }
+.dk-stack { position: relative; height: calc(64px * 7 / 5 + 6px); width: 96px; }
+
+.dk-stack .dk-trump { position: absolute; left: 22px; top: 6px; transform: rotate(90deg); transform-origin: center; }
+.dk-stack .dk-top { position: absolute; left: 0; top: 0; }
+.dk-trump-only { font-size: 40px; line-height: 1; padding: 20px 0 0 20px; }
+.dk-table { flex: 1; min-height: calc(var(--dk-w) * 7 / 5 + 34px); display: flex; flex-wrap: wrap; gap: 26px 34px; align-content: flex-start; padding: 10px 14px 24px; border-radius: 18px; border: 1px dashed var(--line-2); }
+.dk-info { white-space: nowrap; }
+.dk-pair { position: relative; }
+.dk-pair .dk-cover { position: absolute; left: 22px; top: 22px; transform: rotate(8deg); box-shadow: 0 8px 22px rgba(0, 0, 0, .45); }
+.dk-pair.target > .dk-card:first-child { box-shadow: 0 0 0 3px var(--accent); }
+.dk-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.dk-status { font-weight: 600; }
+.dk-status.end { font-family: var(--display); font-size: 22px; }
+.dk-hand { display: flex; gap: 8px; overflow-x: auto; padding: 10px 2px 14px; }
+.dk-hand .dk-card.ok:hover { transform: translateY(-8px); box-shadow: 0 12px 26px rgba(0, 0, 0, .4); }
+.dk-hand .dk-card.dim { opacity: .55; filter: saturate(.6); }
+@media (max-width: 600px) {
+  .dk { --dk-w: 68px; gap: 10px; }
+  .dk-mid { gap: 10px; }
+  .dk-deck { width: 70px; }
+  .dk-stack { width: 70px; height: calc(48px * 7 / 5 + 6px); }
+  .dk-stack .dk-card.small { --dk-w: 48px; }
+  .dk-stack .dk-trump { left: 12px; }
+  .dk-table { gap: 18px 24px; padding: 8px 8px 20px; min-height: calc(var(--dk-w) * 7 / 5 + 28px); }
+  .dk-pair .dk-cover { left: 14px; top: 16px; }
+  .dk-corner { min-width: 18px; padding: 2px 3px 3px; border-radius: 6px; }
+  .dk-corner b { font-size: 13px; }
+  .dk-corner .dk-suit-ic { width: 10px; height: 10px; }
+  .dk-corner.tl { top: 3px; left: 3px; } .dk-corner.br { bottom: 3px; right: 3px; }
+  .dk-name { display: none; }
+  .dk-hand { gap: 6px; }
+}
+
 /* царь горы */
 .fighter { position: relative; }
 .king-badge { position: absolute; top: 10px; left: 10px; z-index: 1; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; box-shadow: 0 4px 14px rgba(0, 0, 0, .35); border-radius: 10px; background: var(--primary-bg); color: var(--primary-fg); font-size: 12.5px; font-weight: 700; }

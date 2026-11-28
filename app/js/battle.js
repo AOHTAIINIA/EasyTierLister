@@ -4,6 +4,25 @@
 const Battle = (() => {
   const { h, ic, G } = U;
   let lastMode = 'elo'; // режим запоминается, пока приложение открыто
+  const kingHere = new Set(); // доски, где игрок решил играть в царя горы без копии
+
+  // Царь горы перекладывает карточки по тирам: на доске с раскладкой предлагаем играть в копии.
+  // true - играем здесь, false - отмена или создана копия (битва откроется уже на ней)
+  async function kingOnThisBoard(b) {
+    if (kingHere.has(b.id) || !b.tiers.some(t => t.items.length)) return true;
+    const c = await UI.choose('Царь горы может переложить карточки по тирам. Сыграть в копии доски, чтобы текущая раскладка не пострадала?', [
+      { label: 'Играть в копии', value: 'copy', hint: 'Появится копия доски, эта останется как есть' },
+      { label: 'Играть на этой доске', value: 'here', hint: 'Найденные места можно будет положить в тиры прямо здесь' },
+    ], { title: 'Царь горы' });
+    if (c === 'here') { kingHere.add(b.id); return true; }
+    if (c === 'copy') {
+      lastMode = 'king';
+      const id = Store.duplicateBoard(b.id);
+      kingHere.add(id);
+      UI.toast('Создана копия доски, играем в ней');
+    }
+    return false;
+  }
 
   function shuffle(a) {
     for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
@@ -65,29 +84,38 @@ const Battle = (() => {
 
     const scopeSel = h('select', { class: 'input select', onChange: () => { scope = scopes[+scopeSel.value]; restart(); next(); } },
       scopes.map((s, i) => h('option', { value: String(i) }, `${s.label} (${s.ids.length})`)));
-    const modeSeg = h('div', { class: 'segment small' }, [['elo', 'Рейтинг'], ['king', 'Царь горы']].map(([v, label]) =>
-      h('button', { class: v === mode ? 'on' : '', dataset: { mode: v }, onClick: () => {
+    const modeSeg = h('div', { class: 'segment small' }, [['elo', 'Рейтинг'], ['king', 'Царь горы'], ['durak', 'Дурак']].map(([v, label]) =>
+      h('button', { class: v === mode ? 'on' : '', dataset: { mode: v }, onClick: async () => {
         if (mode === v) return;
+        if (v === 'king' && !(await kingOnThisBoard(board()))) return;
         mode = lastMode = v;
         modeSeg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.mode === v));
-        restart(); next();
+        applyMode();
       } }, label)));
+    // Дурак - отдельная игра со своей разметкой: прячем участников, прогресс и арену
+    let durak = null;
+    const durakBox = h('div', { class: 'durak-wrap hidden' });
+    function applyMode() {
+      const dk = mode === 'durak';
+      [scopeField, progress, layout].forEach(el => el.classList.toggle('hidden', dk));
+      durakBox.classList.toggle('hidden', !dk);
+      if (dk) { if (!durak) durak = Durak.mount(durakBox, { onChange: () => onChange && onChange(stats()) }); if (onChange) onChange(stats()); }
+      else { if (durak) { durak.destroy(); durak = null; } restart(); next(); }
+    }
     const arena = h('div', { class: 'arena' });
     const keys = h('div', { class: 'battle-keys' });
     const side = h('div', { class: 'battle-side card-box' });
     const progress = h('div', { class: 'battle-progress' });
 
+    const scopeField = h('div', { class: 'field-inline' }, h('span', { class: 'muted' }, 'Участники'), scopeSel);
+    const layout = h('div', { class: 'battle-layout' }, h('div', { class: 'arena-wrap' }, arena, keys), side);
     container.innerHTML = '';
-    container.append(
-      h('div', { class: 'battle-top' },
-        modeSeg,
-        h('div', { class: 'field-inline' }, h('span', { class: 'muted' }, 'Участники'), scopeSel),
-        progress),
-      h('div', { class: 'battle-layout' }, h('div', { class: 'arena-wrap' }, arena, keys), side));
+    container.append(h('div', { class: 'battle-top' }, modeSeg, scopeField, progress), layout, durakBox);
 
     const liveIds = () => { const b = board(); return b ? scope.ids.filter(id => b.items[id]) : []; };
 
     function stats() {
+      if (mode === 'durak') return durak ? durak.stats() : { game: true, deck: 0, playing: false };
       const b = board();
       const ids = liveIds();
       const n = ids.length;
@@ -166,6 +194,7 @@ const Battle = (() => {
     }
 
     function onKey(e) {
+      if (mode === 'durak') return durak ? durak.onKey(e) : false;
       if (U.isTyping(e.target)) return false;
       if (e.key === 'ArrowLeft' || e.key === '1') { vote(1); return true; }
       if (e.key === 'ArrowRight' || e.key === '2') { vote(0); return true; }
@@ -275,9 +304,10 @@ const Battle = (() => {
       if (onChange) onChange(st);
     }
 
-    restart();
-    next();
-    return { boardId, onKey, reset, distribute, stats, destroy: () => { container.innerHTML = ''; } };
+    if (mode === 'durak') applyMode(); else { restart(); next(); }
+    return { boardId, onKey, reset, distribute, stats,
+      newGame: () => { if (durak) durak.newGame(); },
+      destroy: () => { if (durak) durak.destroy(); container.innerHTML = ''; } };
   }
 
   return { mount, pickPair };

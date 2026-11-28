@@ -21,7 +21,8 @@ EasyTierLister is a tier list app for songs, movies, games and anything else. Th
 - Ctrl+V pastes an image, links or a list of names. Cards and files can be dragged around.
 - Each card has a “Why this place?” note, tags, links and an image. Titles and covers for YouTube, Spotify, SoundCloud and Vimeo links are filled in automatically.
 - Smart filter: `#tag`, `tier:S,A`, `has:link`, `site:spotify`, `rating>1100`, `"phrase"`, `-word`, `A | B`.
-- Board merging, card battles with Elo rating, PNG and JSON export.
+- Board merging and PNG / JSON export.
+- Battles: Elo ranking, King of the hill (the winner stays, places are decided one by one) and Durak, the card game against a bot (four levels) with a deck of 24 to 52 cards made from your tier list.
 - Sync through Google Drive or any folder.
 
 **Privacy.** No ads, no analytics. Tier lists stay on your device and, if you sign in, in the `EasyTierLister` folder of your own Google Drive. The app can only see the files it created. Settings → Delete all data removes everything, including the files on Google Drive.
@@ -49,7 +50,8 @@ EasyTierLister is a tier list app for songs, movies, games and anything else. Th
 - Ctrl+V вставляет картинку, ссылки или список названий. Карточки и файлы можно перетаскивать.
 - У карточки есть поле «Почему это место?», теги, ссылки и картинка. Для YouTube, Spotify, SoundCloud и Vimeo название и обложка подтягиваются сами.
 - Умный фильтр: `#тег`, `tier:S,A`, `has:link`, `site:spotify`, `rating>1100`, `"фраза"`, `-слово`, `A | B`.
-- Объединение досок, битва карточек с рейтингом Elo, экспорт в PNG и JSON.
+- Объединение досок, экспорт в PNG и JSON.
+- Битвы: рейтинг Elo, «Царь горы» (победитель остаётся, места определяются по очереди) и «Дурак» против бота четырёх уровней, колода от 24 до 52 карт из вашего тирлиста.
 - Синхронизация через Google Диск или через любую папку.
 
 **Конфиденциальность.** Рекламы и статистики нет. Тирлисты хранятся на вашем устройстве и, если вы вошли через Google, в папке `EasyTierLister` на вашем Google Диске. Приложение видит только те файлы, которые создало само. Настройки → «Удалить все данные» удаляет всё, включая файлы на Google Диске.
