@@ -245,7 +245,18 @@ const Sync = (() => {
       } catch (e) { /* старые клиенты Telegram */ }
       document.documentElement.classList.add('in-telegram');
     }
-    return { available, call, webApp: w };
+    // Окрасить шапку, фон и нижнюю полосу Telegram в цвета текущей темы, чтобы не было чужих полос
+    function paint() {
+      if (!available) return;
+      const css = getComputedStyle(document.documentElement);
+      const bg = css.getPropertyValue('--bg').trim(), bar = css.getPropertyValue('--surface').trim();
+      try {
+        if (bg && w.setHeaderColor) w.setHeaderColor(bg);
+        if (bg && w.setBackgroundColor) w.setBackgroundColor(bg);
+        if (bar && w.setBottomBarColor) w.setBottomBarColor(bar);
+      } catch (e) { /* старые клиенты Telegram */ }
+    }
+    return { available, call, webApp: w, paint };
   })();
 
   // Кто выдаёт ключи Google: оболочка exe или наш сервер для Telegram

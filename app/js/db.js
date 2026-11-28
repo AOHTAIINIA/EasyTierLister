@@ -7,7 +7,7 @@ const DB = (() => {
   function open() {
     if (dead) return Promise.reject(new Error('Данные удалены'));
     if (!dbp) {
-      dbp = new Promise((res, rej) => {
+      const p = dbp = new Promise((res, rej) => {
         const r = indexedDB.open('tierlists-app', 1);
         r.onupgradeneeded = () => {
           const d = r.result;
@@ -18,38 +18,48 @@ const DB = (() => {
           const d = r.result;
           // другая вкладка удаляет базу: закрываем соединение, чтобы не мешать
           d.onversionchange = () => { d.close(); dbp = null; dead = true; };
+          // система закрыла соединение (iOS делает так, пока приложение в фоне): в следующий раз откроем заново
+          d.onclose = () => { if (dbp === p) dbp = null; };
           res(d);
         };
-        r.onerror = () => rej(r.error);
+        r.onerror = () => { if (dbp === p) dbp = null; rej(r.error); };
         r.onblocked = () => rej(new Error('База данных заблокирована другой вкладкой'));
       });
     }
     return dbp;
   }
 
-  async function tx(store, mode, fn) {
-    const d = await open();
-    return new Promise((res, rej) => {
-      const t = d.transaction(store, mode);
-      const s = t.objectStore(store);
-      let out;
-      const r = fn(s);
-      if (r) r.onsuccess = () => { out = r.result; };
-      t.oncomplete = () => res(out);
-      t.onerror = () => rej(t.error);
-      t.onabort = () => rej(t.error || new Error('Транзакция прервана'));
-    });
+  // Соединение закрыто системой или потеряно (WebKit: «connection is closing», «server lost»)
+  const isLost = e => !!e && (e.name === 'InvalidStateError' || /clos|lost/i.test(e.message || ''));
+
+  // Выполнить транзакцию; если соединение закрыто, открыть базу заново и повторить один раз
+  async function run(store, mode, body) {
+    for (let attempt = 0; ; attempt++) {
+      const d = await open();
+      try {
+        return await new Promise((res, rej) => {
+          const t = d.transaction(store, mode);
+          const done = body(t.objectStore(store));
+          t.oncomplete = () => res(done());
+          t.onerror = () => rej(t.error);
+          t.onabort = () => rej(t.error || new Error('Транзакция прервана'));
+        });
+      } catch (e) {
+        if (attempt || dead || !isLost(e)) throw e;
+        if (dbp && (await dbp.catch(() => null)) === d) dbp = null;
+        try { d.close(); } catch (x) { /* уже закрыто */ }
+      }
+    }
   }
 
-  async function getAllEntries(store) {
-    const d = await open();
-    return new Promise((res, rej) => {
-      const t = d.transaction(store, 'readonly');
-      const s = t.objectStore(store);
-      const keysReq = s.getAllKeys();
-      const valsReq = s.getAll();
-      t.oncomplete = () => res(keysReq.result.map((k, i) => [k, valsReq.result[i]]));
-      t.onerror = () => rej(t.error);
+  function tx(store, mode, fn) {
+    return run(store, mode, s => { const r = fn(s); return () => (r ? r.result : undefined); });
+  }
+
+  function getAllEntries(store) {
+    return run(store, 'readonly', s => {
+      const keys = s.getAllKeys(), vals = s.getAll();
+      return () => keys.result.map((k, i) => [k, vals.result[i]]);
     });
   }
 

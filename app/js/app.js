@@ -68,6 +68,7 @@ const App = (() => {
   function applyTheme() {
     const t = Store.get().settings.theme || 'dark';
     document.documentElement.dataset.theme = t === 'system' ? (mqDark && !mqDark.matches ? 'light' : 'dark') : t;
+    Sync.Tg.paint();
   }
 
   /* ---------- плавные перемещения (FLIP) ---------- */

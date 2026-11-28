@@ -59,3 +59,5 @@ EasyTierLister is a tier list app for songs, movies, games and anything else. Th
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+Icons outside Windows: [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) by Microsoft, MIT License (`app/css/icons.woff2`, built by `launcher/make-icons.py`).

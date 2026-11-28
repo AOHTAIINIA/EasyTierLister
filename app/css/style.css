@@ -28,7 +28,8 @@
   --shadow: 0 16px 48px rgba(0, 0, 0, .5);
   --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
   --display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
-  --icons: "Segoe Fluent Icons", "Segoe MDL2 Assets";
+  /* на Windows иконки рисует системный шрифт, на телефонах и Mac - свой (css/icons.woff2, те же коды) */
+  --icons: "Segoe Fluent Icons", "Segoe MDL2 Assets", "ETL Icons";
   --card: 96px;
   --label-w: 96px;
   --pad-x: 48px;
@@ -152,7 +153,10 @@ input[type="checkbox"]:checked::after { content: "\E73E"; font-family: var(--ico
 input[type="radio"]:checked::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--primary-fg); }
 
 /* ============ каркас ============ */
-#app { display: flex; height: 100vh; }
+@font-face { font-family: "ETL Icons"; src: url("icons.woff2") format("woff2"); font-display: block; unicode-range: U+E700-EDFF; }
+#app { display: flex; height: 100vh; height: 100dvh; }
+/* в Telegram высоту окна сообщает сам Telegram */
+html.in-telegram #app { height: var(--tg-viewport-stable-height, 100dvh); }
 #sidebar {
   width: 264px; flex: none; display: flex; flex-direction: column; gap: 12px; padding: 18px 14px 14px;
   background: var(--bg); border-right: 1px solid var(--line); z-index: 20; transition: margin .2s;
@@ -221,6 +225,8 @@ body.sidebar-hidden #btn-expand { display: inline-flex; }
 #action-bar {
   position: relative; flex: none; display: flex; align-items: center; gap: 12px; min-height: 88px; padding: 16px var(--pad-x);
   background: var(--surface); border-top: 1px solid var(--line);
+  /* на iPhone панель не должна уходить под полоску «домой» */
+  padding-bottom: calc(16px + max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)));
 }
 .ab-label { color: var(--muted); font-size: 14px; white-space: nowrap; }
 .ab-value { white-space: nowrap; }
