@@ -154,12 +154,13 @@ const Store = (() => {
   }
 
   // Никнейм не участвует в отмене: Ctrl+Z правки доски его не откатывает
-  const KEEP_ON_UNDO = ['nickname', 'nicknameAt'];
+  // Отмена откатывает доски, теги и свои палитры, но не настройки (тему, никнейм и т. п.)
   function restore(json) {
-    const keep = {};
-    KEEP_ON_UNDO.forEach(k => { keep[k] = state.settings[k]; });
+    const settings = state.settings;
     state = JSON.parse(json);
-    KEEP_ON_UNDO.forEach(k => { if (keep[k] === undefined) delete state.settings[k]; else state.settings[k] = keep[k]; });
+    const palettes = state.settings.palettes;
+    state.settings = Object.assign({}, settings);
+    if (palettes === undefined) delete state.settings.palettes; else state.settings.palettes = palettes;
   }
 
   function undo() {
@@ -364,12 +365,9 @@ const Store = (() => {
   }
 
   function moveTier(id, dir) {
-    update(() => {
-      const ts = board().tiers;
-      const i = ts.findIndex(t => t.id === id), j = i + dir;
-      if (i < 0 || j < 0 || j >= ts.length) return;
-      [ts[i], ts[j]] = [ts[j], ts[i]];
-    });
+    const ts = board().tiers;
+    const i = ts.findIndex(t => t.id === id), j = i + dir;
+    if (i >= 0 && j >= 0 && j < ts.length) moveTierTo(id, j);
   }
 
   // Поставить тир на место index (считая без него самого) - перетаскивание за плашку
@@ -404,7 +402,7 @@ const Store = (() => {
   }
 
   // Встроенные палитры и свои (свои лежат в настройках и синхронизируются; ключ 'u:<id>')
-  const HEX = /^#[\da-f]{6}$/i;
+  const HEX = U.HEX;
   function palettes() {
     const out = Object.assign({}, TIER_PALETTES);
     const own = state && state.settings && Array.isArray(state.settings.palettes) ? state.settings.palettes : [];
@@ -616,12 +614,16 @@ const Store = (() => {
   }
 
   // Настройки, которые едут между устройствами: свои палитры объединяются, никнейм - более свежий
+  // Настройки, которые едут между устройствами (setSyncedSetting ставит им метку <имя>At): берётся более свежая
+  const SYNCED = ['nickname'];
   function mergeSyncedSettings(dst, src) {
     if (!dst || !src) return;
     const own = Array.isArray(dst.palettes) ? dst.palettes : [];
     for (const p of Array.isArray(src.palettes) ? src.palettes : []) if (p && p.id && !own.find(x => x.id === p.id)) own.push(JSON.parse(JSON.stringify(p)));
     if (own.length) dst.palettes = own;
-    if (src.nickname && (!dst.nickname || (src.nicknameAt || 0) > (dst.nicknameAt || 0))) { dst.nickname = src.nickname; dst.nicknameAt = src.nicknameAt || 0; }
+    for (const k of SYNCED) {
+      if (src[k] && (!dst[k] || (src[k + 'At'] || 0) > (dst[k + 'At'] || 0))) { dst[k] = src[k]; dst[k + 'At'] = src[k + 'At'] || 0; }
+    }
   }
 
   /* ---------- стартовая доска ---------- */

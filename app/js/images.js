@@ -103,6 +103,19 @@ const Img = (() => {
     }
   }
 
+  // Адрес картинки карточки (своя - blob:, чужая - только http(s)) или '', если картинки нет
+  async function srcFor(it) {
+    return (it && ((it.image && await url(it.image)) || U.safeUrl(it.imageUrl))) || '';
+  }
+
+  // Нарисовать картинку в прямоугольник с обрезкой, как background-size: cover (posY - позиция по высоте, 0..1)
+  function drawCover(g, im, x, y, w, hh, posY = 0.5) {
+    const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height;
+    const s = Math.max(w / iw, hh / ih);
+    const sw = w / s, sh = hh / s;
+    g.drawImage(im, (iw - sw) / 2, (ih - sh) * posY, sw, sh, x, y, w, hh);
+  }
+
   // <img> для карточки (своя картинка или ссылка) или null, если картинки нет
   function forItem(it, props) {
     if (!it || !(it.image || it.imageUrl)) return null;
@@ -140,5 +153,5 @@ const Img = (() => {
   const extOf = blob => ({ 'image/webp': 'webp', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/svg+xml': 'svg', 'image/avif': 'avif' }[blob.type] || 'bin');
   const typeOfExt = ext => ({ webp: 'image/webp', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', svg: 'image/svg+xml', avif: 'image/avif' }[ext] || 'application/octet-stream');
 
-  return { compress, save, putRaw, preloadAll, getBlob, url, urlSync, has, attach, forItem, load, tryLocalize, remove, gc, extOf, typeOfExt };
+  return { compress, save, putRaw, preloadAll, getBlob, url, urlSync, has, attach, forItem, srcFor, drawCover, load, tryLocalize, remove, gc, extOf, typeOfExt };
 })();

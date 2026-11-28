@@ -217,30 +217,31 @@ const U = (() => {
     return x % 360;
   }
 
-  // Относительная яркость цвета (WCAG) или null, если это не #rrggbb
-  function luminance(hex) {
-    const m = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})/i.exec(hex || '');
-    if (!m) return null;
-    const [r, g, b] = [m[1], m[2], m[3]].map(x => { const v = parseInt(x, 16) / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  }
-  const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-  const hexToRgb = hex => { const m = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})/i.exec(hex); return m ? [m[1], m[2], m[3]].map(x => parseInt(x, 16)) : null; };
+  // Цвет #rrggbb: проверка и разбор в [r, g, b]
+  const HEX = /^#[\da-f]{6}$/i;
+  const hexToRgb = hex => { const m = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})/i.exec(hex || ''); return m ? [m[1], m[2], m[3]].map(x => parseInt(x, 16)) : null; };
   const rgbToHex = c => '#' + c.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
-  // Тёмный и светлый оттенок того же цвета: текст «в тон» плашке, а не чисто чёрный или белый
-  const shade = rgb => rgbToHex(rgb.map(v => v * 0.2));
-  const tint = rgb => rgbToHex(rgb.map(v => v + (255 - v) * 0.88));
+  // Относительная яркость цвета [r, g, b] (WCAG) и контраст двух яркостей
+  const luminance = rgb => {
+    const [r, g, b] = rgb.map(x => { const v = x / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  // Тёмный или светлый оттенок того же цвета: текст «в тон» плашке, а не чисто чёрный или белый
+  const ink = (rgb, dark) => rgb.map(v => (dark ? v * 0.2 : v + (255 - v) * 0.88));
   // Цвет текста для плашек тиров доски. Если тёмный (или светлый) оттенок читается на всех тирах - он у всех.
   // Иначе у каждого свой, но в тон его цвету, поэтому переход от тира к тиру плавный, без скачка чёрный/белый
   function inkFor(colors) {
     const rgbs = colors.map(hexToRgb);
-    const pick = (rgb, dark) => (rgb ? (dark ? shade(rgb) : tint(rgb)) : (dark ? '#15161c' : '#ffffff'));
-    const contrast = (rgb, dark) => (rgb ? ratio(luminance(rgbToHex(rgb)), luminance(pick(rgb, dark))) : 21);
+    const contrast = (rgb, dark) => ratio(luminance(rgb), luminance(ink(rgb, dark)));
     const known = rgbs.filter(Boolean);
     const worst = dark => (known.length ? Math.min(...known.map(rgb => contrast(rgb, dark))) : 21);
     const d = worst(true), w = worst(false);
     const shared = d >= 3 || w >= 3 ? d >= w : null;
-    return rgbs.map(rgb => pick(rgb, shared != null ? shared : (rgb ? contrast(rgb, true) >= contrast(rgb, false) : true)));
+    return rgbs.map(rgb => {
+      if (!rgb) return shared === false ? '#ffffff' : '#15161c';
+      return rgbToHex(ink(rgb, shared != null ? shared : contrast(rgb, true) >= contrast(rgb, false)));
+    });
   }
 
   // Скопировать текст в буфер обмена (запасной способ - для старых WebView и Telegram)
@@ -256,14 +257,6 @@ const U = (() => {
 
   // Открыт ли сейчас системный выбор цвета у поля внутри root (перерисовка root его бы закрыла)
   const pickingColor = root => { const a = document.activeElement; return !!(a && a.type === 'color' && root.contains(a)); };
-
-  // Читаемый цвет текста поверх фона
-  function contrastText(hex) {
-    const m = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})/i.exec(hex || '');
-    if (!m) return '#111';
-    const [r, g, b] = [m[1], m[2], m[3]].map(x => parseInt(x, 16));
-    return (r * 299 + g * 587 + b * 114) / 1000 > 140 ? '#15161c' : '#ffffff';
-  }
 
   // Иконки шрифта Segoe Fluent Icons / Segoe MDL2 Assets
   const G = {
@@ -281,6 +274,6 @@ const U = (() => {
   return {
     h, append, uid, safeUrl, validImgId, shuffle, pickRandom, motion, isActivation, logoMark, norm, clamp, debounce, linkInfo, youtubeId, isUrl, isImageUrl, titleFromUrl,
     levenshtein, download, pickFiles, blobToDataURL, dataURLToBlob, fmtBytes, fmtTime, plural, hashHue,
-    contrastText, inkFor, pickingColor, copyText, isTyping, G, ic, BOARD_ICONS, boardIcon, boardIconKey,
+    HEX, hexToRgb, inkFor, pickingColor, copyText, isTyping, G, ic, BOARD_ICONS, boardIcon, boardIconKey,
   };
 })();

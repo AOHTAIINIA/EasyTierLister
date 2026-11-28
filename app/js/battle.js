@@ -88,7 +88,7 @@ const Battle = (() => {
     const modeSeg = h('div', { class: 'segment small' }, [['elo', 'Рейтинг'], ['king', 'Царь горы'], ['durak', 'Дурак']].map(([v, label]) =>
       h('button', { class: v === mode ? 'on' : '', dataset: { mode: v }, onClick: async () => {
         if (mode === v) return;
-        if (mode === 'durak' && Durak.online() && !(await UI.confirm('Выйти из игры? Партия закончится и у соперника.', { ok: 'Выйти из игры', danger: true }))) return;
+        if (mode === 'durak' && Durak.online() && !(await Durak.confirmLeave())) return;
         if (v === 'king' && !(await kingOnThisBoard(board()))) return;
         mode = lastMode = v;
         modeSeg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.mode === v));

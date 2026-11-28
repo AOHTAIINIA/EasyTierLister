@@ -45,7 +45,14 @@ const Durak = (() => {
     const placed = counts.reduce((a, n) => a + n, 0);
     const all = ordered(b).length;
     const byTiers = b.tiers.length > 0 && placed >= MIN_CARDS && counts.every(n => n >= PER_TIER);
-    return { ok: all > 0, byTiers, placed, all, size: Math.max(MIN_CARDS, rankCount(byTiers ? placed : all) * PER_TIER) };
+    return { ok: all > 0, byTiers, all, size: Math.max(MIN_CARDS, rankCount(byTiers ? placed : all) * PER_TIER) };
+  }
+
+  // n карточек из списка: первые (самые сильные) или случайные, но в прежнем порядке
+  function pickN(list, n, strongest) {
+    if (strongest) return list.slice(0, n);
+    const keep = new Set(shuffle(list.slice()).slice(0, n));
+    return list.filter(id => keep.has(id));
   }
 
   // Сколько из R достоинств получает каждый тир: минимум одно, остальные - по размеру тира
@@ -74,7 +81,7 @@ const Durak = (() => {
     if (!list.length) return [];
     const n = Math.max(MIN_CARDS, Math.min(MAX_CARDS, Math.floor(size / PER_TIER) * PER_TIER));
     let pick = list;
-    if (list.length > n) pick = strongest ? list.slice(0, n) : shuffle(list.slice()).slice(0, n).sort((x, y) => list.indexOf(x) - list.indexOf(y));
+    if (list.length > n) pick = pickN(list, n, strongest);
     const where = {};
     b.tiers.forEach(t => t.items.forEach(id => { where[id] = t.label; }));
     const groups = [];
@@ -97,7 +104,7 @@ const Durak = (() => {
       const need = ranks[ti] * PER_TIER;
       if (!need) return;
       const own = ids.filter(id => !used.has(id));
-      let pick = strongest ? own.slice(0, need) : shuffle(own.slice()).slice(0, need).sort((x, y) => ids.indexOf(x) - ids.indexOf(y));
+      let pick = pickN(own, need, strongest);
       // не хватило: самые сильные из тиров ниже, а если и там пусто - самые слабые из тиров выше
       const free = list => list.filter(id => !used.has(id) && !pick.includes(id));
       if (pick.length < need) pick = pick.concat(free(tiers.slice(ti + 1).flat()).slice(0, need - pick.length));
@@ -137,7 +144,7 @@ const Durak = (() => {
     const s = [0, 0, 0, 0];
     let data = null;
     try {
-      const src = (it.image && await Img.url(it.image)) || it.imageUrl;
+      const src = await Img.srcFor(it);
       if (src) {
         const im = await Img.load(src, { cors: true, timeout: 1500 }); // медленный сайт не задерживает раздачу
         if (!pixelCanvas) { pixelCanvas = document.createElement('canvas'); pixelCanvas.width = pixelCanvas.height = 24; }
@@ -227,9 +234,11 @@ const Durak = (() => {
     g.ver++;
     return true;
   }
+  // Можно ли картой c побить пару pair (защитник ещё не берёт, пара не отбита)
+  const canDefend = (g, c, pair) => !g.taking && !!pair && !pair.d && beats(c, pair.a, g.trump);
   function defend(g, c, pair) {
     const hand = g.hands[defender(g)];
-    if (g.taking || !pair || pair.d || !hand.includes(c) || !beats(c, pair.a, g.trump)) return false;
+    if (!canDefend(g, c, pair) || !hand.includes(c)) return false;
     hand.splice(hand.indexOf(c), 1);
     g.known[defender(g)].delete(c);
     pair.d = c;
@@ -380,6 +389,9 @@ const Durak = (() => {
   let opponent = 'bot'; // на экране подготовки: 'bot' или 'friend'
   let liveNet = null;   // идёт игра с другом (уход с «Битвы» её закончит - приложение спросит)
   const online = () => !!liveNet;
+  // Подтверждение выхода из игры с другом: кнопка «Выйти из игры», уход с «Битвы», смена режима
+  const confirmLeave = () => UI.confirm('Выйти из игры? Партия закончится и у соперника.', { ok: 'Выйти из игры', danger: true });
+  const normCode = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
   function mount(container) {
     const boardId = Store.board().id;
@@ -388,7 +400,7 @@ const Durak = (() => {
     // Игра с другом. role 'host' - создал комнату и ведёт партию (он место 0), 'guest' - зашёл по коду.
     // У гостя game - вид партии от хозяина: своя рука, стол, сколько карт у соперника и в колоде
     let net = null;
-    const setNet = v => { if (liveNet === net) liveNet = v; else if (v) liveNet = v; net = v; };
+    const setNet = v => { net = liveNet = v; };
     const timers = new Set();
     // Отложенное действие выполняется, только если партия с тех пор не изменилась
     // (игрок успел нажать «Бито», начал новую игру и т. п.)
@@ -458,7 +470,7 @@ const Durak = (() => {
     /* ---------- подготовка ---------- */
     function joinBox() {
       const codeInp = h('input', { class: 'input dk-code-input', placeholder: 'Код', maxLength: '6', autocomplete: 'off', spellcheck: 'false',
-        onInput: e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); },
+        onInput: e => { e.target.value = normCode(e.target.value); },
         onKeydown: e => { if (e.key === 'Enter') join(codeInp.value); } });
       return h('div', { class: 'dk-friend-col' },
         h('b', null, 'Войти по коду'),
@@ -553,7 +565,7 @@ const Durak = (() => {
 
     async function join(raw) {
       if (busy) return;
-      const code = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const code = normCode(raw);
       if (!CODE_RE.test(code)) { UI.toast('Код комнаты - 6 букв и цифр'); return; }
       const name = await App.askNickname();
       if (!name || !alive) return;
@@ -576,13 +588,14 @@ const Durak = (() => {
       render();
     }
 
-    function leaveRoom() {
+    // Закончить игру с другом на этом экране: закрыть соединение и забыть партию
+    function dropNet() {
       if (net && net.conn) net.conn.close();
       setNet(null); game = null; target = null; cardEls = new Map(); backTpl = null;
-      render();
     }
+    function leaveRoom() { dropNet(); render(); }
     async function askLeave() {
-      if (game && !game.result && !(await UI.confirm('Выйти из игры? Партия закончится и у соперника.', { ok: 'Выйти из игры', danger: true }))) return;
+      if (game && !game.result && !(await confirmLeave())) return;
       leaveRoom();
     }
 
@@ -598,12 +611,13 @@ const Durak = (() => {
       };
     }
     // Состояние для гостя. Связь моргнула - повторяем, пока это состояние ещё актуально (иначе оба ждали бы друг друга)
-    const stateMsg = () => (game ? { t: 'state', s: viewFor(game, 1) } : { t: 'wait' });
     function sendState() {
       if (!net || net.role !== 'host' || !net.peer) return;
-      const n0 = net, msg = stateMsg(), key = JSON.stringify(msg);
+      const n0 = net, g0 = game, v0 = game && game.ver;
+      const msg = game ? { t: 'state', s: viewFor(game, 1) } : { t: 'wait' };
+      const current = () => alive && net === n0 && game === g0 && (!g0 || g0.ver === v0);
       const attempt = tries => n0.conn.send(msg).catch(() => {
-        if (tries < 8) setTimeout(() => { if (alive && net === n0 && JSON.stringify(stateMsg()) === key) attempt(tries + 1); }, Math.min(8000, 1000 * (tries + 1)));
+        if (tries < 8) setTimeout(() => { if (current()) attempt(tries + 1); }, Math.min(8000, 1000 * (tries + 1)));
       });
       attempt(0);
     }
@@ -625,7 +639,7 @@ const Durak = (() => {
       return {
         hands: [hand, blank(v.opp)], table, deck: blank(v.deck), trump: Number.isInteger(v.trump) && v.trump >= 0 && v.trump < 4 ? v.trump : trumpCard.suit,
         trumpCard, outCards: blank(v.out), attacker: v.attacker === 1 ? 1 : 0, taking: !!v.taking, limit: n(v.limit),
-        result: ['win', 'lose', 'draw'].includes(v.result) ? v.result : null, ver: n(v.v) + 0, remote: true,
+        result: ['win', 'lose', 'draw'].includes(v.result) ? v.result : null, ver: n(v.v), remote: true,
       };
     }
 
@@ -639,8 +653,7 @@ const Durak = (() => {
       if (!net || !alive || !m || typeof m !== 'object') return;
       if (m.t === 'closed' || m.t === 'left') {
         const who = net.peer;
-        if (net.conn) net.conn.close();
-        setNet(null); game = null; target = null;
+        dropNet();
         UI.toast(m.t === 'left' && who ? h('span', null, h('span', { textContent: who }), ': ', h('span', null, 'вышел из игры')) : 'Комната закрыта');
         render();
         return;
@@ -737,7 +750,7 @@ const Durak = (() => {
       }
       if (myTurnToDefend()) {
         const pair = (target && !target.d && game.table.includes(target)) ? target : game.table.find(p => !p.d);
-        if (game.taking || !pair || !beats(c, pair.a, game.trump)) { refuse(el, 'Этой картой не побить'); return; }
+        if (!canDefend(game, c, pair)) { refuse(el, 'Этой картой не побить'); return; }
         if (isGuest()) { sendAct({ t: 'd', k: c.k, i: game.table.indexOf(pair) }); return; }
         defend(game, c, pair);
         target = null;
@@ -795,7 +808,7 @@ const Durak = (() => {
       // итог партии показываем всегда; пояснения - новичкам, а в игре с другом - короткое «чей ход»
       if (!g.result && !hints()) status = net ? (actor(g) === me ? 'Ваш ход' : 'Ход соперника') : null;
 
-      const playable = c => (myTurnToAttack() ? canAttack(g, c) : myTurnToDefend() ? !g.taking && g.table.some(p => !p.d && beats(c, p.a, g.trump)) : false);
+      const playable = c => (myTurnToAttack() ? canAttack(g, c) : myTurnToDefend() ? g.table.some(p => canDefend(g, c, p)) : false);
 
       const who = net
         ? [h('i', { class: 'dk-online' + (net.online ? ' on' : ''), title: 'В сети' }), h('span', { textContent: net.peer || '?' })]
@@ -851,13 +864,12 @@ const Durak = (() => {
         alive = false;
         timers.forEach(clearTimeout);
         clearInterval(resync);
-        if (net && net.conn) net.conn.close();
-        setNet(null);
+        dropNet();
         container.innerHTML = '';
       },
     };
   }
 
   // mount - для «Битвы»; остальное нужно автотестам движка
-  return { mount, online, newGame, autoStep, beats, allocate, buildDeck, check, buildGroups };
+  return { mount, online, confirmLeave, newGame, autoStep, beats, allocate, buildDeck, check, buildGroups };
 })();

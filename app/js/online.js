@@ -98,23 +98,21 @@ const Online = (() => {
       const im = await Img.load(src, { cors: true, timeout: 5000 });
       const c = document.createElement('canvas');
       c.width = w; c.height = hh;
-      const s = Math.max(w / im.naturalWidth, hh / im.naturalHeight);
-      const dw = im.naturalWidth * s, dh = im.naturalHeight * s;
-      c.getContext('2d').drawImage(im, (w - dw) / 2, (hh - dh) / 2, dw, dh);
+      Img.drawCover(c.getContext('2d'), im, 0, 0, w, hh);
       return c.toDataURL('image/jpeg', q);
     } catch (e) { return ''; }
   }
-  const srcOf = async it => (it && ((it.image && await Img.url(it.image)) || it.imageUrl)) || '';
-
   // Колода для соперника: состав карт, названия и уменьшенные картинки, рубашка - обложка доски
   async function packDeck(b, cards) {
     const faces = {};
     const ids = [...new Set(cards.map(c => c.id))];
-    await Promise.all(ids.map(async id => {
-      const it = b.items[id];
-      faces[id] = { t: String((it && it.title) || '').slice(0, 120), img: await thumb(await srcOf(it)) };
-    }));
-    const back = b.cover ? await thumb(await Img.url(b.cover)) : '';
+    const [back] = await Promise.all([
+      b.cover ? Img.url(b.cover).then(thumb) : '',
+      ...ids.map(async id => {
+        const it = b.items[id];
+        faces[id] = { t: String((it && it.title) || '').slice(0, 120), img: await thumb(await Img.srcFor(it)) };
+      }),
+    ]);
     return { cards: cards.map(c => [c.id, c.rank, c.suit]), faces, back };
   }
 
@@ -143,5 +141,5 @@ const Online = (() => {
     return { cards, faces, back };
   }
 
-  return { call, connect, packDeck, parseDeck, cleanName, errorText };
+  return { call, connect, packDeck, parseDeck, cleanName, errorText, NAME_MAX };
 })();

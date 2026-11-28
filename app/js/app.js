@@ -4,7 +4,7 @@ const App = (() => {
   const { h, ic, G } = U;
   const $ = s => document.querySelector(s);
 
-  const APP_VERSION = '1.69';
+  const APP_VERSION = '1.76';
   const BOT_URL = 'https://t.me/EasyTierLister_bot';
   const RELEASES_URL = Privacy.REPO + '/releases/latest';
 
@@ -54,11 +54,10 @@ const App = (() => {
   };
   // Свой фон: вид, два цвета, угол, яркость и узор. Цвета проверяются: в CSS попадает только #rrggbb
   const CUSTOM_BG = { kind: 'glow', c1: '#7c5cff', c2: '#00c8be', angle: 135, strength: 0.6, pattern: 'none' };
-  const HEX6 = /^#[\da-f]{6}$/i;
-  const rgba = (hex, a) => `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${Math.round(a * 100) / 100})`;
+  const rgba = (hex, a) => `rgba(${U.hexToRgb(hex).join(',')},${Math.round(a * 100) / 100})`;
   function customBg(cu) {
     const c = Object.assign({}, CUSTOM_BG, cu || {});
-    const c1 = HEX6.test(c.c1) ? c.c1 : CUSTOM_BG.c1, c2 = HEX6.test(c.c2) ? c.c2 : CUSTOM_BG.c2;
+    const c1 = U.HEX.test(c.c1) ? c.c1 : CUSTOM_BG.c1, c2 = U.HEX.test(c.c2) ? c.c2 : CUSTOM_BG.c2;
     const k = U.clamp(+c.strength || CUSTOM_BG.strength, 0.1, 1), ang = Math.round(+c.angle || 0) % 360;
     const layers = [], sizes = [];
     if (c.pattern === 'grid') { layers.push('linear-gradient(rgba(127,127,127,.13) 1px, transparent 1px)', 'linear-gradient(90deg, rgba(127,127,127,.13) 1px, transparent 1px)'); sizes.push('32px 32px', '32px 32px'); }
@@ -213,7 +212,7 @@ const App = (() => {
     const fmSeg = $('#filter-mode');
     fmSeg.style.setProperty('--seg-i', fm === 'hide' ? 1 : 0);
     fmSeg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.mode === fm));
-    if (view === 'battle' && (!battleCtl || battleCtl.boardId !== b.id)) { if (battleCtl) battleOpts = {}; mountBattle(); }
+    if (view === 'battle' && (!battleCtl || battleCtl.boardId !== b.id) && !Durak.online()) { if (battleCtl) battleOpts = {}; mountBattle(); }
     $('#view-board').classList.toggle('hidden', view !== 'board');
     $('#view-battle').classList.toggle('hidden', view !== 'battle');
     renderActionBar();
@@ -226,12 +225,11 @@ const App = (() => {
   // Идёт игра с другом: уход с «Битвы» (или пересборка её) закончит партию у обоих - сначала спросить
   function leaveGameThen(fn) {
     if (!(view === 'battle' && Durak.online())) { fn(); return; }
-    UI.confirm('Выйти из игры? Партия закончится и у соперника.', { ok: 'Выйти из игры', danger: true }).then(ok => { if (ok) fn(); });
+    Durak.confirmLeave().then(ok => { if (ok) fn(); });
   }
 
-  function setView(v, opts = {}) {
-    if (!opts.force && view === 'battle' && Durak.online()) { leaveGameThen(() => setView(v, Object.assign({}, opts, { force: true }))); return; }
-    if (opts.force) { opts = Object.assign({}, opts); delete opts.force; }
+  const setView = (v, opts = {}) => leaveGameThen(() => applyView(v, opts));
+  function applyView(v, opts) {
     const changed = v !== view;
     view = v;
     if (v === 'battle') { battleOpts = opts; mountBattle(); }
@@ -438,7 +436,7 @@ const App = (() => {
     return c;
   }
 
-  function updateTierRow(c, t, i, n, ink) {
+  function updateTierRow(c, t, ink) {
     if (c.color !== t.color || c.ink !== ink) {
       c.el.style.setProperty('--tc', t.color);
       c.el.style.setProperty('--tfg', ink);
@@ -461,7 +459,7 @@ const App = (() => {
     const inks = U.inkFor(b.tiers.map(t => t.color));
     const rows = b.tiers.map((t, i) => {
       const c = ensureTierRow(t);
-      updateTierRow(c, t, i, b.tiers.length, inks[i]);
+      updateTierRow(c, t, inks[i]);
       reconcile(c.zone, t.items.filter(id => b.items[id]).map(id => getCard(b.items[id])));
       return c.el;
     });
@@ -487,19 +485,23 @@ const App = (() => {
     ]);
   }
 
-  function cardMenu(anchor, id) {
-    const b = Store.board();
-    const it = b.items[id];
-    if (!it) return;
+  // Кнопки «в какой тир»: тиры доски и «Не разобрано», текущее место отмечено; onPick(зона)
+  function tierPickButtons(b, id, onPick) {
     const loc = Store.locate(b, id);
     const inks = U.inkFor(b.tiers.map(t => t.color));
-    const moveTo = zone => () => Store.moveItem(id, zone, null);
+    return [
+      ...b.tiers.map((t, ti) => h('button', { class: 'tp' + (loc && loc.zone === t.id ? ' on' : ''), style: { '--c': t.color, '--fg': inks[ti] }, textContent: t.label, onClick: () => onPick(t.id) })),
+      h('button', { class: 'tp pool' + (loc && loc.zone === 'pool' ? ' on' : ''), onClick: () => onPick('pool') }, 'Не разобрано'),
+    ];
+  }
+
+  function cardMenu(anchor, id) {
+    const b = Store.board();
+    if (!b.items[id]) return;
     UI.menu(anchor, [
       { icon: G.edit, label: 'Открыть', onClick: () => openItem(id) },
       { header: 'Переместить' },
-      { el: h('div', { class: 'tier-pick menu-tiers' },
-        b.tiers.map((t, ti) => h('button', { class: 'tp' + (loc && loc.zone === t.id ? ' on' : ''), style: { '--c': t.color, '--fg': inks[ti] }, textContent: t.label, onClick: () => { UI.closeMenu(); moveTo(t.id)(); } })),
-        h('button', { class: 'tp pool' + (loc && loc.zone === 'pool' ? ' on' : ''), onClick: () => { UI.closeMenu(); moveTo('pool')(); } }, 'Не разобрано')) },
+      { el: h('div', { class: 'tier-pick menu-tiers' }, tierPickButtons(b, id, zone => { UI.closeMenu(); Store.moveItem(id, zone, null); })) },
       'sep',
       { icon: G.copy, label: 'Дублировать', onClick: () => Store.duplicateItem(id) },
       { icon: G.del, label: 'Удалить карточку', danger: true, onClick: () => { Store.deleteItems([id]); UI.toast('Карточка удалена', { action: { label: 'Отменить', fn: () => Store.undo() } }); } },
@@ -511,7 +513,7 @@ const App = (() => {
   function setupContextMenus() {
     document.addEventListener('contextmenu', e => {
       const t = e.target;
-      const editing = t.closest && (t.closest('input, textarea, [contenteditable]') || t.isContentEditable);
+      const editing = U.isTyping(t);
       const selected = window.getSelection && String(window.getSelection()).trim();
       if (!editing && !selected) e.preventDefault();
       if (tierDragBusy() || UI.top() || editing || !t.closest) return;
@@ -1085,14 +1087,7 @@ const App = (() => {
     const tierRow = h('div', { class: 'tier-pick' });
     function renderTierRow() {
       tierRow.innerHTML = '';
-      const bb = Store.board();
-      const loc = Store.locate(bb, id);
-      const inks = U.inkFor(bb.tiers.map(t => t.color));
-      bb.tiers.forEach((t, ti) => tierRow.appendChild(h('button', {
-        class: 'tp' + (loc && loc.zone === t.id ? ' on' : ''), style: { '--c': t.color, '--fg': inks[ti] }, textContent: t.label,
-        onClick: () => { Store.moveItem(id, t.id, null); renderTierRow(); },
-      })));
-      tierRow.appendChild(h('button', { class: 'tp pool' + (loc && loc.zone === 'pool' ? ' on' : ''), onClick: () => { Store.moveItem(id, 'pool', null); renderTierRow(); } }, 'Не разобрано'));
+      U.append(tierRow, tierPickButtons(Store.board(), id, zone => { Store.moveItem(id, zone, null); renderTierRow(); }));
     }
     renderTierRow();
 
@@ -1283,8 +1278,7 @@ const App = (() => {
     function renderPalettes() {
       palBox.innerHTML = '';
       Object.entries(Store.palettes()).forEach(([k, p]) => palBox.appendChild(h('div', { class: 'palette-wrap' },
-        h('button', { class: 'palette', title: p.custom ? '' : p.name, onClick: () => Store.applyPalette(k) },
-          p.colors.slice(0, 6).map(c => h('i', { style: { background: c } })), p.custom ? h('span', { textContent: p.name }) : h('span', null, p.name)),
+        paletteButton(p, { title: p.custom ? '' : p.name, onClick: () => Store.applyPalette(k) }),
         p.custom ? h('button', { class: 'icon-btn sm palette-del', title: 'Удалить палитру', onClick: () => { Store.deletePalette(k); renderPalettes(); } }, '✕') : null)));
       palBox.appendChild(h('button', { class: 'palette palette-add', onClick: async () => {
         const name = await UI.prompt('Название палитры', '', { title: 'Своя палитра', placeholder: 'Например: Моя', ok: 'Сохранить' });
@@ -1347,6 +1341,10 @@ const App = (() => {
     renderPalettes();
   }
 
+  // Кнопка палитры: шесть цветов и название (название своей палитры не переводится)
+  const paletteButton = (p, attrs) => h('button', Object.assign({ class: 'palette' }, attrs),
+    p.colors.slice(0, 6).map(c => h('i', { style: { background: c } })), p.custom ? h('span', { textContent: p.name }) : h('span', null, p.name));
+
   /* ================= Новая доска ================= */
   function openNewBoard() {
     let tpl = 'classic', pal = 'classic';
@@ -1358,8 +1356,7 @@ const App = (() => {
       Object.entries(Store.TEMPLATES).forEach(([k, t]) => tplBox.appendChild(h('button', { class: 'tpl' + (k === tpl ? ' on' : ''), onClick: () => { tpl = k; renderOpts(); } },
         h('b', null, t.name), h('span', { class: 'muted small' }, t.tiers.slice(0, 6).map(I18n.t).join(' · ') + (t.tiers.length > 6 ? ' …' : '')))));
       palBox.innerHTML = '';
-      Object.entries(Store.palettes()).forEach(([k, p]) => palBox.appendChild(h('button', { class: 'palette' + (k === pal ? ' on' : ''), onClick: () => { pal = k; renderOpts(); } },
-        p.colors.slice(0, 6).map(c => h('i', { style: { background: c } })), p.custom ? h('span', { textContent: p.name }) : h('span', null, p.name))));
+      Object.entries(Store.palettes()).forEach(([k, p]) => palBox.appendChild(paletteButton(p, { class: 'palette' + (k === pal ? ' on' : ''), onClick: () => { pal = k; renderOpts(); } })));
     }
     renderOpts();
     const create = () => { Store.createBoard(title.value.trim() || I18n.t('Новый тирлист'), tpl, pal); m.close(); };
@@ -1733,7 +1730,7 @@ const App = (() => {
 
   /* ---------- масштаб интерфейса: на этом устройстве, Ctrl+колесо и Ctrl+плюс/минус/0 ---------- */
   const ZOOMS = [0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
-  const zoomListeners = new Set();
+  let zoomVal = null; // проценты в открытых настройках
   function getZoom() {
     try { const z = parseFloat(localStorage.getItem('etl-zoom')); return z >= 0.5 && z <= 2 ? z : 1; } catch (e) { return 1; }
   }
@@ -1742,7 +1739,7 @@ const App = (() => {
     if (!Sync.Native.available) return 1;
     if (save) { try { localStorage.setItem('etl-zoom', String(z)); } catch (e) { /* ignore */ } }
     Sync.Native.call('setZoom', { value: z }).catch(() => {});
-    zoomListeners.forEach(fn => fn(z));
+    if (zoomVal && zoomVal.isConnected) zoomVal.textContent = Math.round(z * 100) + '%';
     return z;
   }
   function stepZoom(dir) {
@@ -1762,7 +1759,7 @@ const App = (() => {
       if (!e.ctrlKey) return;
       acc += e.deltaY;
       if (Math.abs(acc) >= 60) { stepZoom(acc < 0 ? 1 : -1); acc = 0; }
-    }, { passive: false });
+    }, { passive: true });
     document.addEventListener('keydown', e => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       const dir = e.key === '=' || e.key === '+' || e.code === 'NumpadAdd' ? 1 : e.key === '-' || e.code === 'NumpadSubtract' ? -1 : e.key === '0' || e.code === 'Numpad0' ? 0 : null;
@@ -1772,19 +1769,15 @@ const App = (() => {
     }, true);
   }
   function zoomControl() {
-    const val = h('button', { class: 'btn zoom-val', title: 'Сбросить до 100%', onClick: () => stepZoom(0) });
-    const show = z => { if (!val.isConnected && val.dataset.shown) { zoomListeners.delete(show); return; } val.dataset.shown = '1'; val.textContent = Math.round(z * 100) + '%'; };
-    show(getZoom());
-    zoomListeners.add(show);
+    zoomVal = h('button', { class: 'btn zoom-val', title: 'Сбросить до 100%', onClick: () => stepZoom(0), textContent: Math.round(getZoom() * 100) + '%' });
     return h('div', { class: 'zoom-ctl' },
-      h('button', { class: 'btn', title: 'Мельче (Ctrl -)', onClick: () => stepZoom(-1) }, '−'), val,
+      h('button', { class: 'btn', title: 'Мельче (Ctrl -)', onClick: () => stepZoom(-1) }, '−'), zoomVal,
       h('button', { class: 'btn', title: 'Крупнее (Ctrl +)', onClick: () => stepZoom(1) }, '+'));
   }
 
-  const NICK_MAX = 24;
-  const cleanNick = v => String(v || '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, NICK_MAX);
+  const cleanNick = v => Online.cleanName(v);
   function nicknameInput() {
-    return h('input', { class: 'input nick-input', maxLength: String(NICK_MAX), placeholder: 'Например: Ника', value: Store.get().settings.nickname || '',
+    return h('input', { class: 'input nick-input', maxLength: String(Online.NAME_MAX), placeholder: 'Например: Ника', value: Store.get().settings.nickname || '',
       onChange: e => { const v = cleanNick(e.target.value); e.target.value = v; Store.setSyncedSetting('nickname', v); } });
   }
   // Никнейм для игры с другом: если не задан - спросить один раз
@@ -2002,7 +1995,7 @@ const App = (() => {
     const cover = await load(Img.urlSync(b.cover));
     if (cover) {
       const ch = pad + headH;
-      drawCover(g, cover, 0, 0, W, ch, (b.coverPos == null ? 50 : b.coverPos) / 100);
+      Img.drawCover(g, cover, 0, 0, W, ch, (b.coverPos == null ? 50 : b.coverPos) / 100);
       const gr = g.createLinearGradient(0, 0, 0, ch);
       gr.addColorStop(0, 'rgba(18,19,25,.2)'); gr.addColorStop(1, 'rgba(18,19,25,.92)');
       g.fillStyle = gr; g.fillRect(0, 0, W, ch);
@@ -2029,7 +2022,7 @@ const App = (() => {
         const yy = y + gap + Math.floor(i / perRow) * (cs + gap);
         const im = await load(Img.urlSync(it.image) || it.imageUrl);
         g.save(); roundRect(g, x, yy, cs, cs, 8); g.clip();
-        if (im) drawCover(g, im, x, yy, cs, cs, 0.5);
+        if (im) Img.drawCover(g, im, x, yy, cs, cs);
         else { g.fillStyle = `hsl(${U.hashHue(it.title || it.id)} 45% 32%)`; g.fillRect(x, yy, cs, cs); }
         if (it.title && (!im || b.captions !== 'none')) {
           if (im) { const gr = g.createLinearGradient(0, yy + cs * 0.55, 0, yy + cs); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.85)'); g.fillStyle = gr; g.fillRect(x, yy + cs * 0.5, cs, cs * 0.5); }
@@ -2043,12 +2036,6 @@ const App = (() => {
     g.fillStyle = 'rgba(255,255,255,.35)'; g.font = '400 14px system-ui, sans-serif'; g.textAlign = 'right';
     g.fillText(new Date().toLocaleDateString(I18n.locale()), W - pad, H - pad - 4);
     c.toBlob(blob => { if (blob) U.download((b.title || 'tierlist').replace(/[\\/:*?"<>|]+/g, '_') + '.png', blob); }, 'image/png');
-  }
-  function drawCover(g, im, x, y, w, hh, posY) {
-    const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height;
-    const s = Math.max(w / iw, hh / ih);
-    const sw = w / s, sh = hh / s;
-    g.drawImage(im, (iw - sw) / 2, (ih - sh) * posY, sw, sh, x, y, w, hh);
   }
   function roundRect(g, x, y, w, hh, r) {
     g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + hh, r); g.arcTo(x + w, y + hh, x, y + hh, r);
