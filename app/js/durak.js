@@ -455,15 +455,23 @@ const Durak = (() => {
       else if (allBeaten(game)) later(() => { endBout(game, false); render(); botTurn(); }, 700);
     }
 
-    function play(c) {
+    // Подсказки словами - только на самом лёгком уровне; на остальных всё видно по подсветке карт и кнопкам
+    const hints = () => level === 'easy';
+    function refuse(el, text) {
+      if (hints()) { UI.toast(text); return; }
+      if (!el) return;
+      el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); // карта коротко дрогнет
+    }
+
+    function play(c, el) {
       if (!game || game.result) return;
       if (myTurnToAttack()) {
-        if (!attack(game, c)) { UI.toast(game.table.length ? 'Подкинуть можно только карту того же достоинства, что на столе' : 'Сейчас так нельзя'); return; }
+        if (!attack(game, c)) { refuse(el, game.table.length ? 'Подкинуть можно только карту того же достоинства, что на столе' : 'Сейчас так нельзя'); return; }
         render(); botTurn(); return;
       }
       if (myTurnToDefend()) {
         const pair = (target && !target.d && game.table.includes(target)) ? target : game.table.find(p => !p.d);
-        if (!defend(game, c, pair)) { UI.toast('Этой картой не побить'); return; }
+        if (!defend(game, c, pair)) { refuse(el, 'Этой картой не побить'); return; }
         target = null;
         render(); botTurn(); return;
       }
@@ -496,6 +504,7 @@ const Durak = (() => {
         status = 'Отбивайтесь или нажмите «Беру»';
         actions.push(h('button', { class: 'btn', onClick: take }, 'Беру'));
       } else status = 'Бот думает…';
+      if (!g.result && !hints()) status = null; // итог партии показываем всегда, пояснения - только новичкам
 
       const playable = c => (myTurnToAttack() ? canAttack(g, c) : myTurnToDefend() ? g.table.some(p => !p.d && beats(c, p.a, g.trump)) : false);
 
@@ -517,12 +526,12 @@ const Durak = (() => {
         h('span', null, 'Козырь'), ' ', suitIcon(g.trump, 'inline'),
         g.out ? [' · ', h('span', null, 'Бито'), ': ' + g.out] : null);
 
-      const hand = h('div', { class: 'dk-hand' }, g.hands[me].map(c => cardEl(c, { cls: playable(c) ? 'ok' : 'dim', onClick: () => play(c) })));
+      const hand = h('div', { class: 'dk-hand' }, g.hands[me].map(c => cardEl(c, { cls: playable(c) ? 'ok' : 'dim', onClick: e => play(c, e.currentTarget) })));
 
       root.append(
         botHand,
         h('div', { class: 'dk-mid' }, deckBox, table),
-        h('div', { class: 'dk-bar' }, h('span', { class: 'dk-status' + (g.result ? ' end' : '') }, status), info, h('div', { class: 'spacer' }), actions,
+        h('div', { class: 'dk-bar' }, status ? h('span', { class: 'dk-status' + (g.result ? ' end' : '') }, status) : null, info, h('div', { class: 'spacer' }), actions,
           g.result ? [h('button', { class: 'btn primary', onClick: () => deal(false) }, 'Сыграть ещё'), h('button', { class: 'btn', onClick: () => { game = null; render(); } }, 'Сменить колоду')]
             : h('button', { class: 'btn ghost', onClick: () => { game = null; render(); } }, 'Новая игра')),
         hand);

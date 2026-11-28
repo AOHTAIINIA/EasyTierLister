@@ -736,6 +736,8 @@ button.dk-card { cursor: pointer; }
 .dk-hand { display: flex; gap: 8px; overflow-x: auto; padding: 10px 2px 14px; }
 .dk-hand .dk-card.ok:hover { transform: translateY(-8px); box-shadow: 0 12px 26px rgba(0, 0, 0, .4); }
 .dk-hand .dk-card.dim { opacity: .55; filter: saturate(.6); }
+.dk-card.shake { animation: dkShake .32s; }
+@keyframes dkShake { 20% { transform: translateX(-5px); } 45% { transform: translateX(5px); } 70% { transform: translateX(-3px); } }
 @media (max-width: 600px) {
   .dk { --dk-w: 68px; gap: 10px; }
   .dk-mid { gap: 10px; }
