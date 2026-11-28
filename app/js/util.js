@@ -69,26 +69,27 @@ const U = (() => {
 
   // Иконки сервисов - глифы Segoe Fluent Icons (рисовать через U.ic)
   const GL = { music: '', video: '', film: '', game: '', book: '', globe: '', people: '', link: '' };
+  // Сервис определяется по имени сайта целиком (сам сайт или его поддомен)
   const SERVICES = [
-    [/music\.youtube/, 'YouTube Music', GL.music],
-    [/youtube\.com|youtu\.be/, 'YouTube', GL.video],
-    [/spotify\.com/, 'Spotify', GL.music],
-    [/music\.yandex/, 'Яндекс Музыка', GL.music],
-    [/music\.apple|itunes\.apple/, 'Apple Music', GL.music],
-    [/soundcloud\.com/, 'SoundCloud', GL.music],
-    [/deezer\.com/, 'Deezer', GL.music],
-    [/bandcamp\.com/, 'Bandcamp', GL.music],
-    [/(^|\.)vk\.(com|ru)/, 'VK', GL.people],
-    [/kinopoisk/, 'Кинопоиск', GL.film],
-    [/imdb\.com/, 'IMDb', GL.film],
-    [/letterboxd/, 'Letterboxd', GL.film],
-    [/themoviedb/, 'TMDB', GL.film],
-    [/shikimori|myanimelist|anilist/, 'Anime', GL.film],
-    [/steampowered|steamcommunity/, 'Steam', GL.game],
-    [/twitch\.tv/, 'Twitch', GL.video],
-    [/vimeo\.com/, 'Vimeo', GL.video],
-    [/wikipedia\.org/, 'Википедия', GL.globe],
-    [/goodreads|livelib/, 'Книги', GL.book],
+    [/^music\.youtube\.com$/, 'YouTube Music', GL.music],
+    [/(^|\.)(youtube\.com|youtu\.be)$/, 'YouTube', GL.video],
+    [/(^|\.)spotify\.com$/, 'Spotify', GL.music],
+    [/^music\.yandex\.(ru|com|by|kz|uz)$/, 'Яндекс Музыка', GL.music],
+    [/^(music|itunes)\.apple\.com$/, 'Apple Music', GL.music],
+    [/(^|\.)soundcloud\.com$/, 'SoundCloud', GL.music],
+    [/(^|\.)deezer\.com$/, 'Deezer', GL.music],
+    [/(^|\.)bandcamp\.com$/, 'Bandcamp', GL.music],
+    [/(^|\.)vk\.(com|ru)$/, 'VK', GL.people],
+    [/(^|\.)kinopoisk\.ru$/, 'Кинопоиск', GL.film],
+    [/(^|\.)imdb\.com$/, 'IMDb', GL.film],
+    [/(^|\.)letterboxd\.com$/, 'Letterboxd', GL.film],
+    [/(^|\.)themoviedb\.org$/, 'TMDB', GL.film],
+    [/(^|\.)(shikimori\.(one|me|io)|myanimelist\.net|anilist\.co)$/, 'Anime', GL.film],
+    [/(^|\.)(steampowered|steamcommunity)\.com$/, 'Steam', GL.game],
+    [/(^|\.)twitch\.tv$/, 'Twitch', GL.video],
+    [/(^|\.)vimeo\.com$/, 'Vimeo', GL.video],
+    [/(^|\.)wikipedia\.org$/, 'Википедия', GL.globe],
+    [/(^|\.)(goodreads\.com|livelib\.ru)$/, 'Книги', GL.book],
   ];
 
   function linkInfo(url) {

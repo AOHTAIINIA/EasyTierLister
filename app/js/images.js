@@ -90,6 +90,7 @@ const Img = (() => {
 
   // Подставить картинку в <img>: локальная по id или удалённая по url
   function attach(imgEl, id, remoteUrl) {
+    remoteUrl = U.safeUrl(remoteUrl); // чужая картинка - только по http(s)
     const u = urlSync(id);
     if (u) { imgEl.src = u; return; }
     if (id) {
@@ -112,8 +113,10 @@ const Img = (() => {
 
   // Попробовать скачать удалённую картинку локально (работает, если сайт разрешает CORS)
   async function tryLocalize(remoteUrl, opts) {
+    const src = U.safeUrl(remoteUrl); // скачиваем только http(s)-адрес, который вставил сам пользователь
+    if (!src) return null;
     try {
-      const r = await fetch(remoteUrl, { mode: 'cors', referrerPolicy: 'no-referrer' });
+      const r = await fetch(src, { mode: 'cors', referrerPolicy: 'no-referrer' });
       if (!r.ok) return null;
       const b = await r.blob();
       if (!b.type.startsWith('image/')) return null;

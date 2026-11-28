@@ -956,10 +956,11 @@ const App = (() => {
   async function fetchMeta(url) {
     const yt = U.youtubeId(url);
     let ep = null;
+    const host = U.linkInfo(url).host; // имя сайта целиком: «spotify.com» где-то в пути адреса не считается
     if (yt) ep = 'https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + yt);
-    else if (/open\.spotify\.com/.test(url)) ep = 'https://open.spotify.com/oembed?url=' + encodeURIComponent(url);
-    else if (/soundcloud\.com/.test(url)) ep = 'https://soundcloud.com/oembed?format=json&url=' + encodeURIComponent(url);
-    else if (/vimeo\.com/.test(url)) ep = 'https://vimeo.com/api/oembed.json?url=' + encodeURIComponent(url);
+    else if (host === 'open.spotify.com') ep = 'https://open.spotify.com/oembed?url=' + encodeURIComponent(url);
+    else if (/(^|\.)soundcloud\.com$/.test(host)) ep = 'https://soundcloud.com/oembed?format=json&url=' + encodeURIComponent(url);
+    else if (/(^|\.)vimeo\.com$/.test(host)) ep = 'https://vimeo.com/api/oembed.json?url=' + encodeURIComponent(url);
     if (ep) {
       try {
         const ctrl = new AbortController();

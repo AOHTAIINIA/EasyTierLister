@@ -746,7 +746,7 @@ const I18n = (() => {
     if (out == null) {
       for (const [re, fns] of P) {
         const mm = re.exec(core);
-        if (mm && fns[lang]) { out = fns[lang](...mm.slice(1)); break; }
+        if (mm && Object.prototype.hasOwnProperty.call(fns, lang) && typeof fns[lang] === 'function') { out = fns[lang](...mm.slice(1)); break; }
       }
     }
     if (out == null && core.includes(' · ')) out = core.split(' · ').map(p => tr(p)).join(' · ');

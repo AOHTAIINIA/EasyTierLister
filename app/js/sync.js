@@ -526,7 +526,9 @@ const Sync = (() => {
     },
     async ensureFolder() {
       if (this.folderId) return this.folderId;
-      const f = await this.list(`name='${FOLDER_NAME.replace(/'/g, "\\'")}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
+      // в запросе Google Drive строка в кавычках: экранируем \ и '
+      const q = FOLDER_NAME.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      const f = await this.list(`name='${q}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
       this.folderId = f.length ? f[0].id : (await this.create(FOLDER_NAME, 'application/vnd.google-apps.folder')).id;
       return this.folderId;
     },
