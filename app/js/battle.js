@@ -1,7 +1,14 @@
 'use strict';
-/* Битва карточек (вкладка «Битва»): попарные сравнения, рейтинг Elo, раскладка по тирам. */
+/* Битва карточек (вкладка «Битва»): попарные сравнения, рейтинг Elo, раскладка по тирам.
+   Режимы: «Рейтинг» (Elo, подбор равных пар) и «Царь горы» (победитель остаётся, проигравший выбывает). */
 const Battle = (() => {
   const { h, ic, G } = U;
+  let lastMode = 'elo'; // режим запоминается, пока приложение открыто
+
+  function shuffle(a) {
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  }
 
   function pickPair(ids, items, last) {
     const arr = ids.map(id => items[id]).filter(Boolean);
@@ -43,22 +50,40 @@ const Battle = (() => {
     let pair = null, last = null;
     const history = [];
     let rounds = 0;
+    let mode = lastMode;
+    // Царь горы: places - найденные места (1-е, 2-е…), king - текущий царь, queue - кто ещё не бился в этом круге
+    let K = null;
 
-    const scopeSel = h('select', { class: 'input select', onChange: () => { scope = scopes[+scopeSel.value]; history.length = 0; next(); } },
+    function newRound() {
+      const placed = new Set(K ? K.places : []);
+      const ids = shuffle(liveIds().filter(id => !placed.has(id)));
+      K = { places: K ? K.places : [], king: ids[0] || null, queue: ids.slice(1), out: 0, streak: 0, fights: 0, total: Math.max(0, ids.length - 1), champ: null };
+      // осталась одна карточка: её место определено без боя
+      if (K.king && !K.queue.length && K.places.length) { K.places.push(K.king); K.champ = K.king; }
+    }
+    const restart = () => { K = null; history.length = 0; if (mode === 'king') newRound(); };
+
+    const scopeSel = h('select', { class: 'input select', onChange: () => { scope = scopes[+scopeSel.value]; restart(); next(); } },
       scopes.map((s, i) => h('option', { value: String(i) }, `${s.label} (${s.ids.length})`)));
+    const modeSeg = h('div', { class: 'segment small' }, [['elo', 'Рейтинг'], ['king', 'Царь горы']].map(([v, label]) =>
+      h('button', { class: v === mode ? 'on' : '', dataset: { mode: v }, onClick: () => {
+        if (mode === v) return;
+        mode = lastMode = v;
+        modeSeg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.mode === v));
+        restart(); next();
+      } }, label)));
     const arena = h('div', { class: 'arena' });
+    const keys = h('div', { class: 'battle-keys' });
     const side = h('div', { class: 'battle-side card-box' });
     const progress = h('div', { class: 'battle-progress' });
 
     container.innerHTML = '';
     container.append(
       h('div', { class: 'battle-top' },
+        modeSeg,
         h('div', { class: 'field-inline' }, h('span', { class: 'muted' }, 'Участники'), scopeSel),
         progress),
-      h('div', { class: 'battle-layout' }, h('div', { class: 'arena-wrap' }, arena,
-        h('div', { class: 'battle-keys' },
-          h('kbd', null, '←'), ' левая  ', h('kbd', null, '→'), ' правая  ', h('kbd', null, '↑'), ' ничья  ',
-          h('kbd', null, '↓'), ' пропустить  ', h('kbd', null, 'Backspace'), ' отменить голос')), side));
+      h('div', { class: 'battle-layout' }, h('div', { class: 'arena-wrap' }, arena, keys), side));
 
     const liveIds = () => { const b = board(); return b ? scope.ids.filter(id => b.items[id]) : []; };
 
@@ -66,19 +91,37 @@ const Battle = (() => {
       const b = board();
       const ids = liveIds();
       const n = ids.length;
+      if (mode === 'king' && K) return { n, total: K.fights, target: K.total, exact: true, rounds, pct: K.total ? Math.round(K.fights / K.total * 100) : 100 };
       const total = Math.round(ids.reduce((a, id) => a + b.items[id].battles, 0) / 2);
       const target = Math.max(1, Math.ceil(n * Math.log2(Math.max(2, n)) * 0.75));
       return { n, total, target, rounds, pct: Math.min(100, Math.round(total / target * 100)) };
     }
 
-    function next() { last = pair; pair = pickPair(liveIds(), board().items, last); render(); }
+    function next() {
+      last = pair;
+      if (mode === 'king') {
+        // карточку могли удалить с доски: убираем её из круга
+        const b = board();
+        if (K) K.queue = K.queue.filter(id => b.items[id]);
+        if (K && K.king && !b.items[K.king]) K.king = K.queue.shift() || null;
+        pair = K && K.king && K.queue.length ? [K.king, K.queue[0]] : null;
+      } else pair = pickPair(liveIds(), board().items, last);
+      render();
+    }
 
     function vote(score) {
-      if (!pair) return;
+      if (!pair || (mode === 'king' && score === 0.5)) return; // у царя горы ничьих нет
       const b = board();
-      history.push(pair.map(id => { const it = b.items[id]; return { id, rating: it.rating, wins: it.wins, losses: it.losses, draws: it.draws, battles: it.battles }; }));
-      Store.recordBattle(pair[0], pair[1], score);
+      history.push({ stats: pair.map(id => { const it = b.items[id]; return { id, rating: it.rating, wins: it.wins, losses: it.losses, draws: it.draws, battles: it.battles }; }),
+        k: K && JSON.parse(JSON.stringify(K)) });
+      Store.recordBattle(pair[0], pair[1], score); // голоса царя горы тоже уточняют рейтинг
       rounds++;
+      if (mode === 'king') {
+        const winner = score === 1 ? pair[0] : pair[1];
+        K.queue.shift(); K.out++; K.fights++;
+        if (winner === K.king) K.streak++; else { K.king = winner; K.streak = 1; }
+        if (!K.queue.length) { K.places.push(K.king); K.champ = K.king; }
+      }
       const el = arena.querySelector(score === 1 ? '.fighter.left' : score === 0 ? '.fighter.right' : '.vs');
       if (el) el.classList.add('picked');
       setTimeout(next, 170);
@@ -87,17 +130,24 @@ const Battle = (() => {
     function undoVote() {
       const snap = history.pop();
       if (!snap) return;
-      Store.restoreStats(snap);
+      Store.restoreStats(snap.stats);
       rounds = Math.max(0, rounds - 1);
-      pair = snap.map(s => s.id);
+      if (mode === 'king') { K = snap.k; next(); return; }
+      pair = snap.stats.map(s => s.id);
       render();
+    }
+
+    // пропустить: в царе горы претендент уходит в конец очереди
+    function skip() {
+      if (mode === 'king') { if (K && K.queue.length > 1) K.queue.push(K.queue.shift()); }
+      next();
     }
 
     async function reset() {
       const ids = liveIds();
       if (!await UI.confirm(`Сбросить рейтинг и статистику битв у ${ids.length} карточек?`, { ok: 'Сбросить', danger: true })) return;
       Store.resetRatings(ids);
-      history.length = 0; rounds = 0;
+      rounds = 0; restart();
       next();
     }
 
@@ -120,12 +170,12 @@ const Battle = (() => {
       if (e.key === 'ArrowLeft' || e.key === '1') { vote(1); return true; }
       if (e.key === 'ArrowRight' || e.key === '2') { vote(0); return true; }
       if (e.key === 'ArrowUp' || e.key === '=') { vote(0.5); return true; }
-      if (e.key === 'ArrowDown' || e.key === ' ') { next(); return true; }
+      if (e.key === 'ArrowDown' || e.key === ' ') { skip(); return true; }
       if (e.key === 'Backspace') { undoVote(); return true; }
       return false;
     }
 
-    function fighter(id, cls) {
+    function fighter(id, cls, crown) {
       const it = board().items[id];
       const hasImg = !!(it.image || it.imageUrl);
       const img = hasImg ? h('img', { alt: '', draggable: 'false' }) : null;
@@ -135,6 +185,7 @@ const Battle = (() => {
       const li = it.links[0] ? U.linkInfo(it.links[0].url) : null;
       return h('button', { class: 'fighter ' + cls, onClick: () => vote(cls === 'left' ? 1 : 0) },
         h('div', { class: 'f-img' + (img ? '' : ' empty'), style: img ? null : { '--hue': U.hashHue(it.title || it.id) } }, img || h('span', null, it.title || 'Без названия')),
+        crown ? h('div', { class: 'king-badge' }, ic(G.trophy), h('span', null, 'Царь горы'), crown > 1 ? ' · ' + crown : null) : null,
         h('div', { class: 'f-info' },
           h('div', { class: 'f-title' }, it.title || 'Без названия'),
           h('div', { class: 'f-meta' },
@@ -145,21 +196,46 @@ const Battle = (() => {
           li ? h('a', { class: 'f-link', href: U.safeUrl(it.links[0].url), target: '_blank', rel: 'noopener noreferrer', onClick: e => e.stopPropagation() }, ic(G.link), ' ' + li.service) : null));
     }
 
+    // Итог круга царя горы: место, тир, следующий круг
+    function champion(b) {
+      const id = K.champ, it = b.items[id], place = K.places.indexOf(id) + 1;
+      const left = liveIds().filter(x => !K.places.includes(x)).length;
+      const tierSel = h('select', { class: 'input select' }, b.tiers.map(t => h('option', { value: t.id }, t.label)));
+      const loc = Store.locate(b, id);
+      if (loc && loc.tier) tierSel.value = loc.tier.id;
+      return h('div', { class: 'king-done' },
+        h('div', { class: 'empty-ic' }, ic(G.trophy)),
+        h('div', { class: 'muted' }, h('span', null, 'Место'), ' ' + place),
+        h('div', { class: 'empty-title' }, it ? it.title || 'Без названия' : ''),
+        it ? h('div', { class: 'king-row' }, tierSel,
+          h('button', { class: 'btn', onClick: () => { Store.moveItem(id, tierSel.value); UI.toast('Карточка положена в тир'); } }, 'Положить в тир')) : null,
+        h('div', { class: 'king-row' },
+          left ? h('button', { class: 'btn primary', onClick: () => { newRound(); next(); } }, 'Найти следующее место') : h('span', { class: 'muted' }, 'Все места определены'),
+          h('button', { class: 'btn ghost', onClick: () => { restart(); next(); } }, 'Начать заново')));
+    }
+
     function render() {
       const b = board();
       if (!b) return;
       const ids = liveIds();
+      const king = mode === 'king';
       arena.innerHTML = '';
-      if (!pair) {
+      keys.innerHTML = '';
+      keys.append(h('kbd', null, '←'), ' ', h('span', null, 'левая'), '  ', h('kbd', null, '→'), ' ', h('span', null, 'правая'), '  ',
+        king ? null : [h('kbd', null, '↑'), ' ', h('span', null, 'ничья'), '  '],
+        h('kbd', null, '↓'), ' ', h('span', null, 'пропустить'), '  ', h('kbd', null, 'Backspace'), ' ', h('span', null, 'отменить голос'));
+      if (!pair && king && K && K.champ) {
+        arena.appendChild(champion(b));
+      } else if (!pair) {
         arena.appendChild(h('div', { class: 'empty-state' },
           h('div', { class: 'empty-ic' }, ic(G.bolt)),
           h('div', { class: 'empty-title' }, ids.length < 2 ? 'Нужно минимум 2 карточки' : 'Нет пары для сравнения'),
           h('div', { class: 'muted' }, 'Добавьте карточки на доску или выберите другую группу участников.')));
       } else {
-        arena.append(fighter(pair[0], 'left'),
+        arena.append(fighter(pair[0], 'left', king ? Math.max(1, K.streak) : 0),
           h('div', { class: 'vs' }, h('span', { class: 'vs-word' }, 'VS'),
-            h('button', { class: 'btn small', onClick: () => vote(0.5) }, 'Ничья'),
-            h('button', { class: 'btn small ghost', onClick: next }, 'Пропустить'),
+            king ? null : h('button', { class: 'btn small', onClick: () => vote(0.5) }, 'Ничья'),
+            !king || K.queue.length > 1 ? h('button', { class: 'btn small ghost', onClick: skip }, 'Пропустить') : null,
             history.length ? h('button', { class: 'btn small ghost', onClick: undoVote }, ic(G.undo), ' Отменить') : null),
           fighter(pair[1], 'right'));
       }
@@ -167,10 +243,28 @@ const Battle = (() => {
       progress.innerHTML = '';
       progress.append(
         h('div', { class: 'bar' }, h('div', { style: { width: st.pct + '%' } })),
-        h('span', { class: 'muted small' }, `${st.total} из ~${st.target} боёв для уверенного рейтинга`));
+        h('span', { class: 'muted small' }, king ? `Бой ${Math.min(st.total + 1, st.target)} из ${st.target}` : `${st.total} из ~${st.target} боёв для уверенного рейтинга`));
 
-      const ranked = ids.map(id => b.items[id]).sort((x, y) => y.rating - x.rating);
       side.innerHTML = '';
+      if (king && K) {
+        const thumb = it => {
+          const hasImg = !!(it.image || it.imageUrl);
+          const th = hasImg ? h('img', { alt: '' }) : h('span', { class: 'th-empty', style: { '--hue': U.hashHue(it.title || it.id) } });
+          if (hasImg) Img.attach(th, it.image, it.imageUrl);
+          return th;
+        };
+        const places = K.places.map(id => b.items[id]).filter(Boolean);
+        side.append(h('div', { class: 'side-head' }, h('div', { class: 'side-title' }, 'Места'),
+            h('div', { class: 'muted small' }, 'Победитель остаётся, проигравший выбывает. Кто останется последним, занимает место.')),
+          places.length ? h('ol', { class: 'rank-list' }, places.map(it => h('li', { class: it.id === K.champ ? 'now' : '' }, thumb(it), h('span', { class: 'rk-title' }, it.title || 'Без названия'))))
+            : h('div', { class: 'muted small' }, 'Пока мест нет'),
+          h('div', { class: 'king-stats muted small' },
+            h('span', null, h('span', null, 'В очереди'), ': ' + K.queue.length),
+            h('span', null, h('span', null, 'Выбыли'), ': ' + K.out)));
+        if (onChange) onChange(st);
+        return;
+      }
+      const ranked = ids.map(id => b.items[id]).sort((x, y) => y.rating - x.rating);
       side.append(h('div', { class: 'side-head' }, h('div', { class: 'side-title' }, 'Рейтинг'), h('div', { class: 'muted small' }, 'Обновляется после каждого голоса.')),
         h('ol', { class: 'rank-list' }, ranked.slice(0, 60).map(it => {
           const hasImg = !!(it.image || it.imageUrl);
@@ -181,6 +275,7 @@ const Battle = (() => {
       if (onChange) onChange(st);
     }
 
+    restart();
     next();
     return { boardId, onKey, reset, distribute, stats, destroy: () => { container.innerHTML = ''; } };
   }

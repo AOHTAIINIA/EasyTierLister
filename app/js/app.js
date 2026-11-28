@@ -211,7 +211,7 @@ const App = (() => {
     const st = battle ? battleCtl.stats() : null;
     const total = Object.keys(b.items).length;
     const value = battle ? st.total : total - b.pool.length;
-    const sig = JSON.stringify([view, b.id, value, battle ? st.target : total]);
+    const sig = JSON.stringify([view, b.id, value, battle ? st.target : total, battle && st.exact]);
     if (sigs.ab === sig) return;
     sigs.ab = sig;
     const key = view + ':' + b.id;
@@ -221,7 +221,7 @@ const App = (() => {
     bar.innerHTML = '';
     if (battle) {
       bar.append(
-        h('div', { class: 'ab-stat' }, h('div', { class: 'ab-label' }, 'Сыграно боёв'), h('div', { class: 'ab-value' }, num, h('span', null, ` из ~${st.target}`))),
+        h('div', { class: 'ab-stat' }, h('div', { class: 'ab-label' }, 'Сыграно боёв'), h('div', { class: 'ab-value' }, num, h('span', null, ` из ${st.exact ? '' : '~'}${st.target}`))),
         h('div', { class: 'spacer' }),
         h('button', { class: 'btn big', onClick: () => battleCtl.reset() }, 'Сбросить рейтинг'),
         h('button', { class: 'btn big', onClick: () => setView('board') }, 'К тирлисту'),
@@ -1520,7 +1520,7 @@ const App = (() => {
     drawAccount();
 
     const logo = document.querySelector('.brand .logo-mark');
-    body.append(
+    U.append(body, [
       group('Внешний вид',
         row(G.globe, 'Язык интерфейса', 'Окно перезагрузится, данные не пострадают.', langSel),
         row(G.theme, 'Тема', null, segControl([['dark', 'Тёмная'], ['light', 'Светлая'], ['system', 'Как в системе']], s.settings.theme || 'dark', v => Store.setSetting('theme', v))),
@@ -1541,7 +1541,7 @@ const App = (() => {
             h('div', { class: 'set-title' }, 'EasyTierLister'),
             h('div', { class: 'set-desc' }, 'Лёгкое приложение для тирлистов. Работает без интернета, данные остаются у вас.'),
             h('div', { class: 'set-desc' }, h('span', null, 'Версия'), ' ' + APP_VERSION)),
-          nativeInfo && nativeInfo.dataDir ? h('button', { class: 'btn', onClick: () => Sync.Native.call('openFolder', { path: nativeInfo.dataDir }) }, ic(G.folder), ' Папка данных приложения') : null)));
+          nativeInfo && nativeInfo.dataDir ? h('button', { class: 'btn', onClick: () => Sync.Native.call('openFolder', { path: nativeInfo.dataDir }) }, ic(G.folder), ' Папка данных приложения') : null))]);
   }
 
   /* ================= Полное удаление данных ================= */

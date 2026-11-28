@@ -138,7 +138,15 @@ const U = (() => {
     return prev[b.length];
   }
 
-  function download(name, blob) {
+  async function download(name, blob) {
+    // В Telegram на телефоне обычное скачивание не срабатывает: открываем меню «Поделиться»
+    // (отправить в чат, сохранить в «Файлы»). Если меню недоступно, скачиваем как обычно.
+    if (document.documentElement.classList.contains('in-telegram') && navigator.canShare) {
+      try {
+        const file = new File([blob], name, { type: blob.type || 'application/octet-stream' });
+        if (navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; }
+      } catch (e) { if (e && e.name === 'AbortError') return; /* иначе скачиваем ниже */ }
+    }
     const a = h('a', { href: URL.createObjectURL(blob), download: name });
     document.body.appendChild(a);
     a.click();
