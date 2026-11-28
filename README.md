@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/icon.png" width="120" alt="EasyTierLister"></p>
+<p align="center"><img src="docs/logo.png" width="120" alt="EasyTierLister"></p>
 <h1 align="center">EasyTierLister</h1>
 <p align="center">Tier lists for Windows and Telegram</p>
 <p align="center"><a href="#english">English</a> · <a href="#русский">Русский</a></p>
