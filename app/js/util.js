@@ -223,18 +223,23 @@ const U = (() => {
     const [r, g, b] = [m[1], m[2], m[3]].map(x => { const v = parseInt(x, 16) / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   }
-  const INK_DARK = '#15161c', INK_LIGHT = '#ffffff';
   const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-  // Цвет текста для набора плашек (тиры доски): если один цвет читается на всех (контраст от 3:1, как для крупного
-  // жирного текста), он и берётся для всех - без «одна цифра чёрная, остальные белые». Иначе - лучший для каждой
+  const hexToRgb = hex => { const m = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})/i.exec(hex); return m ? [m[1], m[2], m[3]].map(x => parseInt(x, 16)) : null; };
+  const rgbToHex = c => '#' + c.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+  // Тёмный и светлый оттенок того же цвета: текст «в тон» плашке, а не чисто чёрный или белый
+  const shade = rgb => rgbToHex(rgb.map(v => v * 0.2));
+  const tint = rgb => rgbToHex(rgb.map(v => v + (255 - v) * 0.88));
+  // Цвет текста для плашек тиров доски. Если тёмный (или светлый) оттенок читается на всех тирах - он у всех.
+  // Иначе у каждого свой, но в тон его цвету, поэтому переход от тира к тиру плавный, без скачка чёрный/белый
   function inkFor(colors) {
-    const ls = colors.map(luminance);
-    const known = ls.filter(l => l != null);
-    const lDark = luminance(INK_DARK);
-    const worst = ink => (known.length ? Math.min(...known.map(l => ratio(l, ink))) : 21);
-    const d = worst(lDark), w = worst(1);
-    const shared = d >= 3 || w >= 3 ? (d >= w ? INK_DARK : INK_LIGHT) : null;
-    return ls.map(l => shared || (l == null ? INK_DARK : ratio(l, lDark) >= ratio(l, 1) ? INK_DARK : INK_LIGHT));
+    const rgbs = colors.map(hexToRgb);
+    const pick = (rgb, dark) => (rgb ? (dark ? shade(rgb) : tint(rgb)) : (dark ? '#15161c' : '#ffffff'));
+    const contrast = (rgb, dark) => (rgb ? ratio(luminance(rgbToHex(rgb)), luminance(pick(rgb, dark))) : 21);
+    const known = rgbs.filter(Boolean);
+    const worst = dark => (known.length ? Math.min(...known.map(rgb => contrast(rgb, dark))) : 21);
+    const d = worst(true), w = worst(false);
+    const shared = d >= 3 || w >= 3 ? d >= w : null;
+    return rgbs.map(rgb => pick(rgb, shared != null ? shared : (rgb ? contrast(rgb, true) >= contrast(rgb, false) : true)));
   }
 
   // Скопировать текст в буфер обмена (запасной способ - для старых WebView и Telegram)

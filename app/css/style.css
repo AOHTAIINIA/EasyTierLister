@@ -392,7 +392,7 @@ body.tier-dragging, body.tier-dragging * { cursor: grabbing !important; user-sel
   display: flex; align-items: center; justify-content: center; padding: 8px;
 }
 .card .cap {
-  position: absolute; left: 0; right: 0; bottom: 0; padding: 16px 7px 6px; font-size: 11.5px; font-weight: 600; line-height: 1.2;
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 16px 7px 0; border-bottom: 6px solid transparent; font-size: 11.5px; font-weight: 600; line-height: 1.2;
   color: #F4F4F5; background: linear-gradient(180deg, transparent, rgba(17, 17, 19, .9));
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word;
 }
@@ -453,7 +453,9 @@ body.is-dragging .card:hover { transform: none; }
 .tip-meta { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
 .tip-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
 .tip-note { margin-top: 10px; white-space: pre-wrap; font-size: 13px; color: var(--muted); }
-.tip-links { margin-top: 10px; font-size: 12.5px; color: var(--muted); }
+.tip-links { margin-top: 10px; font-size: 12.5px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+.tip-links > div { display: flex; align-items: center; gap: 6px; }
+.tip-links .ic { display: block; }
 .tip-hint { margin-top: 10px; font-size: 11.5px; color: var(--faint); }
 
 /* ============ модальные окна ============ */
@@ -860,7 +862,7 @@ button.dk-card { cursor: pointer; }
 }
 .icon-pick:hover { background: var(--hover); color: var(--text); }
 .icon-pick.on { background: var(--primary-bg); color: var(--primary-fg); }
-.icon-pick .ic, .tip-links .ic { vertical-align: 0; }
+.icon-pick .ic { vertical-align: 0; }
 .link-ic .ic { display: block; }
 .link-ic { color: var(--muted); }
 

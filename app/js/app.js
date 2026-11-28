@@ -306,7 +306,7 @@ const App = (() => {
       const cnt = Object.keys(b.items).length;
       const cov = Img.urlSync(b.cover);
       list.appendChild(h('button', {
-        class: 'board-link' + (b.id === s.activeId ? ' active' : ''), title: b.title,
+        class: 'board-link' + (b.id === s.activeId ? ' active' : ''), title: b.title, dataset: { board: b.id },
         onClick: () => leaveGameThen(() => { Store.setActive(b.id); document.body.classList.remove('sidebar-open'); }),
       },
         h('span', { class: 'bl-thumb', style: cov ? { backgroundImage: `url("${cov}")` } : null }, cov ? null : ic(U.boardIcon(b))),
@@ -402,7 +402,7 @@ const App = (() => {
         updateViewSeg())));
   }
 
-  function boardMenu(anchor, b) {
+  function boardMenu(anchor, b, align = 'right') {
     UI.menu(anchor, [
       { icon: G.color, label: 'Оформление, обложка и фон', onClick: openDesign },
       { icon: G.copy, label: 'Дублировать доску', onClick: () => { Store.duplicateBoard(b.id); UI.toast('Доска продублирована'); } },
@@ -420,7 +420,7 @@ const App = (() => {
           UI.toast('Доска удалена', { action: { label: 'Отменить', fn: () => Store.undo() } });
         }
       } },
-    ], { align: 'right' });
+    ], { align });
   }
 
   /* ---------- тиры: строки создаются один раз и только обновляются ---------- */
@@ -506,14 +506,20 @@ const App = (() => {
     ]);
   }
 
-  // Меню по правой кнопке: на карточке - её действия, на тире - то же, что «⋯»
+  // Меню по правой кнопке: на карточке - её действия, на тире - то же, что «⋯», на доске в списке и в заголовке - меню доски.
+  // Системное меню браузера («Назад», «Обновить», «Печать») не показываем: только в полях ввода и на выделенном тексте
   function setupContextMenus() {
     document.addEventListener('contextmenu', e => {
-      if (tierDragBusy() || UI.top()) return;
       const t = e.target;
-      if (!t.closest || !t.closest('#tiers, #pool-wrap')) return;
-      if (t.isContentEditable && t === document.activeElement) return; // правка названия - обычное меню
+      const editing = t.closest && (t.closest('input, textarea, [contenteditable]') || t.isContentEditable);
+      const selected = window.getSelection && String(window.getSelection()).trim();
+      if (!editing && !selected) e.preventDefault();
+      if (tierDragBusy() || UI.top() || editing || !t.closest) return;
       const at = { getBoundingClientRect: () => ({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY }) };
+      const bl = t.closest('#board-list [data-board]');
+      if (bl) { const b = Store.get().boards.find(x => x.id === bl.dataset.board); if (b) boardMenu(at, b, 'left'); return; }
+      if (t.closest('#board-header')) { boardMenu(at, Store.board(), 'left'); return; }
+      if (!t.closest('#tiers, #pool-wrap')) return;
       const card = t.closest('.card[data-id]');
       if (card) { e.preventDefault(); cardMenu(at, card.dataset.id); return; }
       const row = t.closest('#tiers > .tier');
@@ -675,7 +681,7 @@ const App = (() => {
         it.battles ? h('span', { class: 'muted' }, `рейтинг ${it.rating} · ${it.wins}-${it.losses}`) : null),
       tags.length ? h('div', { class: 'tip-tags' }, tags.map(t => h('span', { class: 'tag', style: { '--c': t.color } }, '#' + t.name))) : null,
       it.note ? h('div', { class: 'tip-note' }, it.note.length > 420 ? it.note.slice(0, 420) + '…' : it.note) : null,
-      it.links.length ? h('div', { class: 'tip-links' }, it.links.slice(0, 4).map(l => { const li = U.linkInfo(l.url); return h('div', null, ic(li.icon), ' ', l.title || li.service); })) : null,
+      it.links.length ? h('div', { class: 'tip-links' }, it.links.slice(0, 4).map(l => { const li = U.linkInfo(l.url); return h('div', null, ic(li.icon), l.title ? h('span', { textContent: l.title }) : h('span', null, li.service)); })) : null,
       h('div', { class: 'tip-hint' }, 'Нажмите, чтобы открыть, или перетащите'));
   }
 
@@ -862,6 +868,9 @@ const App = (() => {
     return host ? host.querySelector('.dropzone') : null;
   }
 
+  // Точка для расчёта места: центр перетаскиваемой карточки (файлы и ссылки - просто курсор)
+  const dragPoint = e => (drag && drag.dx != null ? [e.clientX - drag.dx, e.clientY - drag.dy] : [e.clientX, e.clientY]);
+
   function modelIndex(zoneId, beforeCard) {
     const list = Store.zoneList(Store.board(), zoneId);
     if (!beforeCard) return list.length;
@@ -873,7 +882,9 @@ const App = (() => {
     document.addEventListener('dragstart', e => {
       const c = e.target.closest && e.target.closest('.card[draggable="true"]');
       if (!c || !c.closest('#main')) return;
-      drag = { id: c.dataset.id };
+      const cr = c.getBoundingClientRect();
+      // где курсор относительно центра карточки: место считаем по её центру - как видит глаз
+      drag = { id: c.dataset.id, dx: e.clientX - (cr.left + cr.width / 2), dy: e.clientY - (cr.top + cr.height / 2) };
       e.dataTransfer.effectAllowed = 'move';
       e.dataTransfer.setData('text/x-tier-item', c.dataset.id);
       UI.hideTip();
@@ -897,7 +908,7 @@ const App = (() => {
       if (!zone) { removePlaceholder(); e.dataTransfer.dropEffect = drag ? 'none' : 'copy'; return; }
       zone.classList.add('over');
       e.dataTransfer.dropEffect = drag ? 'move' : 'copy';
-      const before = dropTarget(zone, e.clientX, e.clientY);
+      const before = dropTarget(zone, ...dragPoint(e));
       if (!dropAt || dropAt.zone !== zone || dropAt.before !== before) {
         dropAt = { zone, before };
         showIndicator(zone, before);
@@ -908,7 +919,7 @@ const App = (() => {
       e.preventDefault();
       const zoneEl = zoneAt(e.target) || (drag && dropAt ? dropAt.zone : null);
       const zoneId = zoneEl ? zoneEl.dataset.zone : 'pool';
-      const before = zoneEl ? (dropAt && dropAt.zone === zoneEl ? dropAt.before : dropTarget(zoneEl, e.clientX, e.clientY)) : null;
+      const before = zoneEl ? (dropAt && dropAt.zone === zoneEl ? dropAt.before : dropTarget(zoneEl, ...dragPoint(e))) : null;
       const index = zoneEl ? modelIndex(zoneId, before) : null;
       removePlaceholder();
       document.querySelectorAll('.dropzone.over').forEach(z => z.classList.remove('over'));
