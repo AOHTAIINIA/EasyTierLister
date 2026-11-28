@@ -38,7 +38,7 @@ if (@($need | Where-Object { -not (Test-Path (Join-Path $sdk $_)) }).Count) {
   Remove-Item $tmp, $zip -Recurse -Force
 }
 
-# 2. Иконка в духе Roomy, цвета наоборот: чёрная плитка (радиус 18/64) и три полосы тиров
+# 2. Иконка: чёрная плитка (радиус 18/64) и три полосы тиров
 #    толщиной 6.5 с круглыми концами поверх бледных «дорожек», S полная, A и B короче.
 #    Геометрия в единицах 64×64, та же, что у знака в app/index.html.
 $ico = Join-Path $here 'icon.ico'
@@ -58,7 +58,7 @@ if (-not (Test-Path $ico)) {
     return $pen
   }
   $ink = [System.Drawing.Color]::FromArgb(244, 244, 245)          # белые полосы
-  $track = [System.Drawing.Color]::FromArgb(46, 244, 244, 245)    # бледные «дорожки», как пустая часть кольца у Roomy
+  $track = [System.Drawing.Color]::FromArgb(46, 244, 244, 245)    # бледные «дорожки» под полосами
   $rows = @(@(21, 47), @(32, 38), @(43, 27))                  # y, конец заполненной полосы (начало x=17, дорожка до 47)
   $pngs = @()
   foreach ($s in 256, 128, 64, 48, 32, 24, 16) {
@@ -67,7 +67,7 @@ if (-not (Test-Path $ico)) {
     $g.SmoothingMode = 'AntiAlias'; $g.PixelOffsetMode = 'HighQuality'
     $g.Clear([System.Drawing.Color]::Transparent)
     $k = $s / 64.0
-    # плитка на всю площадь, как у Roomy; на мелких размерах чуть толще штрих для чёткости
+    # плитка на всю площадь; на мелких размерах чуть толще штрих для чёткости
     $tilePath = New-RoundRect 0 0 ($s - 1) ($s - 1) (18 * $k)
     $g.FillPath((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(17, 17, 19))), $tilePath)   # чёрная плитка
     $sw = 6.5 * $k; if ($s -le 24) { $sw = [Math]::Max($sw, 2.2) }

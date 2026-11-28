@@ -331,7 +331,7 @@ namespace TierListApp
                 Microsoft.Web.WebView2.Core.CoreWebView2HostResourceAccessKind.Allow);
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.AreDevToolsEnabled = true;
-            core.Settings.IsZoomControlEnabled = true;
+            core.Settings.IsZoomControlEnabled = false; // масштабом управляет интерфейс (настройка «Масштаб»)
 
             core.NewWindowRequested += delegate (object s, Microsoft.Web.WebView2.Core.CoreWebView2NewWindowRequestedEventArgs a)
             {
@@ -389,6 +389,11 @@ namespace TierListApp
                 reply["error"] = error;
             }
             if (web.CoreWebView2 != null) web.CoreWebView2.PostWebMessageAsString(ser.Serialize(reply));
+        }
+
+        public void SetZoom(double z)
+        {
+            if (web != null) web.ZoomFactor = Math.Max(0.5, Math.Min(2.0, z));
         }
 
         // Вернуть окно на передний план после входа в браузере
@@ -561,6 +566,13 @@ namespace TierListApp
                 case "restart":
                     Program.Restart();
                     return true;
+                case "setZoom":
+                {
+                    object v;
+                    MainForm f = owner as MainForm;
+                    if (f != null && a.TryGetValue("value", out v) && v != null) f.SetZoom(Convert.ToDouble(v, System.Globalization.CultureInfo.InvariantCulture));
+                    return true;
+                }
                 case "googleStatus":
                     return GoogleAuth.Status();
                 case "googleConfig":

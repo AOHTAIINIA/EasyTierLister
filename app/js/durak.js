@@ -1,6 +1,6 @@
 'use strict';
-/* Подкидной дурак против бота. Колода из 24-52 карточек доски (по 4 на достоинство):
-   верхние тиры дают старшие карты, масть в каждой четвёрке подбирается по главному цвету обложки. */
+/* Подкидной дурак против бота или друга. Колода из 24-52 карт (по 4 на достоинство): верхние тиры
+   (или первые карточки доски, пока тиры не заполнены) дают старшие карты, масть подбирается по цвету обложки. */
 const Durak = (() => {
   const { h, ic, G, shuffle, pickRandom } = U;
   const RANKS = ['A', 'K', 'Q', 'J', '10', '9', '8', '7', '6', '5', '4', '3', '2']; // 0 - туз
@@ -36,11 +36,16 @@ const Durak = (() => {
   let wantSize = MAX_CARDS;   // сколько карт в колоде выбрал игрок (ползунок)
 
   /* ================= колода ================= */
+  // Карточки доски по порядку: тиры сверху вниз (в тире слева направо), потом неразобранные
+  const ordered = b => b.tiers.flatMap(t => t.items.filter(id => b.items[id])).concat(b.pool.filter(id => b.items[id]));
+  // byTiers: старшинство по тирам (в каждом тире есть 4 карточки и всего их хватает на колоду);
+  // иначе достоинства идут просто по порядку карточек. Играть можно с любым числом карточек
   function check(b) {
     const counts = b.tiers.map(t => t.items.filter(id => b.items[id]).length);
     const placed = counts.reduce((a, n) => a + n, 0);
-    const short = b.tiers.filter((t, i) => counts[i] < PER_TIER).map(t => t.label);
-    return { ok: placed >= MIN_CARDS && !short.length && b.tiers.length > 0, placed, short, size: rankCount(placed) * PER_TIER };
+    const all = ordered(b).length;
+    const byTiers = b.tiers.length > 0 && placed >= MIN_CARDS && counts.every(n => n >= PER_TIER);
+    return { ok: all > 0, byTiers, placed, all, size: Math.max(MIN_CARDS, rankCount(byTiers ? placed : all) * PER_TIER) };
   }
 
   // Сколько из R достоинств получает каждый тир: минимум одно, остальные - по размеру тира
@@ -62,7 +67,27 @@ const Durak = (() => {
   }
 
   // Группы по 4 карточки на каждое достоинство, от туза к двойке
+  // По порядку: первые четыре карточки - тузы, следующие - короли и т. д.
+  // Если карточек меньше, чем карт, картинки повторяются, но сильная карточка остаётся старшей картой
+  function orderGroups(b, strongest, size) {
+    const list = ordered(b);
+    if (!list.length) return [];
+    const n = Math.max(MIN_CARDS, Math.min(MAX_CARDS, Math.floor(size / PER_TIER) * PER_TIER));
+    let pick = list;
+    if (list.length > n) pick = strongest ? list.slice(0, n) : shuffle(list.slice()).slice(0, n).sort((x, y) => list.indexOf(x) - list.indexOf(y));
+    const where = {};
+    b.tiers.forEach(t => t.items.forEach(id => { where[id] = t.label; }));
+    const groups = [];
+    for (let r = 0; r < n / PER_TIER; r++) {
+      const ids = [];
+      for (let k = 0; k < PER_TIER; k++) ids.push(pick[Math.floor((r * PER_TIER + k) * pick.length / n)]);
+      groups.push({ rank: r, tier: where[ids[0]] || I18n.tr('Не разобрано'), ids });
+    }
+    return groups;
+  }
+
   function buildGroups(b, strongest, size = MAX_CARDS) {
+    if (!check(b).byTiers) return orderGroups(b, strongest, size);
     const tiers = b.tiers.map(t => t.items.filter(id => b.items[id]));
     const placed = tiers.reduce((a, x) => a + x.length, 0);
     const ranks = allocate(tiers.map(t => t.length), rankCount(Math.min(size, placed)));
@@ -351,10 +376,16 @@ const Durak = (() => {
   }
 
   /* ================= интерфейс ================= */
+  const CODE_RE = /^[A-Z2-9]{6}$/;
+  let opponent = 'bot'; // на экране подготовки: 'bot' или 'friend'
+
   function mount(container) {
     const boardId = Store.board().id;
     const board = () => Store.board(boardId);
     let deck = null, game = null, target = null, busy = false, alive = true;
+    // Игра с другом. role 'host' - создал комнату и ведёт партию (он место 0), 'guest' - зашёл по коду.
+    // У гостя game - вид партии от хозяина: своя рука, стол, сколько карт у соперника и в колоде
+    let net = null;
     const timers = new Set();
     // Отложенное действие выполняется, только если партия с тех пор не изменилась
     // (игрок успел нажать «Бито», начал новую игру и т. п.)
@@ -363,12 +394,22 @@ const Durak = (() => {
       const t = setTimeout(() => { timers.delete(t); if (alive && game === g0 && g0 && g0.ver === v0) fn(); }, ms);
       timers.add(t);
     };
+    const isGuest = () => !!net && net.role === 'guest';
 
     const root = h('div', { class: 'dk' });
     container.innerHTML = '';
     container.appendChild(root);
 
-    function item(id) { const b = board(); return (b && b.items[id]) || { id, title: '?' }; }
+    function item(id) {
+      if (isGuest()) { const f = net.faces.get(id); return { id, title: f ? f.t : '' }; }
+      const b = board();
+      return (b && b.items[id]) || { id, title: '?' };
+    }
+    // Картинка карты: у гостя - присланная уменьшенная копия
+    function art(c) {
+      if (isGuest()) { const f = net.faces.get(c.id); return f && f.img ? h('img', { src: f.img, alt: '', draggable: 'false' }) : null; }
+      return Img.forItem(item(c.id));
+    }
 
     // Элемент карты создаётся один раз за партию и дальше только переставляется:
     // картинки не грузятся заново при каждом ходе
@@ -377,12 +418,12 @@ const Durak = (() => {
       let el = cardEls.get(c);
       if (el) return el;
       const it = item(c.id);
-      const img = Img.forItem(it);
+      const img = art(c);
       const corner = pos => h('span', { class: 'dk-corner ' + pos }, h('b', null, RANKS[c.rank]), suitIcon(c.suit));
       el = h('button', { class: 'dk-card', title: it.title || '', onClick: e => onCard(c, e.currentTarget) },
-        h('div', { class: 'dk-art' + (img ? '' : ' empty'), style: img ? null : { '--hue': U.hashHue(it.title || it.id) } }, img || h('span', null, it.title || '')),
+        h('div', { class: 'dk-art' + (img ? '' : ' empty'), style: img ? null : { '--hue': U.hashHue(it.title || it.id) } }, img || h('span', { textContent: it.title || '' })),
         corner('tl'), corner('br'),
-        h('div', { class: 'dk-name' }, it.title || ''));
+        h('div', { class: 'dk-name', textContent: it.title || '' }));
       cardEls.set(c, el);
       return el;
     }
@@ -392,13 +433,14 @@ const Durak = (() => {
       el.className = `dk-card suit-${SUITS[c.suit].tone} ${cls || ''}`;
       return el;
     }
-    // Рубашка: обложка доски, а если её нет - знак приложения. Собирается один раз и копируется
+    // Рубашка: обложка доски (у гостя - присланная), а если её нет - знак приложения. Собирается один раз и копируется
     let backTpl = null;
     function back(cls, count) {
       if (!backTpl) {
-        const b = board();
         backTpl = h('div', { class: 'dk-card dk-back' });
-        if (b && b.cover) { const img = h('img', { alt: '', draggable: 'false' }); Img.attach(img, b.cover); backTpl.classList.add('has-cover'); backTpl.appendChild(img); }
+        const b = isGuest() ? null : board();
+        if (isGuest() && net.back) { backTpl.classList.add('has-cover'); backTpl.appendChild(h('img', { src: net.back, alt: '', draggable: 'false' })); }
+        else if (b && b.cover) { const img = h('img', { alt: '', draggable: 'false' }); Img.attach(img, b.cover); backTpl.classList.add('has-cover'); backTpl.appendChild(img); }
         else { const logo = U.logoMark(); if (logo) backTpl.appendChild(logo); }
       }
       const el = backTpl.cloneNode(true);
@@ -406,8 +448,21 @@ const Durak = (() => {
       if (count != null) el.appendChild(h('span', { class: 'dk-count' }, String(count)));
       return el;
     }
+    const loading = text => h('div', { class: 'empty-state' }, h('div', { class: 'muted' }, text));
+    const seg = (opts, cur, set) => h('div', { class: 'segment small' }, opts.map(([v, label]) =>
+      h('button', { class: v === cur ? 'on' : '', onClick: () => { set(v); renderSetup(); } }, label)));
 
     /* ---------- подготовка ---------- */
+    function joinBox() {
+      const codeInp = h('input', { class: 'input dk-code-input', placeholder: 'Код', maxLength: '6', autocomplete: 'off', spellcheck: 'false',
+        onInput: e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); },
+        onKeydown: e => { if (e.key === 'Enter') join(codeInp.value); } });
+      return h('div', { class: 'dk-friend-col' },
+        h('b', null, 'Войти по коду'),
+        h('span', { class: 'muted small' }, 'Код пришлёт друг, который создал комнату.'),
+        h('div', { class: 'row gap' }, codeInp, h('button', { class: 'btn', onClick: () => join(codeInp.value) }, 'Войти')));
+    }
+
     function renderSetup() {
       const b = board();
       const st = check(b);
@@ -415,10 +470,9 @@ const Durak = (() => {
       if (!st.ok) {
         root.appendChild(h('div', { class: 'empty-state' },
           h('div', { class: 'empty-ic' }, ic(G.bolt)),
-          h('div', { class: 'empty-title' }, 'Для дурака нужно больше карточек'),
-          h('div', { class: 'muted' }, 'Нужно минимум 24 карточки в тирах и минимум 4 карточки в каждом тире.'),
-          h('div', { class: 'muted' }, h('span', null, 'Сейчас в тирах'), ': ' + st.placed + ' / ' + MIN_CARDS),
-          st.short.length ? h('div', { class: 'muted' }, h('span', null, 'Мало карточек в тирах'), ': ' + st.short.join(', ')) : null));
+          h('div', { class: 'empty-title' }, 'Добавьте карточки, чтобы собрать колоду'),
+          h('div', { class: 'muted' }, 'А сыграть колодой друга можно и сейчас: войдите в его комнату по коду.')));
+        root.appendChild(h('div', { class: 'dk-setup card-box' }, h('div', { class: 'dk-friend' }, joinBox())));
         return;
       }
       const size = Math.max(MIN_CARDS, Math.min(wantSize, st.size));
@@ -431,26 +485,35 @@ const Durak = (() => {
         disabled: st.size <= MIN_CARDS,
         onInput: e => { sizeOut.textContent = e.target.value; },
         onChange: e => { wantSize = +e.target.value; renderSetup(); } });
-      const seg = (opts, cur, set) => h('div', { class: 'segment small' }, opts.map(([v, label]) =>
-        h('button', { class: v === cur ? 'on' : '', onClick: () => { set(v); renderSetup(); } }, label)));
+      const friend = opponent === 'friend';
       root.appendChild(h('div', { class: 'dk-setup card-box' },
         h('div', { class: 'side-title' }, 'Дурак'),
-        h('p', { class: 'muted' }, 'Подкидной дурак против бота. Колода собирается из карточек этой доски: верхние тиры становятся старшими картами, а масть подбирается по цвету обложки.'),
+        h('p', { class: 'muted' }, 'Подкидной дурак против бота или друга. Колода собирается из карточек доски: карточки сверху становятся старшими картами, а масть подбирается по цвету обложки.'),
+        h('div', { class: 'field-inline' }, h('span', { class: 'muted' }, 'Соперник'), seg([['bot', 'Бот'], ['friend', 'Друг']], opponent, v => { opponent = v; })),
         h('div', { class: 'dk-size' }, h('span', { class: 'muted' }, 'Карт в колоде'), sizeOut, slider, h('span', { class: 'muted small' }, MIN_CARDS + '-' + st.size)),
         h('div', { class: 'dk-suits' }, SUITS.map((s, i) => h('span', { class: 'dk-suit' }, suitIcon(i), h('span', null, s.name), h('span', { class: 'muted' }, ' · '), h('span', { class: 'muted' }, s.color)))),
-        h('div', { class: 'field-inline dk-level' }, h('span', { class: 'muted' }, 'Бот'), seg(Object.entries(LEVELS).map(([k, v]) => [k, v[0]]), level, v => { level = v; })),
-        h('div', { class: 'muted small' }, LEVELS[level][1]),
+        friend ? null : h('div', { class: 'field-inline dk-level' }, h('span', { class: 'muted' }, 'Бот'), seg(Object.entries(LEVELS).map(([k, v]) => [k, v[0]]), level, v => { level = v; })),
+        friend ? null : h('div', { class: 'muted small' }, LEVELS[level][1]),
         h('div', { class: 'field-inline' }, h('span', { class: 'muted' }, 'Карточки из тира'), seg([[false, 'Случайные'], [true, 'Самые сильные']], pickStrongest, v => { pickStrongest = v; })),
+        st.byTiers ? null : h('div', { class: 'dk-note muted small' }, 'Пока не в каждом тире есть 4 карточки, старшинство идёт по порядку: первые четыре карточки сверху - тузы, следующие - короли и так далее. Когда карточек в тирах хватит, старшие карты дадут верхние тиры.'),
+        st.all < size ? h('div', { class: 'dk-note muted small' }, 'Карточек меньше, чем карт в колоде, поэтому картинки повторяются.') : null,
         h('div', { class: 'dk-map' }, byTier.map(x => h('span', { class: 'chip' }, h('b', null, x.tier), ' → ' + x.ranks.join(' ')))),
-        h('button', { class: 'btn primary big', onClick: () => deal(true, size) }, 'Раздать карты')));
+        friend
+          ? h('div', { class: 'dk-friend' },
+            h('div', { class: 'dk-friend-col' },
+              h('b', null, 'Создать комнату'),
+              h('span', { class: 'muted small' }, 'Колода соберётся из этой доски. Другу придут названия и уменьшенные картинки карт.'),
+              h('button', { class: 'btn primary', onClick: () => createRoom(size) }, 'Создать комнату')),
+            joinBox())
+          : h('button', { class: 'btn primary big', onClick: () => deal(true, size) }, 'Раздать карты')));
     }
 
     async function deal(rebuild, size) {
-      if (busy) return;
-      if (!check(board()).ok) { game = null; render(); return; } // меньше 24 карточек - игра не запускается
+      if (busy || isGuest()) return;
+      if (!check(board()).ok) { game = null; render(); return; }
       busy = true;
       try {
-        if (rebuild || !deck) { root.innerHTML = ''; root.appendChild(h('div', { class: 'empty-state' }, h('div', { class: 'muted' }, 'Собираю колоду…'))); deck = await buildDeck(board(), pickStrongest, size || wantSize); }
+        if (rebuild || !deck) { root.innerHTML = ''; root.appendChild(loading('Собираю колоду…')); deck = await buildDeck(board(), pickStrongest, size || wantSize); }
         if (!alive) return;
         game = newGame(deck.cards);
         target = null; cardEls = new Map(); backTpl = null;
@@ -458,29 +521,180 @@ const Durak = (() => {
       render();
       const top = container.parentElement && container.parentElement.querySelector('.battle-top');
       (top || root).scrollIntoView({ block: 'start' });
-      botTurn();
+      if (net) sendState(); else botTurn();
+    }
+
+    /* ---------- игра с другом ---------- */
+    async function createRoom(size) {
+      if (busy) return;
+      const name = await App.askNickname();
+      if (!name || !alive) return;
+      busy = true;
+      root.innerHTML = '';
+      root.appendChild(loading('Собираю колоду…'));
+      try {
+        deck = await buildDeck(board(), pickStrongest, size);
+        deck.cards.forEach((c, k) => { c.k = k; });
+        const pack = await Online.packDeck(board(), deck.cards);
+        const j = await Online.call('create', { name, deck: pack });
+        if (!alive) { Online.call('leave', { code: j.code, token: j.token }).catch(() => {}); return; }
+        net = { role: 'host', code: j.code, token: j.token, peer: '', online: false };
+        net.conn = Online.connect({ code: j.code, token: j.token }, onNet, onPeer);
+        game = null;
+      } catch (e) {
+        UI.toast(Online.errorText(e), { type: 'error' });
+        net = null;
+      } finally { busy = false; }
+      render();
+    }
+
+    async function join(raw) {
+      if (busy) return;
+      const code = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (!CODE_RE.test(code)) { UI.toast('Код комнаты - 6 букв и цифр'); return; }
+      const name = await App.askNickname();
+      if (!name || !alive) return;
+      busy = true;
+      try {
+        const j = await Online.call('join', { code, name });
+        const d = Online.parseDeck(j.deck);
+        if (!d) throw new Error(I18n.tr('Комната прислала неверную колоду'));
+        if (!alive) { Online.call('leave', { code, token: j.token }).catch(() => {}); return; }
+        net = { role: 'guest', code, token: j.token, peer: Online.cleanName(j.host), online: true, faces: d.faces, back: d.back, cards: d.cards, waiting: false };
+        cardEls = new Map(); backTpl = null; game = null; target = null;
+        net.conn = Online.connect({ code, token: j.token }, onNet, onPeer);
+        net.conn.send({ t: 'hello' }).catch(() => {});
+      } catch (e) {
+        UI.toast(Online.errorText(e), { type: 'error' });
+      } finally { busy = false; }
+      render();
+    }
+
+    function leaveRoom() {
+      if (net && net.conn) net.conn.close();
+      net = null; game = null; target = null; cardEls = new Map(); backTpl = null;
+      render();
+    }
+    async function askLeave() {
+      if (game && !game.result && !(await UI.confirm('Выйти из игры? Партия закончится и у соперника.', { ok: 'Выйти', danger: true }))) return;
+      leaveRoom();
+    }
+
+    // Что видит гость: его рука, стол, сколько карт у соперника и в колоде. Места меняются: гость у себя - игрок 0
+    function viewFor(g, seat) {
+      const K = c => c.k;
+      return {
+        v: g.ver, hand: g.hands[seat].map(K), opp: g.hands[1 - seat].length,
+        table: g.table.map(p => [K(p.a), p.d ? K(p.d) : -1]),
+        deck: g.deck.length, trump: g.trump, trumpCard: K(g.trumpCard), out: g.outCards.length,
+        attacker: g.attacker === seat ? 0 : 1, taking: g.taking, limit: g.limit,
+        result: !g.result ? null : g.result === 'draw' ? 'draw' : ((g.result === 'win') === (seat === 0) ? 'win' : 'lose'),
+      };
+    }
+    function sendState() {
+      if (!net || net.role !== 'host' || !net.peer) return;
+      net.conn.send(game ? { t: 'state', s: viewFor(game, 1) } : { t: 'wait' }).catch(() => {});
+    }
+    // Вид партии от хозяина - в объект, с которым умеют работать правила и отрисовка
+    function fromView(v) {
+      if (!v || !Array.isArray(v.hand) || !Array.isArray(v.table)) return null;
+      const C = k => (Number.isInteger(k) ? net.cards[k] : undefined);
+      const n = x => Math.max(0, Math.min(60, Number.isInteger(x) ? x : 0));
+      const hand = v.hand.map(C);
+      const table = v.table.map(p => ({ a: C(Array.isArray(p) ? p[0] : -1), d: Array.isArray(p) && p[1] >= 0 ? C(p[1]) : null }));
+      const trumpCard = C(v.trumpCard);
+      if (hand.some(c => !c) || table.some(p => !p.a || p.d === undefined) || !trumpCard) return null;
+      const blank = len => Array.from({ length: n(len) }, () => ({}));
+      return {
+        hands: [hand, blank(v.opp)], table, deck: blank(v.deck), trump: Number.isInteger(v.trump) && v.trump >= 0 && v.trump < 4 ? v.trump : trumpCard.suit,
+        trumpCard, outCards: blank(v.out), attacker: v.attacker === 1 ? 1 : 0, taking: !!v.taking, limit: n(v.limit),
+        result: ['win', 'lose', 'draw'].includes(v.result) ? v.result : null, ver: n(v.v) + 0, remote: true,
+      };
+    }
+
+    function onPeer(p) {
+      if (!net) return;
+      if (p) { if (p.name) net.peer = Online.cleanName(p.name); net.online = !!p.online; } else net.online = false;
+      const dot = root.querySelector('.dk-online');
+      if (dot) dot.classList.toggle('on', net.online);
+    }
+    function onNet(m) {
+      if (!net || !alive || !m || typeof m !== 'object') return;
+      if (m.t === 'closed' || m.t === 'left') {
+        const who = net.peer;
+        if (net.conn) net.conn.close();
+        net = null; game = null; target = null;
+        UI.toast(m.t === 'left' && who ? h('span', null, h('span', { textContent: who }), ': ', h('span', null, 'вышел из игры')) : 'Комната закрыта');
+        render();
+        return;
+      }
+      if (net.role === 'host') {
+        if (m.t === 'joined') {
+          net.peer = Online.cleanName(m.name) || '?';
+          net.online = true;
+          UI.toast(h('span', null, h('span', { textContent: net.peer }), ': ', h('span', null, 'в игре')));
+          if (!game) deal(false); else sendState();
+        } else if (m.t === 'hello') sendState();
+        else if (m.t === 'act') applyRemote(m.a);
+      } else if (m.t === 'state') {
+        const g = fromView(m.s);
+        if (!g) return;
+        const was = target ? target.a : null;
+        game = g;
+        target = was ? game.table.find(p => p.a === was && !p.d) || null : null;
+        net.waiting = false;
+        render();
+        autoFinish();
+      } else if (m.t === 'wait') { game = null; render(); }
+    }
+
+    // Ход гостя: хозяин проверяет его своими правилами и присылает новое состояние
+    function applyRemote(a) {
+      const g = game;
+      if (!g || g.result || !a || typeof a !== 'object' || actor(g) !== 1) { sendState(); return; }
+      const c = Number.isInteger(a.k) ? g.hands[1].find(x => x.k === a.k) : null;
+      let ok = false;
+      if (a.t === 'a' && c && g.attacker === 1) ok = attack(g, c);
+      else if (a.t === 'd' && c && g.attacker === 0 && Number.isInteger(a.i)) ok = defend(g, c, g.table[a.i]);
+      else if (a.t === 'take' && g.attacker === 0 && !g.taking) { setTaking(g); ok = true; }
+      else if (a.t === 'pass' && g.attacker === 1 && g.table.length && canEndBout(g)) { endBout(g); ok = true; }
+      if (!ok) { sendState(); return; }
+      if (target && !game.table.includes(target)) target = null;
+      after();
+    }
+    function sendAct(a) {
+      if (!net || net.waiting) return;
+      net.waiting = true;
+      const g0 = game;
+      net.conn.send({ t: 'act', a }).catch(e => { if (net) net.waiting = false; UI.toast(Online.errorText(e), { type: 'error' }); });
+      // ответ не пришёл - разрешаем нажать снова
+      setTimeout(() => { if (net && game === g0) net.waiting = false; }, 6000);
     }
 
     /* ---------- ходы ---------- */
-    const me = 0, bot = 1;
+    const me = 0, opp = 1;
     const myTurnToAttack = () => game && actor(game) === me && game.attacker === me;
-    const myTurnToDefend = () => game && actor(game) === me && game.attacker === bot;
-    const after = () => { render(); botTurn(); };
+    const myTurnToDefend = () => game && actor(game) === me && game.attacker === opp;
+    const after = () => {
+      render();
+      if (!net) botTurn();
+      else { sendState(); autoFinish(); }
+    };
 
     function botTurn() {
-      if (!game || game.result) return;
-      if (actor(game) !== bot) { autoFinish(); return; }
-      later(() => { if (autoStep(game, bot, level)) after(); else { render(); autoFinish(); } }, 650);
+      if (net || !game || game.result) return;
+      if (actor(game) !== opp) { autoFinish(); return; }
+      later(() => { if (autoStep(game, opp, level)) after(); else { render(); autoFinish(); } }, 650);
     }
 
     // мне подкинуть нечего: заканчиваем ход сами, чтобы не нажимать лишний раз
     function autoFinish() {
       if (!myTurnToAttack() || !game.table.length || game.hands[me].some(c => canAttack(game, c))) return;
-      if (canEndBout(game)) later(() => { endBout(game); after(); }, 700);
+      if (canEndBout(game)) later(done, 700);
     }
 
     // Подсказки словами - только на самом лёгком уровне; на остальных всё видно по подсветке карт и кнопкам
-    const hints = () => level === 'easy';
+    const hints = () => level === 'easy' && !net;
     function refuse(el, text) {
       if (hints() || U.motion() !== 'full') { UI.toast(text); return; }
       el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); // карта коротко дрогнет
@@ -494,51 +708,81 @@ const Durak = (() => {
       if (pair && !pair.d && myTurnToDefend()) { target = pair; render(); }
     }
     function play(c, el) {
+      if (isGuest() && net.waiting) return;
       if (myTurnToAttack()) {
-        if (!attack(game, c)) { refuse(el, game.table.length ? 'Подкинуть можно только карту того же достоинства, что на столе' : 'Сейчас так нельзя'); return; }
+        if (!canAttack(game, c)) { refuse(el, game.table.length ? 'Подкинуть можно только карту того же достоинства, что на столе' : 'Сейчас так нельзя'); return; }
+        if (isGuest()) { sendAct({ t: 'a', k: c.k }); return; }
+        attack(game, c);
         after(); return;
       }
       if (myTurnToDefend()) {
         const pair = (target && !target.d && game.table.includes(target)) ? target : game.table.find(p => !p.d);
-        if (!defend(game, c, pair)) { refuse(el, 'Этой картой не побить'); return; }
+        if (game.taking || !pair || !beats(c, pair.a, game.trump)) { refuse(el, 'Этой картой не побить'); return; }
+        if (isGuest()) { sendAct({ t: 'd', k: c.k, i: game.table.indexOf(pair) }); return; }
+        defend(game, c, pair);
         target = null;
         after();
       }
     }
-    function done() { // «Бито» или «Забирай» (бот берёт)
+    function done() { // «Бито» или «Забирай»
       if (!myTurnToAttack() || !game.table.length || !canEndBout(game)) return;
+      if (isGuest()) { sendAct({ t: 'pass' }); return; }
       endBout(game);
       after();
     }
     function take() {
-      if (!myTurnToDefend()) return;
+      if (!myTurnToDefend() || game.taking) return;
+      if (isGuest()) { sendAct({ t: 'take' }); return; }
       setTaking(game);
       after();
     }
     const reset = () => { game = null; render(); };
 
     /* ---------- отрисовка ---------- */
+    function renderRoom() {
+      if (net.role === 'host') {
+        root.appendChild(h('div', { class: 'dk-setup card-box dk-room' },
+          h('div', { class: 'side-title' }, 'Игра с другом'),
+          h('p', { class: 'muted' }, 'Отправьте этот код другу. Он открывает «Дурак», выбирает соперника «Друг» и вводит код.'),
+          h('div', { class: 'dk-code', textContent: net.code }),
+          h('div', { class: 'row gap wrap' },
+            h('button', { class: 'btn', onClick: () => { U.copyText(net.code).then(() => UI.toast('Код скопирован')).catch(() => UI.toast(net.code)); } }, ic(G.copy), ' Скопировать код'),
+            h('button', { class: 'btn ghost', onClick: leaveRoom }, 'Отмена')),
+          h('div', { class: 'muted small' }, 'Ждём соперника…')));
+      } else {
+        root.appendChild(h('div', { class: 'dk-setup card-box dk-room' },
+          h('div', { class: 'side-title' }, 'Игра с другом'),
+          h('p', null, h('span', { class: 'muted' }, 'Соперник'), ': ', h('b', { textContent: net.peer || '?' })),
+          h('div', { class: 'muted' }, 'Ждём, когда соперник раздаст карты…'),
+          h('div', { class: 'row gap wrap' }, h('button', { class: 'btn ghost', onClick: leaveRoom }, 'Выйти'))));
+      }
+    }
+
     function render() {
       if (!alive) return;
-      if (!game) { renderSetup(); return; }
-      const g = game;
       root.innerHTML = '';
+      if (!game) { if (net) renderRoom(); else renderSetup(); return; }
+      const g = game;
       let status, actionsEl = [];
       if (g.result) status = g.result === 'win' ? 'Вы выиграли!' : g.result === 'lose' ? 'Вы остались в дураках' : 'Ничья';
       else if (myTurnToAttack()) {
-        status = !g.table.length ? 'Ваш ход: выберите карту' : g.taking ? 'Бот берёт. Можно подкинуть ещё' : 'Бот отбился. Подкиньте карту или нажмите «Бито»';
+        status = !g.table.length ? 'Ваш ход: выберите карту' : g.taking ? 'Соперник берёт. Можно подкинуть ещё' : 'Соперник отбился. Подкиньте карту или нажмите «Бито»';
         if (g.table.length) actionsEl.push(h('button', { class: 'btn primary', onClick: done }, g.taking ? 'Забирай' : 'Бито'));
       } else if (myTurnToDefend()) {
         status = 'Отбивайтесь или нажмите «Беру»';
-        actionsEl.push(h('button', { class: 'btn', onClick: take }, 'Беру'));
-      } else status = 'Бот думает…';
-      if (!g.result && !hints()) status = null; // итог партии показываем всегда, пояснения - только новичкам
+        if (!g.taking) actionsEl.push(h('button', { class: 'btn', onClick: take }, 'Беру'));
+      } else status = net ? 'Ход соперника' : 'Бот думает…';
+      // итог партии показываем всегда; пояснения - новичкам, а в игре с другом - короткое «чей ход»
+      if (!g.result && !hints()) status = net ? (actor(g) === me ? 'Ваш ход' : 'Ход соперника') : null;
 
-      const playable = c => (myTurnToAttack() ? canAttack(g, c) : myTurnToDefend() ? g.table.some(p => !p.d && beats(c, p.a, g.trump)) : false);
+      const playable = c => (myTurnToAttack() ? canAttack(g, c) : myTurnToDefend() ? !g.taking && g.table.some(p => !p.d && beats(c, p.a, g.trump)) : false);
 
-      const botHand = h('div', { class: 'dk-bot' },
-        h('div', { class: 'dk-backs' }, g.hands[bot].slice(0, 12).map(() => back('mini'))),
-        h('span', { class: 'muted small' }, h('span', null, 'Бот'), ' · ', h('span', null, LEVELS[level][0]), ': ' + g.hands[bot].length));
+      const who = net
+        ? [h('i', { class: 'dk-online' + (net.online ? ' on' : ''), title: 'В сети' }), h('span', { textContent: net.peer || '?' })]
+        : [h('span', null, 'Бот'), ' · ', h('span', null, LEVELS[level][0])];
+      const oppHand = h('div', { class: 'dk-bot' },
+        h('div', { class: 'dk-backs' }, g.hands[opp].slice(0, 12).map(() => back('mini'))),
+        h('span', { class: 'muted small dk-who' }, who, ': ' + g.hands[opp].length));
 
       // колода: козырь лежит поперёк под стопкой, на стопке - сколько карт осталось
       const deckBox = h('div', { class: 'dk-deck' },
@@ -554,12 +798,20 @@ const Durak = (() => {
 
       const hand = h('div', { class: 'dk-hand' }, g.hands[me].map(c => placed(c, playable(c) ? 'ok' : 'dim')));
 
+      let tail;
+      if (!net) {
+        tail = g.result ? [h('button', { class: 'btn primary', onClick: () => deal(false) }, 'Сыграть ещё'), h('button', { class: 'btn', onClick: reset }, 'Сменить колоду')]
+          : h('button', { class: 'btn ghost', onClick: reset }, 'Новая игра');
+      } else if (g.result && net.role === 'host') {
+        tail = [h('button', { class: 'btn primary', onClick: () => deal(false) }, 'Сыграть ещё'), h('button', { class: 'btn ghost', onClick: leaveRoom }, 'Выйти')];
+      } else if (g.result) {
+        tail = [h('span', { class: 'muted small' }, 'Новую партию начнёт соперник'), h('button', { class: 'btn ghost', onClick: leaveRoom }, 'Выйти')];
+      } else tail = h('button', { class: 'btn ghost', onClick: askLeave }, 'Выйти');
+
       root.append(
-        botHand,
+        oppHand,
         h('div', { class: 'dk-mid' }, deckBox, table),
-        h('div', { class: 'dk-bar' }, status ? h('span', { class: 'dk-status' + (g.result ? ' end' : '') }, status) : null, info, h('div', { class: 'spacer' }), actionsEl,
-          g.result ? [h('button', { class: 'btn primary', onClick: () => deal(false) }, 'Сыграть ещё'), h('button', { class: 'btn', onClick: reset }, 'Сменить колоду')]
-            : h('button', { class: 'btn ghost', onClick: reset }, 'Новая игра')),
+        h('div', { class: 'dk-bar' }, status ? h('span', { class: 'dk-status' + (g.result ? ' end' : '') }, status) : null, info, h('div', { class: 'spacer' }), actionsEl, tail),
         hand);
     }
 
@@ -573,9 +825,18 @@ const Durak = (() => {
     }
 
     render();
-    return { onKey, destroy: () => { alive = false; timers.forEach(clearTimeout); container.innerHTML = ''; } };
+    return {
+      onKey,
+      destroy: () => {
+        alive = false;
+        timers.forEach(clearTimeout);
+        if (net && net.conn) net.conn.close();
+        net = null;
+        container.innerHTML = '';
+      },
+    };
   }
 
   // mount - для «Битвы»; остальное нужно автотестам движка
-  return { mount, newGame, autoStep, beats, allocate, buildDeck };
+  return { mount, newGame, autoStep, beats, allocate, buildDeck, check, buildGroups };
 })();

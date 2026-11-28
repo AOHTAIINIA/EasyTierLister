@@ -216,6 +216,41 @@ const U = (() => {
     return x % 360;
   }
 
+  // Относительная яркость цвета (WCAG) или null, если это не #rrggbb
+  function luminance(hex) {
+    const m = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})/i.exec(hex || '');
+    if (!m) return null;
+    const [r, g, b] = [m[1], m[2], m[3]].map(x => { const v = parseInt(x, 16) / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+  const INK_DARK = '#15161c', INK_LIGHT = '#ffffff';
+  const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  // Цвет текста для набора плашек (тиры доски): если один цвет читается на всех (контраст от 3:1, как для крупного
+  // жирного текста), он и берётся для всех - без «одна цифра чёрная, остальные белые». Иначе - лучший для каждой
+  function inkFor(colors) {
+    const ls = colors.map(luminance);
+    const known = ls.filter(l => l != null);
+    const lDark = luminance(INK_DARK);
+    const worst = ink => (known.length ? Math.min(...known.map(l => ratio(l, ink))) : 21);
+    const d = worst(lDark), w = worst(1);
+    const shared = d >= 3 || w >= 3 ? (d >= w ? INK_DARK : INK_LIGHT) : null;
+    return ls.map(l => shared || (l == null ? INK_DARK : ratio(l, lDark) >= ratio(l, 1) ? INK_DARK : INK_LIGHT));
+  }
+
+  // Скопировать текст в буфер обмена (запасной способ - для старых WebView и Telegram)
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return; } catch (e) { /* ниже - запасной способ */ }
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    if (!ok) throw new Error('copy');
+  }
+
+  // Открыт ли сейчас системный выбор цвета у поля внутри root (перерисовка root его бы закрыла)
+  const pickingColor = root => { const a = document.activeElement; return !!(a && a.type === 'color' && root.contains(a)); };
+
   // Читаемый цвет текста поверх фона
   function contrastText(hex) {
     const m = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})/i.exec(hex || '');
@@ -224,7 +259,7 @@ const U = (() => {
     return (r * 299 + g * 587 + b * 114) / 1000 > 140 ? '#15161c' : '#ffffff';
   }
 
-  // Иконки шрифта Segoe Fluent Icons / Segoe MDL2 Assets (как в Roomy)
+  // Иконки шрифта Segoe Fluent Icons / Segoe MDL2 Assets
   const G = {
     add: '', close: '', more: '', settings: '', search: '', del: '', edit: '',
     link: '', tag: '', cloud: '', sync: '', help: '', back: '', fwd: '',
@@ -240,6 +275,6 @@ const U = (() => {
   return {
     h, append, uid, safeUrl, validImgId, shuffle, pickRandom, motion, isActivation, logoMark, norm, clamp, debounce, linkInfo, youtubeId, isUrl, isImageUrl, titleFromUrl,
     levenshtein, download, pickFiles, blobToDataURL, dataURLToBlob, fmtBytes, fmtTime, plural, hashHue,
-    contrastText, isTyping, G, ic, BOARD_ICONS, boardIcon, boardIconKey,
+    contrastText, inkFor, pickingColor, copyText, isTyping, G, ic, BOARD_ICONS, boardIcon, boardIconKey,
   };
 })();

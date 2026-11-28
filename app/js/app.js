@@ -4,7 +4,7 @@ const App = (() => {
   const { h, ic, G } = U;
   const $ = s => document.querySelector(s);
 
-  const APP_VERSION = '1.53';
+  const APP_VERSION = '1.69';
   const BOT_URL = 'https://t.me/EasyTierLister_bot';
   const RELEASES_URL = Privacy.REPO + '/releases/latest';
 
@@ -50,7 +50,26 @@ const App = (() => {
     ember: { name: 'Угли', css: 'radial-gradient(1000px 600px at 50% 120%, rgba(255,90,30,.35), transparent 60%), radial-gradient(800px 500px at 0% 0%, rgba(255,180,60,.12), transparent 60%)' },
     grid: { name: 'Сетка', css: 'linear-gradient(rgba(140,130,255,.10) 1px, transparent 1px), linear-gradient(90deg, rgba(140,130,255,.10) 1px, transparent 1px), radial-gradient(900px 600px at 50% 0%, rgba(124,92,255,.25), transparent 70%)', size: '32px 32px, 32px 32px, auto' },
     dots: { name: 'Точки', css: 'radial-gradient(rgba(255,255,255,.10) 1.2px, transparent 1.4px), radial-gradient(1000px 700px at 100% 0%, rgba(255,100,150,.2), transparent 60%)', size: '18px 18px, auto' },
+    custom: { name: 'Свой', css: 'none' },
   };
+  // Свой фон: вид, два цвета, угол, яркость и узор. Цвета проверяются: в CSS попадает только #rrggbb
+  const CUSTOM_BG = { kind: 'glow', c1: '#7c5cff', c2: '#00c8be', angle: 135, strength: 0.6, pattern: 'none' };
+  const HEX6 = /^#[\da-f]{6}$/i;
+  const rgba = (hex, a) => `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${Math.round(a * 100) / 100})`;
+  function customBg(cu) {
+    const c = Object.assign({}, CUSTOM_BG, cu || {});
+    const c1 = HEX6.test(c.c1) ? c.c1 : CUSTOM_BG.c1, c2 = HEX6.test(c.c2) ? c.c2 : CUSTOM_BG.c2;
+    const k = U.clamp(+c.strength || CUSTOM_BG.strength, 0.1, 1), ang = Math.round(+c.angle || 0) % 360;
+    const layers = [], sizes = [];
+    if (c.pattern === 'grid') { layers.push('linear-gradient(rgba(127,127,127,.13) 1px, transparent 1px)', 'linear-gradient(90deg, rgba(127,127,127,.13) 1px, transparent 1px)'); sizes.push('32px 32px', '32px 32px'); }
+    else if (c.pattern === 'dots') { layers.push('radial-gradient(rgba(127,127,127,.25) 1.2px, transparent 1.4px)'); sizes.push('18px 18px'); }
+    if (c.kind === 'linear') layers.push(`linear-gradient(${ang}deg, ${rgba(c1, k)}, ${rgba(c2, k)})`);
+    else if (c.kind === 'radial') layers.push(`radial-gradient(130% 100% at 50% 0%, ${rgba(c1, k)}, ${rgba(c2, k * 0.5)} 70%, transparent)`);
+    else layers.push(`radial-gradient(1100px 700px at 0% 0%, ${rgba(c1, k * 0.75)}, transparent 60%)`, `radial-gradient(1000px 700px at 100% 100%, ${rgba(c2, k * 0.6)}, transparent 60%)`);
+    while (sizes.length < layers.length) sizes.push('auto');
+    return { css: layers.join(', '), size: sizes.join(', ') };
+  }
+  const bgLayer = bg => (bg.preset === 'custom' ? customBg(bg.custom) : (BG_PRESETS[bg.preset] || BG_PRESETS.none));
 
   /* ================= Рендер ================= */
   // Пока открыт редактор карточки, доска за ним не перерисовывается (картинки не мигают при наборе текста):
@@ -310,7 +329,7 @@ const App = (() => {
       imgEl.style.transform = bg.blur ? 'scale(1.06)' : '';
       shade.style.opacity = String(bg.dim == null ? 0.6 : bg.dim);
     } else {
-      const p = BG_PRESETS[bg.preset] || BG_PRESETS.none;
+      const p = bgLayer(bg);
       imgEl.style.backgroundImage = p.css;
       imgEl.style.backgroundSize = p.size || '';
       imgEl.style.backgroundPosition = '';
@@ -403,21 +422,20 @@ const App = (() => {
     const tid = t.id;
     c = { label: null, labelText: null, color: null };
     c.count = h('span', { class: 'tl-count' });
-    c.labelBox = h('div', { class: 'tier-label' }, c.count);
+    c.labelBox = h('div', { class: 'tier-label', title: 'Перетащите, чтобы поменять тиры местами' }, c.count);
     c.zone = h('div', { class: 'tier-items dropzone', dataset: { zone: tid } });
-    c.up = h('button', { class: 'icon-btn sm', title: 'Выше', onClick: () => Store.moveTier(tid, -1) }, ic(G.up));
-    c.down = h('button', { class: 'icon-btn sm', title: 'Ниже', onClick: () => Store.moveTier(tid, 1) }, ic(G.down));
     const menuBtn = h('button', { class: 'icon-btn sm', title: 'Настройки тира', onClick: e => { const x = Store.board().tiers.find(q => q.id === tid); if (x) tierMenu(e.currentTarget, x); } }, ic(G.more));
-    c.el = h('div', { class: 'tier', dataset: { tier: tid } }, c.labelBox, c.zone, h('div', { class: 'tier-tools' }, c.up, menuBtn, c.down));
+    c.el = h('div', { class: 'tier', dataset: { tier: tid } }, c.labelBox, c.zone, h('div', { class: 'tier-tools', title: 'Перетащите, чтобы поменять тиры местами' }, menuBtn));
     tierCache.set(tid, c);
     return c;
   }
 
-  function updateTierRow(c, t, i, n) {
-    if (c.color !== t.color) {
+  function updateTierRow(c, t, i, n, ink) {
+    if (c.color !== t.color || c.ink !== ink) {
       c.el.style.setProperty('--tc', t.color);
-      c.el.style.setProperty('--tfg', U.contrastText(t.color));
+      c.el.style.setProperty('--tfg', ink);
       c.color = t.color;
+      c.ink = ink;
     }
     if (c.labelText !== t.label && !(c.label && c.label === document.activeElement)) {
       const tid = t.id;
@@ -427,16 +445,15 @@ const App = (() => {
       c.labelText = t.label;
     }
     c.count.textContent = t.items.length ? String(t.items.length) : '';
-    c.up.disabled = i === 0;
-    c.down.disabled = i === n - 1;
   }
 
   function renderTiers(b) {
     const wrap = $('#tiers');
     if (!addTierBtn) addTierBtn = h('button', { class: 'add-tier', onClick: () => Store.addTier() }, ic(G.add), ' Добавить тир');
+    const inks = U.inkFor(b.tiers.map(t => t.color));
     const rows = b.tiers.map((t, i) => {
       const c = ensureTierRow(t);
-      updateTierRow(c, t, i, b.tiers.length);
+      updateTierRow(c, t, i, b.tiers.length, inks[i]);
       reconcile(c.zone, t.items.filter(id => b.items[id]).map(id => getCard(b.items[id])));
       return c.el;
     });
@@ -453,11 +470,139 @@ const App = (() => {
       'sep',
       { icon: G.edit, label: 'Переименовать', onClick: async () => { const v = await UI.prompt('Название тира', t.label, { title: 'Тир' }); if (v != null) Store.updateTier(t.id, { label: v.trim() || '?' }); } },
       { icon: G.add, label: 'Вставить тир ниже', onClick: () => Store.addTier(I18n.t('Новый'), t.id) },
+      { icon: G.up, label: 'Выше', disabled: Store.board().tiers[0] === t, onClick: () => Store.moveTier(t.id, -1) },
+      { icon: G.down, label: 'Ниже', disabled: Store.board().tiers[Store.board().tiers.length - 1] === t, onClick: () => Store.moveTier(t.id, 1) },
       { icon: G.bolt, label: 'Битва внутри тира', disabled: t.items.length < 2, onClick: () => openBattle(t.items.slice(), 'Тир ' + t.label) },
       { icon: G.download, label: 'Вернуть карточки в неразобранное', disabled: !t.items.length, onClick: () => Store.clearTier(t.id) },
       'sep',
       { icon: G.del, label: 'Удалить тир', danger: true, onClick: () => { Store.deleteTier(t.id); UI.toast('Тир удалён, карточки перенесены в неразобранное', { action: { label: 'Отменить', fn: () => Store.undo() } }); } },
     ]);
+  }
+
+  function cardMenu(anchor, id) {
+    const b = Store.board();
+    const it = b.items[id];
+    if (!it) return;
+    const loc = Store.locate(b, id);
+    const inks = U.inkFor(b.tiers.map(t => t.color));
+    const moveTo = zone => () => Store.moveItem(id, zone, null);
+    UI.menu(anchor, [
+      { icon: G.edit, label: 'Открыть', onClick: () => openItem(id) },
+      { header: 'Переместить' },
+      { el: h('div', { class: 'tier-pick menu-tiers' },
+        b.tiers.map((t, ti) => h('button', { class: 'tp' + (loc && loc.zone === t.id ? ' on' : ''), style: { '--c': t.color, '--fg': inks[ti] }, onClick: () => { UI.closeMenu(); moveTo(t.id)(); } }, t.label)),
+        h('button', { class: 'tp pool' + (loc && loc.zone === 'pool' ? ' on' : ''), onClick: () => { UI.closeMenu(); moveTo('pool')(); } }, 'Не разобрано')) },
+      'sep',
+      { icon: G.copy, label: 'Дублировать', onClick: () => Store.duplicateItem(id) },
+      { icon: G.del, label: 'Удалить карточку', danger: true, onClick: () => { Store.deleteItems([id]); UI.toast('Карточка удалена', { action: { label: 'Отменить', fn: () => Store.undo() } }); } },
+    ]);
+  }
+
+  // Меню по правой кнопке: на карточке - её действия, на тире - то же, что «⋯»
+  function setupContextMenus() {
+    document.addEventListener('contextmenu', e => {
+      if (tierDragBusy() || UI.top()) return;
+      const t = e.target;
+      if (!t.closest || !t.closest('#tiers, #pool-wrap')) return;
+      if (t.isContentEditable && t === document.activeElement) return; // правка названия - обычное меню
+      const at = { getBoundingClientRect: () => ({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY }) };
+      const card = t.closest('.card[data-id]');
+      if (card) { e.preventDefault(); cardMenu(at, card.dataset.id); return; }
+      const row = t.closest('#tiers > .tier');
+      if (row) {
+        const x = Store.board().tiers.find(q => q.id === row.dataset.tier);
+        if (x) { e.preventDefault(); tierMenu(at, x); }
+      }
+    });
+  }
+
+  /* ---------- перетаскивание тиров за плашку (мышью сразу, пальцем - после короткого удержания) ---------- */
+  let tierDrag = null;
+  const tierDragBusy = () => !!tierDrag;
+  function setupTierDrag() {
+    const tierRows = () => [...document.querySelectorAll('#tiers > .tier')];
+    let line = null, scrollRaf = 0, lastY = 0;
+    function start() {
+      const d = tierDrag;
+      d.active = true;
+      const ae = document.activeElement;
+      if (ae && d.el.contains(ae)) ae.blur();
+      if (window.getSelection) window.getSelection().removeAllRanges();
+      d.el.classList.add('tier-lifted');
+      document.body.classList.add('tier-dragging');
+      UI.hideTip();
+      if (!line) { line = h('div', { class: 'tier-drop-line' }); document.body.appendChild(line); }
+      autoScroll();
+    }
+    function place(y) {
+      const d = tierDrag;
+      lastY = y;
+      const scroller = $('#board-scroll');
+      d.el.style.transform = `translateY(${y - d.startY + (scroller.scrollTop - d.startScroll)}px)`;
+      const others = tierRows().filter(x => x !== d.el);
+      let idx = others.length;
+      for (let i = 0; i < others.length; i++) { const r = others[i].getBoundingClientRect(); if (y < r.top + r.height / 2) { idx = i; break; } }
+      d.index = idx;
+      const wr = $('#tiers').getBoundingClientRect();
+      const ly = others[idx] ? others[idx].getBoundingClientRect().top - 6 : (others.length ? others[others.length - 1].getBoundingClientRect().bottom + 4 : wr.top);
+      Object.assign(line.style, { left: Math.round(wr.left) + 'px', width: Math.round(wr.width) + 'px', top: Math.round(ly) + 'px' });
+      line.classList.add('on');
+    }
+    // у верхнего и нижнего края доска сама прокручивается
+    function autoScroll() {
+      cancelAnimationFrame(scrollRaf);
+      const step = () => {
+        if (!tierDrag || !tierDrag.active) return;
+        const sc = $('#board-scroll'), r = sc.getBoundingClientRect();
+        const v = lastY < r.top + 60 ? -12 : lastY > r.bottom - 60 ? 12 : 0;
+        if (v) { sc.scrollTop += v; place(lastY); }
+        scrollRaf = requestAnimationFrame(step);
+      };
+      scrollRaf = requestAnimationFrame(step);
+    }
+    function finish(commit) {
+      const d = tierDrag;
+      if (!d) return;
+      tierDrag = null;
+      clearTimeout(d.timer);
+      cancelAnimationFrame(scrollRaf);
+      if (!d.active) return;
+      d.el.classList.remove('tier-lifted');
+      d.el.style.transform = '';
+      document.body.classList.remove('tier-dragging');
+      if (line) line.classList.remove('on');
+      const from = Store.board().tiers.findIndex(t => t.id === d.tier);
+      if (commit && d.index != null && d.index !== from) Store.moveTierTo(d.tier, d.index);
+    }
+    document.addEventListener('pointerdown', e => {
+      if (e.button !== 0 || tierDrag || UI.top()) return;
+      const grip = e.target.closest && e.target.closest('#tiers > .tier > .tier-label, #tiers > .tier > .tier-tools');
+      if (!grip || e.target.closest('button')) return;
+      const el = grip.parentElement;
+      tierDrag = { tier: el.dataset.tier, el, startY: e.clientY, startX: e.clientX, startScroll: $('#board-scroll').scrollTop, active: false, index: null, touch: e.pointerType !== 'mouse' };
+      lastY = e.clientY;
+      // пальцем: удержание ~0.3 с, чтобы обычная прокрутка доски не превращалась в перетаскивание
+      if (tierDrag.touch) tierDrag.timer = setTimeout(() => { if (tierDrag && !tierDrag.active) { start(); place(lastY); if (navigator.vibrate) navigator.vibrate(10); } }, 300);
+    });
+    document.addEventListener('pointermove', e => {
+      const d = tierDrag;
+      if (!d) return;
+      lastY = e.clientY;
+      if (!d.active) {
+        const moved = Math.abs(e.clientY - d.startY) > 6 || Math.abs(e.clientX - d.startX) > 6;
+        if (!moved) return;
+        if (d.touch) { finish(false); return; } // палец сдвинулся раньше - это прокрутка
+        start();
+      }
+      e.preventDefault();
+      place(e.clientY);
+    });
+    document.addEventListener('touchmove', e => { if (tierDrag && tierDrag.active) e.preventDefault(); }, { passive: false });
+    document.addEventListener('pointerup', () => finish(true));
+    document.addEventListener('pointercancel', () => finish(false));
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && tierDrag) finish(false); }, true);
+    // после перетаскивания мышью отпускание не должно ставить курсор в название тира
+    document.addEventListener('selectstart', e => { if (tierDrag && tierDrag.active) e.preventDefault(); });
   }
 
   function renderPool(b) {
@@ -681,15 +826,30 @@ const App = (() => {
   function hideIndicator() { if (indicator) indicator.classList.remove('on'); dropAt = null; }
   const removePlaceholder = hideIndicator;
 
+  // Перед какой карточкой вставить: ряд ищем с запасом по высоте (промежуток между рядами относится к ряду выше),
+  // в ряду - по середине карточки (в арабском начало справа). null - в конец
   function dropTarget(zone, x, y) {
     const rtl = isRtl();
+    const rows = [];
     for (const c of visibleCards(zone)) {
       const r = c.getBoundingClientRect();
-      if (y < r.top) return c;
-      // курсор над первой половиной карточки (в арабском первая половина справа)
-      if (y <= r.bottom && (x < r.left + r.width / 2) !== rtl) return c;
+      let row = rows.find(q => Math.abs(q.top - r.top) < 4);
+      if (!row) { row = { top: r.top, bottom: r.bottom, cards: [] }; rows.push(row); }
+      row.cards.push({ c, r });
     }
-    return null;
+    const ri = rows.findIndex(q => y < q.bottom + 8);
+    if (ri < 0) return null;
+    for (const { c, r } of rows[ri].cards) if ((x < r.left + r.width / 2) !== rtl) return c;
+    return rows[ri + 1] ? rows[ri + 1].cards[0].c : null;
+  }
+
+  // Зона под курсором: сама зона, а если курсор на плашке тира, его кнопках или рамке - зона этого тира
+  function zoneAt(target) {
+    if (!target || !target.closest) return null;
+    const z = target.closest('.dropzone');
+    if (z) return z;
+    const host = target.closest('#tiers > .tier, #pool-wrap');
+    return host ? host.querySelector('.dropzone') : null;
   }
 
   function modelIndex(zoneId, beforeCard) {
@@ -719,8 +879,10 @@ const App = (() => {
     });
     document.addEventListener('dragover', e => {
       if (UI.top()) { e.preventDefault(); e.dataTransfer.dropEffect = 'none'; return; }
-      const zone = e.target.closest && e.target.closest('.dropzone');
+      const zone = zoneAt(e.target);
       e.preventDefault();
+      // в промежутке между тирами карточка не «отскакивает»: остаётся последнее показанное место
+      if (!zone && drag && dropAt && e.target.closest && e.target.closest('#board-scroll')) { e.dataTransfer.dropEffect = 'move'; return; }
       document.querySelectorAll('.dropzone.over').forEach(z => { if (z !== zone) z.classList.remove('over'); });
       if (!zone) { removePlaceholder(); e.dataTransfer.dropEffect = drag ? 'none' : 'copy'; return; }
       zone.classList.add('over');
@@ -734,7 +896,7 @@ const App = (() => {
     document.addEventListener('drop', async e => {
       if (UI.top()) { e.preventDefault(); return; }
       e.preventDefault();
-      const zoneEl = e.target.closest && e.target.closest('.dropzone');
+      const zoneEl = zoneAt(e.target) || (drag && dropAt ? dropAt.zone : null);
       const zoneId = zoneEl ? zoneEl.dataset.zone : 'pool';
       const before = zoneEl ? (dropAt && dropAt.zone === zoneEl ? dropAt.before : dropTarget(zoneEl, e.clientX, e.clientY)) : null;
       const index = zoneEl ? modelIndex(zoneId, before) : null;
@@ -867,11 +1029,19 @@ const App = (() => {
     const it = get();
 
     const imgBox = h('div', { class: 'im-image', tabindex: '0', title: 'Кликните и нажмите Ctrl+V, или перетащите картинку' });
+    const previewDots = h('div', { class: 'tag-dots im-dots' });
+    function renderDots() {
+      const cur = get();
+      previewDots.innerHTML = '';
+      if (cur) cur.tags.forEach(tid => { const t = Store.tag(tid); if (t) previewDots.appendChild(h('i', { style: { background: t.color }, title: '#' + t.name })); });
+    }
     function renderImg() {
       imgBox.innerHTML = '';
       const cur = get();
       if (cur && (cur.image || cur.imageUrl)) { const img = h('img', { alt: '' }); Img.attach(img, cur.image, cur.imageUrl); imgBox.appendChild(img); }
       else imgBox.appendChild(h('div', { class: 'im-ph' }, h('div', { class: 'big' }, ic(G.pic)), h('div', null, h('b', null, 'Ctrl+V'), ': вставить картинку'), h('div', { class: 'muted small' }, 'или перетащите файл сюда')));
+      renderDots();
+      imgBox.appendChild(previewDots);
     }
     async function setImageFile(file) {
       try { const imgId = await Img.save(file); Store.updateItem(id, { image: imgId, imageUrl: null }); renderImg(); }
@@ -895,8 +1065,9 @@ const App = (() => {
       tierRow.innerHTML = '';
       const bb = Store.board();
       const loc = Store.locate(bb, id);
-      bb.tiers.forEach(t => tierRow.appendChild(h('button', {
-        class: 'tp' + (loc && loc.zone === t.id ? ' on' : ''), style: { '--c': t.color, '--fg': U.contrastText(t.color) },
+      const inks = U.inkFor(bb.tiers.map(t => t.color));
+      bb.tiers.forEach((t, ti) => tierRow.appendChild(h('button', {
+        class: 'tp' + (loc && loc.zone === t.id ? ' on' : ''), style: { '--c': t.color, '--fg': inks[ti] },
         onClick: () => { Store.moveItem(id, t.id, null); renderTierRow(); },
       }, t.label)));
       tierRow.appendChild(h('button', { class: 'tp pool' + (loc && loc.zone === 'pool' ? ' on' : ''), onClick: () => { Store.moveItem(id, 'pool', null); renderTierRow(); } }, 'Не разобрано'));
@@ -923,6 +1094,7 @@ const App = (() => {
         onClick: () => { Store.toggleItemTag(id, t.id); renderTags(); },
       }, '#' + t.name)));
       tagsBox.appendChild(tagInp);
+      renderDots();
     }
     renderTags();
 
@@ -983,7 +1155,7 @@ const App = (() => {
         h('div', { class: 'im-right' },
           titleInp,
           h('label', { class: 'field-label' }, 'Место'), tierRow,
-          h('label', { class: 'field-label' }, 'Почему это место?'), note,
+          h('label', { class: 'field-label' }, 'Почему это место? (Описание)'), note,
           h('label', { class: 'field-label' }, 'Теги'), tagsBox,
           h('label', { class: 'field-label' }, 'Ссылки'), linksBox,
           h('div', { class: 'link-add' }, linkUrl, linkTitle, h('button', { class: 'btn small', onClick: addLink }, 'Добавить')))),
@@ -1035,6 +1207,36 @@ const App = (() => {
       if (bu) bgBox.style.backgroundImage = `url("${bu}")`;
       else { bgBox.style.backgroundImage = ''; bgBox.appendChild(h('span', null, 'Нажмите сюда и Ctrl+V, или перетащите картинку')); }
       presets.querySelectorAll('.preset').forEach(p => p.classList.toggle('on', !b.bg.image && p.dataset.p === b.bg.preset));
+      const own = presets.querySelector('.preset[data-p="custom"]');
+      if (own) { const cb = customBg(b.bg.custom); own.style.backgroundImage = cb.css; own.style.backgroundSize = cb.size; }
+      renderBgOpts();
+    }
+
+    // Под фоном - только то, что к нему относится: затемнение и размытие - для картинки, цвета - для своего фона
+    const bgOpts = h('div', { class: 'bg-opts' });
+    const setCustom = (patch, key) => Store.updateBoard(x => ({ bg: Object.assign({}, x.bg, { custom: Object.assign({}, CUSTOM_BG, x.bg.custom, patch) }) }), key);
+    const colorRow = (label, value, fn, extra) => h('label', { class: 'range' }, h('span', null, label),
+      h('input', { type: 'color', value, onInput: e => fn(e.target.value), onChange: e => { e.target.blur(); renderSlots(); } }), extra || null);
+    function renderBgOpts() {
+      if (U.pickingColor(bgOpts)) return; // открыт выбор цвета - не пересоздаём его
+      const b = B(), bg = b.bg, cu = Object.assign({}, CUSTOM_BG, bg.custom);
+      bgOpts.innerHTML = '';
+      U.append(bgOpts, [
+        bg.image ? [
+          range('Затемнение', 0, 0.95, 0.05, bg.dim, v => Store.updateBoard(x => ({ bg: Object.assign({}, x.bg, { dim: v }) }), 'bgdim'), v => Math.round(v * 100) + '%'),
+          range('Размытие', 0, 30, 1, bg.blur, v => Store.updateBoard(x => ({ bg: Object.assign({}, x.bg, { blur: v }) }), 'bgblur'), v => v + ' px'),
+        ] : null,
+        !bg.image && bg.preset === 'custom' ? [
+          sel('Вид', [['glow', 'Свечение по углам'], ['linear', 'Плавный переход'], ['radial', 'Сияние сверху']], cu.kind, v => { setCustom({ kind: v }); renderSlots(); }),
+          colorRow('Цвет 1', cu.c1, v => setCustom({ c1: v }, 'bgc1')),
+          colorRow('Цвет 2', cu.c2, v => setCustom({ c2: v }, 'bgc2')),
+          cu.kind === 'linear' ? range('Угол', 0, 360, 5, cu.angle, v => setCustom({ angle: v }, 'bgang'), v => v + '°') : null,
+          range('Яркость', 0.1, 1, 0.05, cu.strength, v => setCustom({ strength: v }, 'bgstr'), v => Math.round(v * 100) + '%'),
+          sel('Узор', [['none', 'Нет'], ['grid', 'Сетка'], ['dots', 'Точки']], cu.pattern, v => { setCustom({ pattern: v }); renderSlots(); }),
+        ] : null,
+        colorRow('Цвет основы', bg.color || '#0f1016', v => Store.updateBoard(x => ({ bg: Object.assign({}, x.bg, { color: v }) }), 'bgcolor'),
+          h('button', { class: 'btn small ghost', onClick: () => { Store.updateBoard(x => ({ bg: Object.assign({}, x.bg, { color: '' }) })); renderSlots(); } }, 'сброс')),
+      ]);
     }
 
     async function setImage(kind, file) {
@@ -1055,10 +1257,23 @@ const App = (() => {
       });
     });
 
+    const palBox = h('div', { class: 'palettes' });
+    function renderPalettes() {
+      palBox.innerHTML = '';
+      Object.entries(Store.palettes()).forEach(([k, p]) => palBox.appendChild(h('div', { class: 'palette-wrap' },
+        h('button', { class: 'palette', title: p.custom ? '' : p.name, onClick: () => Store.applyPalette(k) },
+          p.colors.slice(0, 6).map(c => h('i', { style: { background: c } })), p.custom ? h('span', { textContent: p.name }) : h('span', null, p.name)),
+        p.custom ? h('button', { class: 'icon-btn sm palette-del', title: 'Удалить палитру', onClick: () => { Store.deletePalette(k); renderPalettes(); } }, '✕') : null)));
+      palBox.appendChild(h('button', { class: 'palette palette-add', onClick: async () => {
+        const name = await UI.prompt('Название палитры', '', { title: 'Своя палитра', placeholder: 'Например: Моя', ok: 'Сохранить' });
+        if (name && name.trim()) { Store.savePalette(name, B().tiers.map(t => t.color)); renderPalettes(); UI.toast('Палитра сохранена'); }
+      } }, ic(G.add), h('span', null, 'Сохранить цвета тиров')));
+    }
+
     const presets = h('div', { class: 'presets' }, Object.entries(BG_PRESETS).map(([k, p]) => h('button', {
       class: 'preset', dataset: { p: k }, title: p.name,
       style: { backgroundImage: p.css === 'none' ? '' : p.css, backgroundSize: p.size || '' },
-      onClick: () => { Store.updateBoard(b => ({ bg: Object.assign({}, b.bg, { preset: k, image: null }) })); renderSlots(); },
+      onClick: () => { Store.updateBoard(b => ({ bg: Object.assign({}, b.bg, { preset: k, image: null }, k === 'custom' ? { custom: Object.assign({}, CUSTOM_BG, b.bg.custom) } : null) })); renderSlots(); },
     }, h('span', null, p.name))));
 
     const b = B();
@@ -1093,23 +1308,21 @@ const App = (() => {
           h('div', { class: 'row gap' },
             h('button', { class: 'btn small', onClick: async () => { const [f] = await U.pickFiles('image/*', false); if (f) setImage('bg', f); } }, 'Фоновая картинка…'),
             h('button', { class: 'btn small ghost', onClick: () => { Store.updateBoard(x => ({ bg: Object.assign({}, x.bg, { image: null }) })); renderSlots(); } }, 'Убрать картинку')),
-          range('Затемнение', 0, 0.95, 0.05, b.bg.dim, v => Store.updateBoard(x => ({ bg: Object.assign({}, x.bg, { dim: v }) }), 'bgdim'), v => Math.round(v * 100) + '%'),
-          range('Размытие', 0, 30, 1, b.bg.blur, v => Store.updateBoard(x => ({ bg: Object.assign({}, x.bg, { blur: v }) }), 'bgblur'), v => v + ' px'),
-          h('label', { class: 'range' }, h('span', null, 'Цвет основы'), h('input', { type: 'color', value: b.bg.color || '#0f1016', onInput: e => Store.updateBoard(x => ({ bg: Object.assign({}, x.bg, { color: e.target.value }) }), 'bgcolor') }),
-            h('button', { class: 'btn small ghost', onClick: () => Store.updateBoard(x => ({ bg: Object.assign({}, x.bg, { color: '' }) })) }, 'сброс')),
+          bgOpts,
           h('h3', null, 'Карточки и тиры'),
           range('Размер карточек', 56, 180, 4, b.cardSize, v => Store.updateBoard({ cardSize: v }, 'csize'), v => v + ' px'),
           range('Ширина подписи тира', 60, 240, 5, b.labelWidth, v => Store.updateBoard({ labelWidth: v }, 'lw'), v => v + ' px'),
           sel('Подписи карточек', [['always', 'Всегда'], ['hover', 'При наведении'], ['none', 'Скрыть']], b.captions, v => Store.updateBoard({ captions: v })),
-          sel('Плашки тиров', [['soft', 'Мягкие (как в Roomy)'], ['solid', 'Залитые цветом'], ['line', 'Цветная полоска']], b.labelStyle || 'soft', v => Store.updateBoard({ labelStyle: v })),
-          h('label', { class: 'range' }, h('span', null, 'Акцентный цвет'), h('input', { type: 'color', value: b.accent || '#8b7bff', onInput: e => Store.updateBoard({ accent: e.target.value }, 'accent') })),
+          sel('Плашки тиров', [['soft', 'Мягкие'], ['solid', 'Залитые цветом'], ['line', 'Цветная полоска']], b.labelStyle || 'soft', v => Store.updateBoard({ labelStyle: v })),
+          h('label', { class: 'range' }, h('span', null, 'Подсветка найденных карточек'), h('input', { type: 'color', value: b.accent || '#8b7bff', onInput: e => Store.updateBoard({ accent: e.target.value }, 'accent') })),
           h('div', { class: 'field-label' }, 'Палитра тиров'),
-          h('div', { class: 'palettes' }, Object.entries(Store.TIER_PALETTES).map(([k, p]) => h('button', { class: 'palette', title: p.name, onClick: () => Store.applyPalette(k) },
-            p.colors.slice(0, 6).map(c => h('i', { style: { background: c } })), h('span', null, p.name)))))),
+          h('p', { class: 'muted small' }, 'Цвет отдельного тира меняется в его меню «⋯». Удачное сочетание можно сохранить как свою палитру.'),
+          palBox)),
       footer: [h('div', { class: 'spacer' }), h('button', { class: 'btn primary', onClick: () => m.close() }, 'Готово')],
     });
     m.onPasteImage = file => setImage(pasteTarget, file);
     renderSlots();
+    renderPalettes();
   }
 
   /* ================= Новая доска ================= */
@@ -1123,8 +1336,8 @@ const App = (() => {
       Object.entries(Store.TEMPLATES).forEach(([k, t]) => tplBox.appendChild(h('button', { class: 'tpl' + (k === tpl ? ' on' : ''), onClick: () => { tpl = k; renderOpts(); } },
         h('b', null, t.name), h('span', { class: 'muted small' }, t.tiers.slice(0, 6).map(I18n.t).join(' · ') + (t.tiers.length > 6 ? ' …' : '')))));
       palBox.innerHTML = '';
-      Object.entries(Store.TIER_PALETTES).forEach(([k, p]) => palBox.appendChild(h('button', { class: 'palette' + (k === pal ? ' on' : ''), onClick: () => { pal = k; renderOpts(); } },
-        p.colors.slice(0, 6).map(c => h('i', { style: { background: c } })), h('span', null, p.name))));
+      Object.entries(Store.palettes()).forEach(([k, p]) => palBox.appendChild(h('button', { class: 'palette' + (k === pal ? ' on' : ''), onClick: () => { pal = k; renderOpts(); } },
+        p.colors.slice(0, 6).map(c => h('i', { style: { background: c } })), p.custom ? h('span', { textContent: p.name }) : h('span', null, p.name))));
     }
     renderOpts();
     const create = () => { Store.createBoard(title.value.trim() || I18n.t('Новый тирлист'), tpl, pal); m.close(); };
@@ -1466,6 +1679,7 @@ const App = (() => {
     const newInp = h('input', { class: 'input grow', placeholder: 'Новый тег, например: песни' });
     newInp.addEventListener('keydown', e => { if (e.key === 'Enter') { Store.ensureTag(newInp.value); newInp.value = ''; } });
     function draw() {
+      if (U.pickingColor(body)) return; // перерисуем, когда выбор цвета закроют
       const s = Store.get();
       const counts = {};
       s.boards.forEach(b => Object.values(b.items).forEach(it => it.tags.forEach(t => { counts[t] = (counts[t] || 0) + 1; })));
@@ -1475,7 +1689,7 @@ const App = (() => {
         h('p', { class: 'muted small' }, 'Теги общие для всех досок, по ним удобно объединять тирлисты и фильтровать: #песни, #фильмы, #2026… Тег можно добавить в окне карточки или строкой «Название #тег» при быстром добавлении.'),
         h('div', { class: 'row gap' }, newInp, h('button', { class: 'btn primary', onClick: () => { Store.ensureTag(newInp.value); newInp.value = ''; } }, 'Добавить')),
         h('div', { class: 'tag-rows' }, s.tags.map(t => h('div', { class: 'tag-row' },
-          h('input', { type: 'color', value: t.color, onInput: e => Store.updateTag(t.id, { color: e.target.value }) }),
+          h('input', { type: 'color', value: t.color, onInput: e => Store.updateTag(t.id, { color: e.target.value }), onChange: e => { e.target.blur(); draw(); } }),
           h('input', { class: 'input grow', value: t.name, dataset: { tagname: t.id }, onChange: e => { const v = e.target.value.trim().replace(/^#/, ''); if (v) Store.updateTag(t.id, { name: v }); } }),
           h('span', { class: 'muted small' }, (counts[t.id] || 0) + ' шт.'),
           h('button', { class: 'icon-btn', title: 'Фильтровать по тегу', onClick: () => { m.close(); setFilter(tagToken(t.name)); } }, ic(G.search)),
@@ -1494,6 +1708,70 @@ const App = (() => {
   /* ================= Настройки ================= */
   let nativeInfo = null;   // { gpu, dataDir } из EasyTierLister.exe
   let gpuPending = null;   // выбранное значение аппаратного ускорения до перезапуска
+
+  /* ---------- масштаб интерфейса: на этом устройстве, Ctrl+колесо и Ctrl+плюс/минус/0 ---------- */
+  const ZOOMS = [0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
+  const zoomListeners = new Set();
+  function getZoom() {
+    try { const z = parseFloat(localStorage.getItem('etl-zoom')); return z >= 0.5 && z <= 2 ? z : 1; } catch (e) { return 1; }
+  }
+  function applyZoom(z, save = true) {
+    z = Math.round(U.clamp(+z || 1, 0.5, 2) * 100) / 100;
+    if (save) { try { localStorage.setItem('etl-zoom', String(z)); } catch (e) { /* ignore */ } }
+    if (Sync.Native.available) Sync.Native.call('setZoom', { value: z }).catch(() => {});
+    else { document.documentElement.style.zoom = z === 1 ? '' : String(z); document.documentElement.style.setProperty('--zoom', String(z)); }
+    zoomListeners.forEach(fn => fn(z));
+    return z;
+  }
+  function stepZoom(dir) {
+    const cur = getZoom();
+    let i = ZOOMS.findIndex(x => x >= cur - 0.001);
+    if (i < 0) i = ZOOMS.length - 1;
+    const next = dir === 0 ? 1 : dir > 0 ? ZOOMS[Math.min(ZOOMS.length - 1, ZOOMS[i] > cur + 0.001 ? i : i + 1)] : ZOOMS[Math.max(0, i - 1)];
+    const z = applyZoom(next);
+    UI.toast(h('span', null, h('span', null, 'Масштаб'), ': ' + Math.round(z * 100) + '%'), { timeout: 1200 });
+  }
+  function setupZoom() {
+    applyZoom(getZoom(), false);
+    let acc = 0;
+    window.addEventListener('wheel', e => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      acc += e.deltaY;
+      if (Math.abs(acc) >= 60) { stepZoom(acc < 0 ? 1 : -1); acc = 0; }
+    }, { passive: false });
+    document.addEventListener('keydown', e => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const dir = e.key === '=' || e.key === '+' || e.code === 'NumpadAdd' ? 1 : e.key === '-' || e.code === 'NumpadSubtract' ? -1 : e.key === '0' || e.code === 'Numpad0' ? 0 : null;
+      if (dir == null) return;
+      e.preventDefault();
+      stepZoom(dir);
+    }, true);
+  }
+  function zoomControl() {
+    const val = h('button', { class: 'btn zoom-val', title: 'Сбросить до 100%', onClick: () => stepZoom(0) });
+    const show = z => { val.textContent = Math.round(z * 100) + '%'; };
+    show(getZoom());
+    zoomListeners.add(show);
+    return h('div', { class: 'zoom-ctl' },
+      h('button', { class: 'btn', title: 'Мельче (Ctrl -)', onClick: () => stepZoom(-1) }, '−'), val,
+      h('button', { class: 'btn', title: 'Крупнее (Ctrl +)', onClick: () => stepZoom(1) }, '+'));
+  }
+
+  const NICK_MAX = 24;
+  const cleanNick = v => String(v || '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, NICK_MAX);
+  function nicknameInput() {
+    return h('input', { class: 'input nick-input', maxLength: String(NICK_MAX), placeholder: 'Например: Ника', value: Store.get().settings.nickname || '',
+      onChange: e => { const v = cleanNick(e.target.value); e.target.value = v; Store.setSyncedSetting('nickname', v); } });
+  }
+  // Никнейм для игры с другом: если не задан - спросить один раз
+  async function askNickname() {
+    const cur = cleanNick(Store.get().settings.nickname);
+    if (cur) return cur;
+    const v = cleanNick(await UI.prompt('Как вас будут видеть другие игроки?', '', { title: 'Никнейм', placeholder: 'Например: Ника', ok: 'Сохранить' }));
+    if (v) Store.setSyncedSetting('nickname', v);
+    return v;
+  }
 
   function setMotion(v) {
     try { localStorage.setItem('etl-motion', v); } catch (e) { /* ignore */ }
@@ -1572,10 +1850,12 @@ const App = (() => {
       group('Внешний вид',
         row(G.globe, 'Язык интерфейса', 'Окно перезагрузится, данные не пострадают.', langSel),
         row(G.theme, 'Тема', null, segControl([['dark', 'Тёмная'], ['light', 'Светлая'], ['system', 'Как в системе']], s.settings.theme || 'dark', v => Store.setSetting('theme', v))),
-        row(G.motion, 'Анимации', 'Чем меньше анимаций, тем меньше нагрузка на компьютер.', segControl([['full', 'Плавные'], ['reduced', 'Минимум'], ['off', 'Выкл.']], motion(), setMotion))),
+        row(G.motion, 'Анимации', 'Чем меньше анимаций, тем меньше нагрузка на компьютер.', segControl([['full', 'Плавные'], ['reduced', 'Минимум'], ['off', 'Выкл.']], motion(), setMotion)),
+        row(G.search, 'Масштаб', 'Размер всего интерфейса на этом устройстве. Также Ctrl и колёсико мыши, Ctrl + и Ctrl -.', zoomControl())),
       perf,
       group('Данные и аккаунт',
         Sync.GDrive.native ? accountBox : null,
+        row(G.person, 'Никнейм', 'Так вас видят другие игроки, например в «Дураке» с другом. Сохраняется вместе с тирлистами и приходит на другие устройства через Google.', nicknameInput()),
         row(G.folder, 'Хранилище', 'Хранилище, синхронизация, экспорт и импорт', h('button', { class: 'btn', onClick: () => { m.close(); openStorage(); } }, 'Открыть')),
         row(G.tag, 'Теги', null, h('button', { class: 'btn', onClick: () => { m.close(); openTags(); } }, 'Открыть')),
         row(G.del, 'Удалить все данные', Sync.Native.available ? 'Тирлисты, файлы на Google Диске, вход в Google и сама программа' : 'Тирлисты, файлы на Google Диске и вход в Google',
@@ -1709,12 +1989,13 @@ const App = (() => {
     if (b.subtitle) { g.fillStyle = 'rgba(255,255,255,.7)'; g.font = '400 24px system-ui, Segoe UI, sans-serif'; g.fillText(b.subtitle, pad, pad + 66, W - pad * 2); }
 
     let y = pad + headH;
+    const inks = U.inkFor(b.tiers.map(t => t.color));
     for (let ti = 0; ti < b.tiers.length; ti++) {
       const t = b.tiers[ti];
       const rh = rows[ti] * (cs + gap) + gap;
       g.fillStyle = '#1b1c25'; roundRect(g, pad, y, W - pad * 2, rh, 10); g.fill();
       g.fillStyle = t.color; roundRect(g, pad, y, lw, rh, 10); g.fill();
-      g.fillStyle = U.contrastText(t.color); g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = inks[ti]; g.textAlign = 'center'; g.textBaseline = 'middle';
       let fs = 40; g.font = `700 ${fs}px system-ui, Segoe UI, sans-serif`;
       while (g.measureText(t.label).width > lw - 16 && fs > 12) { fs -= 2; g.font = `700 ${fs}px system-ui, Segoe UI, sans-serif`; }
       g.fillText(t.label, pad + lw / 2, y + rh / 2);
@@ -1875,6 +2156,9 @@ const App = (() => {
     setupStatic();
     setupDnD();
     setupPaste();
+    setupTierDrag();
+    setupContextMenus();
+    setupZoom();
     Store.on(reason => { scheduleRender(reason); if (reason !== 'active') updateTagDatalist(); });
     Sync.onStatus(renderSyncState);
     render();
@@ -1894,7 +2178,7 @@ const App = (() => {
     window.__ready = true;
   }
 
-  return { init, openItem, setFilter, addFromText, addImages, render, exportPng, openStorage, openStorageSetup, openGoogleKeySetup, openSettings, openPrivacy, openWipe };
+  return { askNickname, applyZoom, getZoom, init, openItem, setFilter, addFromText, addImages, render, exportPng, openStorage, openStorageSetup, openGoogleKeySetup, openSettings, openPrivacy, openWipe };
 })();
 
 App.init();

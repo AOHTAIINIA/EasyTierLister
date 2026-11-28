@@ -43,7 +43,7 @@ const Store = (() => {
 
   function makeBoard(title, tpl = 'classic', palette = 'classic') {
     const t = TEMPLATES[tpl] || TEMPLATES.classic;
-    const pal = (TIER_PALETTES[palette] || TIER_PALETTES.classic).colors;
+    const pal = paletteColors(palette);
     const now = Date.now();
     return {
       id: U.uid('b_'), title: title || I18n.t('Новый тирлист'), subtitle: '', description: '', emoji: '', icon: 'star',
@@ -363,6 +363,17 @@ const Store = (() => {
     });
   }
 
+  // Поставить тир на место index (считая без него самого) - перетаскивание за плашку
+  function moveTierTo(id, index) {
+    update(() => {
+      const ts = board().tiers;
+      const i = ts.findIndex(t => t.id === id);
+      if (i < 0) return;
+      const [t] = ts.splice(i, 1);
+      ts.splice(Math.max(0, Math.min(index, ts.length)), 0, t);
+    });
+  }
+
   function clearTier(id) {
     update(() => {
       const b = board();
@@ -383,8 +394,33 @@ const Store = (() => {
     });
   }
 
+  // Встроенные палитры и свои (свои лежат в настройках и синхронизируются; ключ 'u:<id>')
+  const HEX = /^#[\da-f]{6}$/i;
+  function palettes() {
+    const out = Object.assign({}, TIER_PALETTES);
+    const own = state && state.settings && Array.isArray(state.settings.palettes) ? state.settings.palettes : [];
+    own.forEach(p => {
+      const colors = p && Array.isArray(p.colors) ? p.colors.filter(c => HEX.test(c)) : [];
+      if (p && p.id && colors.length) out['u:' + p.id] = { name: String(p.name || '').slice(0, 40), colors, custom: true };
+    });
+    return out;
+  }
+  const paletteColors = name => (palettes()[name] || TIER_PALETTES.classic).colors;
+  function savePalette(name, colors) {
+    const id = U.uid('p');
+    update(s => {
+      s.settings.palettes = (Array.isArray(s.settings.palettes) ? s.settings.palettes : [])
+        .concat({ id, name: String(name).trim().slice(0, 40), colors: colors.filter(c => HEX.test(c)).slice(0, 20) });
+    }, { board: false });
+    return 'u:' + id;
+  }
+  function deletePalette(key) {
+    const id = String(key).replace(/^u:/, '');
+    update(s => { s.settings.palettes = (s.settings.palettes || []).filter(p => p.id !== id); }, { board: false });
+  }
+
   function applyPalette(name) {
-    const pal = (TIER_PALETTES[name] || TIER_PALETTES.classic).colors;
+    const pal = paletteColors(name);
     update(() => { board().tiers.forEach((t, i) => { t.color = pal[i % pal.length]; }); });
   }
 
@@ -666,6 +702,8 @@ const Store = (() => {
   function saveFilter(name, q) { update(s => { s.savedFilters.push({ id: U.uid('f_'), name, q }); }, { board: false }); }
   function deleteFilter(id) { update(s => { s.savedFilters = s.savedFilters.filter(f => f.id !== id); }, { board: false }); }
   function setSetting(k, v) { state.settings[k] = v; emit('settings'); save(); }
+  // Настройка, которая едет на другие устройства вместе с тирлистами (никнейм и т. п.)
+  function setSyncedSetting(k, v) { update(s => { s.settings[k] = v; }, { board: false, undo: false, reason: 'settings' }); }
 
   return {
     TIER_PALETTES, TEMPLATES, TAG_COLORS,
@@ -675,10 +713,10 @@ const Store = (() => {
     board, tag, tagByName, locate, zoneList, orderedIds, referencedImages, makeItem,
     createBoard, setActive, updateBoard, deleteBoard, duplicateBoard, moveBoard, cloneBoard,
     addItems, moveItem, updateItem, deleteItems, duplicateItem,
-    addTier, updateTier, moveTier, clearTier, deleteTier, applyPalette,
+    addTier, updateTier, moveTier, moveTierTo, clearTier, deleteTier, applyPalette,
     ensureTag, updateTag, deleteTag, toggleItemTag,
     recordBattle, restoreStats, resetRatings, distribute,
     mergeBoards, mergeStates, importBoards,
-    saveFilter, deleteFilter, setSetting,
+    saveFilter, deleteFilter, setSetting, setSyncedSetting, palettes, savePalette, deletePalette,
   };
 })();
