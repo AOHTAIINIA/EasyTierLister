@@ -1,0 +1,86 @@
+# Builds EasyTierLister.exe from the source in this repository.
+# On a published release: builds, signs with SignPath (once the project is approved) and attaches the exe.
+name: Build
+
+on:
+  push:
+    branches: [main]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write   # attach the exe to the release
+      actions: read     # SignPath reads the build artifact
+    env:
+      GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
+      SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # The Google OAuth client of the app (a "Desktop app" client) is not part of the source code.
+      # It is stored as a repository secret and added only at build time.
+      - name: Add the Google client
+        if: env.GOOGLE_CLIENT_JSON != ''
+        shell: pwsh
+        run: Set-Content -Path launcher/google-client.json -Value $env:GOOGLE_CLIENT_JSON -Encoding utf8NoBOM -NoNewline
+
+      - name: Build
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File launcher/build.ps1
+
+      - name: Remove the Google client from the workspace
+        if: always()
+        shell: pwsh
+        run: Remove-Item launcher/google-client.json -ErrorAction SilentlyContinue
+
+      - name: Upload the build
+        id: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: EasyTierLister
+          path: EasyTierLister.exe
+          if-no-files-found: error
+
+      - name: Sign with SignPath
+        if: github.event_name == 'release' && env.SIGNPATH_API_TOKEN != ''
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.upload.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed
+
+      - name: SHA-256
+        id: hash
+        shell: pwsh
+        run: |
+          $exe = if (Test-Path signed/EasyTierLister.exe) { 'signed/EasyTierLister.exe' } else { 'EasyTierLister.exe' }
+          $sha = (Get-FileHash $exe -Algorithm SHA256).Hash
+          "exe=$exe" >> $env:GITHUB_OUTPUT
+          "sha=$sha" >> $env:GITHUB_OUTPUT
+          "SHA-256: $sha" >> $env:GITHUB_STEP_SUMMARY
+
+      # Only a build with the Google client goes to the release (without it Google sign-in would not work)
+      - name: Attach to the release
+        if: github.event_name == 'release' && env.GOOGLE_CLIENT_JSON != ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+          EXE: ${{ steps.hash.outputs.exe }}
+          SHA: ${{ steps.hash.outputs.sha }}
+        run: |
+          gh release upload "$env:TAG" "$env:EXE" --clobber --repo "$env:GITHUB_REPOSITORY"
+          $body = gh release view "$env:TAG" --json body --jq .body --repo "$env:GITHUB_REPOSITORY"
+          $body = (($body -split "`n") | Where-Object { $_ -notmatch '^SHA-256:' }) -join "`n"
+          gh release edit "$env:TAG" --notes ($body.TrimEnd() + "`n`nSHA-256: $env:SHA") --repo "$env:GITHUB_REPOSITORY"

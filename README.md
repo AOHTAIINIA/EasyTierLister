@@ -25,7 +25,7 @@ EasyTierLister is a tier list app for songs, movies, games and anything else. Th
 - Battles: Elo ranking, King of the hill (the winner stays, places are decided one by one) and Durak, the card game against a bot (four levels) or a friend by room code, with a deck of 24 to 52 cards made from your tier list.
 - Sync through Google Drive or any folder.
 
-**Privacy.** No ads, no analytics. Tier lists stay on your device and, if you sign in, in the `EasyTierLister` folder of your own Google Drive. The app can only see the files it created. Settings → Delete all data removes everything, including the files on Google Drive.
+**Privacy.** No ads, no analytics. Tier lists stay on your device and, if you sign in, in the `EasyTierLister` folder of your own Google Drive. The app can only see the files it created. Settings → Delete all data removes everything, including the files on Google Drive. In Durak with a friend, moves, nicknames and the room creator's deck (card titles and small pictures) pass through the bot server and are kept in memory only while the room is open.
 
 **Build it yourself.** Run `powershell -ExecutionPolicy Bypass -File launcher\build.ps1`. Only Windows is needed, the WebView2 SDK is downloaded from nuget.org on the first build. For Google sign-in in your own build, put a Google OAuth “Desktop app” client JSON at `launcher\google-client.json` and do not publish it.
 
@@ -54,9 +54,15 @@ EasyTierLister is a tier list app for songs, movies, games and anything else. Th
 - Битвы: рейтинг Elo, «Царь горы» (победитель остаётся, места определяются по очереди) и «Дурак» против бота четырёх уровней или друга по коду комнаты, колода от 24 до 52 карт из вашего тирлиста.
 - Синхронизация через Google Диск или через любую папку.
 
-**Конфиденциальность.** Рекламы и статистики нет. Тирлисты хранятся на вашем устройстве и, если вы вошли через Google, в папке `EasyTierLister` на вашем Google Диске. Приложение видит только те файлы, которые создало само. Настройки → «Удалить все данные» удаляет всё, включая файлы на Google Диске.
+**Конфиденциальность.** Рекламы и статистики нет. Тирлисты хранятся на вашем устройстве и, если вы вошли через Google, в папке `EasyTierLister` на вашем Google Диске. Приложение видит только те файлы, которые создало само. Настройки → «Удалить все данные» удаляет всё, включая файлы на Google Диске. В «Дураке» с другом ходы, никнеймы и колода создателя комнаты (названия и уменьшенные картинки карт) проходят через сервер бота и хранятся в его памяти, только пока открыта комната.
 
 **Сборка.** Запустите `powershell -ExecutionPolicy Bypass -File launcher\build.ps1`. Нужен только Windows, WebView2 SDK скачается с nuget.org при первой сборке. Чтобы в своей сборке работал вход через Google, положите JSON клиента OAuth типа «Desktop app» в `launcher\google-client.json` и не публикуйте его.
+
+## Code signing and security
+
+Releases are built by GitHub Actions from this source code. Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/) (the application is in progress). See the [code signing policy](CODE_SIGNING_POLICY.md) and [SECURITY.md](SECURITY.md).
+
+Сборки делает GitHub Actions из этого исходного кода, код проверяет GitHub CodeQL. Подпись: [политика подписи](CODE_SIGNING_POLICY.md), [безопасность](SECURITY.md).
 
 ## License
 
