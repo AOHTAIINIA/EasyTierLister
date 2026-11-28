@@ -4,7 +4,7 @@
 #
 #   pip install fonttools brotli
 #   python launcher/make-icons.py
-import io, pathlib, sys, tempfile, urllib.request, urllib.error
+import pathlib, re, sys, tempfile, urllib.request
 
 from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.cu2quPen import Cu2QuPen
@@ -18,7 +18,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "app" / "css" / "icons.woff2"
 UPM = 2048
 
-# код Segoe -> имя иконки Fluent (":filled" - залитый вариант)
+# код Segoe -> имя иконки Fluent (":filled" - залитый вариант).
+# Сами коды берутся из исходников приложения (used_codepoints); здесь только имена Fluent для них.
 MAP = {
     0xE700: "line_horizontal_3", 0xE706: "weather_sunny", 0xE708: "weather_moon", 0xE70D: "chevron_down",
     0xE70E: "chevron_up", 0xE70F: "edit", 0xE710: "add", 0xE711: "dismiss", 0xE712: "more_horizontal",
@@ -35,6 +36,16 @@ MAP = {
     0xEA86: "puzzle_piece", 0xEA8C: "person", 0xEB50: "lightbulb", 0xEB51: "heart", 0xEB52: "heart:filled",
     0xEC4A: "top_speed", 0xEC4F: "music_note_1", 0xECAD: "fire", 0xED56: "food_pizza",
 }
+
+
+def used_codepoints() -> set:
+    """Все глифы из области U+E000-U+F8FF, которые встречаются в app/ (буквами или как &#xE710; / \\E73E)."""
+    out = set()
+    for f in list((ROOT / "app" / "js").glob("*.js")) + [ROOT / "app" / "css" / "style.css", ROOT / "app" / "index.html"]:
+        t = f.read_text(encoding="utf-8")
+        out |= {ord(ch) for ch in re.findall(r"[\ue000-\uf8ff]", t)}
+        out |= {int(x, 16) for x in re.findall(r"&#x(E[0-9A-F]{3});|\\(E[0-9A-F]{3})\b", t) for x in x if x}
+    return out
 
 
 def fetch(name: str, cache: pathlib.Path) -> bytes:
@@ -56,16 +67,19 @@ def glyph(svg: bytes):
 
 
 def main():
+    missing = sorted(used_codepoints() - set(MAP))
+    if missing:
+        sys.exit("Нет имени Fluent для глифов: " + ", ".join(f"U+{cp:04X}" for cp in missing) + " - добавьте их в MAP")
     cache = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(tempfile.gettempdir()) / f"fluent-svg-{VER}"
     cache.mkdir(parents=True, exist_ok=True)
-    order = [".notdef"] + [f"uni{cp:04X}" for cp in sorted(MAP)]
+    names = {cp: f"uni{cp:04X}" for cp in sorted(MAP)}
+    order = [".notdef"] + list(names.values())
     glyphs = {".notdef": TTGlyphPen(None).glyph()}
-    for cp in sorted(MAP):
-        glyphs[f"uni{cp:04X}"] = glyph(fetch(MAP[cp], cache))
+    glyphs.update({n: glyph(fetch(MAP[cp], cache)) for cp, n in names.items()})
 
     fb = FontBuilder(UPM, isTTF=True)
     fb.setupGlyphOrder(order)
-    fb.setupCharacterMap({cp: f"uni{cp:04X}" for cp in MAP})
+    fb.setupCharacterMap(names)
     fb.setupGlyf(glyphs)
     fb.setupHorizontalMetrics({n: (UPM, 0) for n in order})
     fb.setupHorizontalHeader(ascent=UPM, descent=0)
@@ -74,10 +88,8 @@ def main():
     fb.setupOS2(sTypoAscender=UPM, sTypoDescender=0, sTypoLineGap=0, usWinAscent=UPM, usWinDescent=0)
     fb.setupPost()
     fb.font.flavor = "woff2"
-    buf = io.BytesIO()
-    fb.save(buf)
-    OUT.write_bytes(buf.getvalue())
-    print(f"{OUT} ({len(buf.getvalue()) // 1024} KB, {len(MAP)} glyphs)")
+    fb.save(OUT)
+    print(f"{OUT} ({OUT.stat().st_size // 1024} KB, {len(MAP)} glyphs)")
 
 
 if __name__ == "__main__":

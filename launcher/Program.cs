@@ -439,6 +439,12 @@ namespace TierListApp
 
     internal static class Bridge
     {
+        private static bool Flag(Dictionary<string, object> a, string key)
+        {
+            object v;
+            return a.TryGetValue(key, out v) && v is bool && (bool)v;
+        }
+
         private static string Str(Dictionary<string, object> a, string key)
         {
             object v;
@@ -563,11 +569,8 @@ namespace TierListApp
                 case "googleSignIn":
                     return GoogleAuth.SignIn(owner as MainForm, Str(a, "lang"));
                 case "googleToken":
-                {
-                    object fv;
                     // force: Диск ответил 401, ключ из памяти уже не годится
-                    return GoogleAuth.GetToken(a.TryGetValue("force", out fv) && fv is bool && (bool)fv);
-                }
+                    return GoogleAuth.GetToken(Flag(a, "force"));
                 case "googleSignOut":
                     return GoogleAuth.SignOut();
                 case "removeAppFiles":
@@ -587,8 +590,7 @@ namespace TierListApp
                 }
                 case "wipeAndExit":
                 {
-                    object v;
-                    bool exe = a.TryGetValue("exe", out v) && v is bool && (bool)v;
+                    bool exe = Flag(a, "exe");
                     if (Program.ShotPath != null) return "test"; // в тестах ничего не удаляем
                     Program.WipeAndExit(exe);
                     return true;
@@ -850,12 +852,13 @@ namespace TierListApp
                 Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
 
                 DateTime deadline = DateTime.UtcNow.AddMinutes(5);
+                const string TooLong = "Вход не завершён за 5 минут. Попробуйте ещё раз.";
                 while (code == null && err == null)
                 {
                     TimeSpan left = deadline - DateTime.UtcNow;
-                    if (left <= TimeSpan.Zero) throw new TimeoutException("Вход не завершён за 5 минут. Попробуйте ещё раз.");
+                    if (left <= TimeSpan.Zero) throw new TimeoutException(TooLong);
                     Task<TcpClient> accept = listener.AcceptTcpClientAsync();
-                    if (await Task.WhenAny(accept, Task.Delay(left)) != accept) throw new TimeoutException("Вход не завершён за 5 минут. Попробуйте ещё раз.");
+                    if (await Task.WhenAny(accept, Task.Delay(left)) != accept) throw new TimeoutException(TooLong);
                     using (TcpClient c = accept.Result)
                     {
                         NetworkStream ns = c.GetStream();
@@ -865,9 +868,11 @@ namespace TierListApp
                         int qi = path.IndexOf('?');
                         Dictionary<string, string> q = ParseQuery(qi < 0 ? "" : path.Substring(qi));
                         // ответ принимаем только с нашим state: чужой запрос на этот порт не может ни войти, ни отменить вход
-                        bool ours = q.ContainsKey("state") && q["state"] == state;
-                        if (ours && q.ContainsKey("error")) err = q["error"];
-                        else if (ours && q.ContainsKey("code")) code = q["code"];
+                        if (q.ContainsKey("state") && q["state"] == state)
+                        {
+                            if (q.ContainsKey("error")) err = q["error"];
+                            else if (q.ContainsKey("code")) code = q["code"];
+                        }
                         string[] okText = OkText(lang), cancelText = CancelText(lang);
                         if (code != null) await Respond(ns, 200, Page(okText[0], okText[1]));
                         else if (err != null) await Respond(ns, 200, Page(cancelText[0], cancelText[1]));
@@ -926,7 +931,7 @@ namespace TierListApp
                 }
                 catch (GoogleAuthException ex)
                 {
-                    if (ex.Error == "invalid_grant" || ex.Error == "invalid_client" || ex.Error == "unauthorized_client") { refreshToken = null; accessToken = null; try { File.Delete(TokenFile); } catch (Exception) { } return null; }
+                    if (ex.Error == "invalid_grant" || ex.Error == "invalid_client" || ex.Error == "unauthorized_client") { ClearLocal(); return null; }
                     throw;
                 }
                 ApplyAccess(tok);
@@ -942,21 +947,16 @@ namespace TierListApp
         {
             Load();
             string t = refreshToken ?? accessToken;
+            ClearLocal();
+            if (t != null) await RevokeQuiet(t);
+            return Status();
+        }
+
+        // Забыть вход на этом компьютере (ключи в памяти и файл с ключом)
+        private static void ClearLocal()
+        {
             refreshToken = null; accessToken = null; email = null; accessExp = DateTime.MinValue;
             try { File.Delete(TokenFile); } catch (Exception) { }
-            if (t != null)
-            {
-                try
-                {
-                    using (WebClient wc = new WebClient())
-                    {
-                        wc.Headers[HttpRequestHeader.ContentType] = "application/x-www-form-urlencoded";
-                        await wc.UploadStringTaskAsync("https://oauth2.googleapis.com/revoke", "token=" + Uri.EscapeDataString(t));
-                    }
-                }
-                catch (Exception) { }
-            }
-            return Status();
         }
 
         private static void ApplyAccess(Dictionary<string, object> tok)

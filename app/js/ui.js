@@ -6,7 +6,8 @@ const UI = (() => {
   let openMenu = null;
 
   function modal({ title, body, footer, wide, cls, onClose }) {
-    const overlay = h('div', { class: 'overlay' });
+    // ov-small: маленькое окно по центру; ov-full: на узком телефоне окно на весь экран
+    const overlay = h('div', { class: 'overlay ' + (/\bsmall\b/.test(cls || '') ? 'ov-small' : 'ov-full') });
     const box = h('div', { class: 'modal' + (wide ? ' wide' : '') + (cls ? ' ' + cls : ''), role: 'dialog', 'aria-modal': 'true' });
     const m = { overlay, box, onPasteImage: null, onKey: null, closed: false };
     m.close = () => {
@@ -16,7 +17,7 @@ const UI = (() => {
       if (i >= 0) stack.splice(i, 1);
       if (onClose) onClose();
       // плавное закрытие: сначала анимация, потом удаление из DOM
-      const motion = document.documentElement.dataset.motion;
+      const motion = U.motion();
       if (motion === 'off') { overlay.remove(); return; }
       overlay.classList.add('closing');
       overlay.style.pointerEvents = 'none';
@@ -119,7 +120,7 @@ const UI = (() => {
     if (openMenu) {
       const el = openMenu;
       openMenu = null;
-      if (document.documentElement.dataset.motion === 'off') el.remove();
+      if (U.motion() === 'off') el.remove();
       else { el.classList.add('closing'); el.style.pointerEvents = 'none'; setTimeout(() => el.remove(), 120); }
     }
     document.removeEventListener('mousedown', outside, true);
@@ -133,6 +134,10 @@ const UI = (() => {
     requestAnimationFrame(() => el.classList.add('show'));
     setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 300); }, action ? Math.max(timeout, 6000) : timeout);
   }
+
+  // Браузер разрешает некоторое (поделиться, открыть ссылку) только сразу по нажатию.
+  // Если подготовка заняла время, просим нажать ещё раз - кнопкой в уведомлении.
+  function gesture(msg, label, fn) { toast(msg, { timeout: 15000, action: { label, fn } }); }
 
   /* всплывающая подсказка у карточки */
   let tipEl = null, tipTimer = null;
@@ -159,5 +164,5 @@ const UI = (() => {
     if (t) { e.preventDefault(); t.close(); }
   });
 
-  return { modal, top, closeAll, confirm, choose, prompt, menu, closeMenu, toast, showTip, hideTip, isMenuOpen: () => !!openMenu };
+  return { modal, top, closeAll, confirm, choose, prompt, menu, closeMenu, toast, gesture, showTip, hideTip, isMenuOpen: () => !!openMenu };
 })();

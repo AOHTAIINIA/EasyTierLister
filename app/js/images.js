@@ -5,11 +5,14 @@ const Img = (() => {
   const blobs = new Map();  // id -> Blob
   const pending = new Map();
 
-  function loadImageEl(src) {
+  // Загрузить картинку. cors - чтобы потом читать пиксели (чужие сайты без Referer); timeout - не ждать медленный сайт
+  function load(src, { cors = false, timeout = 0 } = {}) {
     return new Promise((res, rej) => {
       const im = new Image();
-      im.onload = () => res(im);
-      im.onerror = () => rej(new Error('Не удалось прочитать картинку'));
+      if (cors && !src.startsWith('blob:')) { im.crossOrigin = 'anonymous'; im.referrerPolicy = 'no-referrer'; }
+      const timer = timeout ? setTimeout(() => rej(new Error('timeout')), timeout) : null;
+      im.onload = () => { clearTimeout(timer); res(im); };
+      im.onerror = () => { clearTimeout(timer); rej(new Error('Не удалось прочитать картинку')); };
       im.src = src;
     });
   }
@@ -24,7 +27,7 @@ const Img = (() => {
       w = src.width; hgt = src.height;
     } catch (e) {
       tmpUrl = URL.createObjectURL(blob);
-      src = await loadImageEl(tmpUrl);
+      src = await load(tmpUrl);
       w = src.naturalWidth; hgt = src.naturalHeight;
     }
     const scale = Math.min(1, maxSize / Math.max(w, hgt));
@@ -99,6 +102,14 @@ const Img = (() => {
     }
   }
 
+  // <img> для карточки (своя картинка или ссылка) или null, если картинки нет
+  function forItem(it, props) {
+    if (!it || !(it.image || it.imageUrl)) return null;
+    const img = U.h('img', Object.assign({ alt: '', draggable: 'false' }, props));
+    attach(img, it.image, it.imageUrl);
+    return img;
+  }
+
   // Попробовать скачать удалённую картинку локально (работает, если сайт разрешает CORS)
   async function tryLocalize(remoteUrl, opts) {
     try {
@@ -126,5 +137,5 @@ const Img = (() => {
   const extOf = blob => ({ 'image/webp': 'webp', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/svg+xml': 'svg', 'image/avif': 'avif' }[blob.type] || 'bin');
   const typeOfExt = ext => ({ webp: 'image/webp', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', svg: 'image/svg+xml', avif: 'image/avif' }[ext] || 'application/octet-stream');
 
-  return { compress, save, putRaw, preloadAll, getBlob, url, urlSync, has, attach, tryLocalize, remove, gc, extOf, typeOfExt };
+  return { compress, save, putRaw, preloadAll, getBlob, url, urlSync, has, attach, forItem, load, tryLocalize, remove, gc, extOf, typeOfExt };
 })();

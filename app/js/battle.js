@@ -2,14 +2,16 @@
 /* Битва карточек (вкладка «Битва»): попарные сравнения, рейтинг Elo, раскладка по тирам.
    Режимы: «Рейтинг» (Elo, подбор равных пар) и «Царь горы» (победитель остаётся, проигравший выбывает). */
 const Battle = (() => {
-  const { h, ic, G } = U;
+  const { h, ic, G, shuffle } = U;
   let lastMode = 'elo'; // режим запоминается, пока приложение открыто
   const kingHere = new Set(); // доски, где игрок решил играть в царя горы без копии
+  // Можно ли сразу играть в царя горы: доска без раскладки или игрок уже согласился играть на ней
+  const kingAllowed = b => kingHere.has(b.id) || !b.tiers.some(t => t.items.length);
 
   // Царь горы перекладывает карточки по тирам: на доске с раскладкой предлагаем играть в копии.
   // true - играем здесь, false - отмена или создана копия (битва откроется уже на ней)
   async function kingOnThisBoard(b) {
-    if (kingHere.has(b.id) || !b.tiers.some(t => t.items.length)) return true;
+    if (kingAllowed(b)) return true;
     const c = await UI.choose('Царь горы может переложить карточки по тирам. Сыграть в копии доски, чтобы текущая раскладка не пострадала?', [
       { label: 'Играть в копии', value: 'copy', hint: 'Появится копия доски, эта останется как есть' },
       { label: 'Играть на этой доске', value: 'here', hint: 'Найденные места можно будет положить в тиры прямо здесь' },
@@ -22,11 +24,6 @@ const Battle = (() => {
       UI.toast('Создана копия доски, играем в ней');
     }
     return false;
-  }
-
-  function shuffle(a) {
-    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
-    return a;
   }
 
   function pickPair(ids, items, last) {
@@ -70,17 +67,19 @@ const Battle = (() => {
     const history = [];
     let rounds = 0;
     let mode = lastMode;
-    { const b0 = board(); if (mode === 'king' && !kingHere.has(b0.id) && b0.tiers.some(t => t.items.length)) mode = 'elo'; }
+    if (mode === 'king' && !kingAllowed(board())) mode = 'elo';
     let voting = false; // голос принят, ждём следующую пару: повторные нажатия не считаем
     // Царь горы: places - найденные места (1-е, 2-е…), king - текущий царь, queue - кто ещё не бился в этом круге
     let K = null;
 
+    // царь занимает очередное место
+    const crown = () => { K.places.push(K.king); K.champ = K.king; };
     function newRound() {
-      const placed = new Set(K ? K.places : []);
-      const ids = shuffle(liveIds().filter(id => !placed.has(id)));
-      K = { places: K ? K.places : [], king: ids[0] || null, queue: ids.slice(1), out: 0, streak: 0, fights: 0, champ: null };
+      const places = K ? K.places : [];
+      const ids = shuffle(liveIds().filter(id => !places.includes(id)));
+      K = { places, king: ids[0] || null, queue: ids.slice(1), streak: 0, fights: 0, champ: null };
       // осталась одна карточка: её место определено без боя
-      if (K.king && !K.queue.length && K.places.length) { K.places.push(K.king); K.champ = K.king; }
+      if (K.king && !K.queue.length && places.length) crown();
     }
     const restart = () => { K = null; history.length = 0; if (mode === 'king') newRound(); };
 
@@ -101,7 +100,7 @@ const Battle = (() => {
       const dk = mode === 'durak';
       [scopeField, progress, layout].forEach(el => el.classList.toggle('hidden', dk));
       durakBox.classList.toggle('hidden', !dk);
-      if (dk) { if (!durak) durak = Durak.mount(durakBox, { onChange: () => onChange && onChange(stats()) }); if (onChange) onChange(stats()); }
+      if (dk) { if (!durak) durak = Durak.mount(durakBox); if (onChange) onChange(stats()); }
       else { if (durak) { durak.destroy(); durak = null; } restart(); next(); }
     }
     const arena = h('div', { class: 'arena' });
@@ -117,7 +116,7 @@ const Battle = (() => {
     const liveIds = () => { const b = board(); return b ? scope.ids.filter(id => b.items[id]) : []; };
 
     function stats() {
-      if (mode === 'durak') return durak ? durak.stats() : { game: true, deck: 0, playing: false };
+      if (mode === 'durak') return { game: true }; // нижняя панель в «Дураке» не нужна
       const b = board();
       const ids = liveIds();
       const n = ids.length;
@@ -139,7 +138,7 @@ const Battle = (() => {
         if (K && K.king && !b.items[K.king]) {
           K.king = K.queue.shift() || null; K.streak = 0;
           // претендентов не осталось: новый царь сразу занимает место
-          if (K.king && !K.queue.length && !K.champ) { K.places.push(K.king); K.champ = K.king; }
+          if (K.king && !K.queue.length && !K.champ) crown();
         }
         pair = K && K.king && K.queue.length ? [K.king, K.queue[0]] : null;
       } else pair = pickPair(liveIds(), board().items, last);
@@ -152,14 +151,15 @@ const Battle = (() => {
       voting = true;
       const b = board();
       history.push({ stats: pair.map(id => { const it = b.items[id]; return { id, rating: it.rating, wins: it.wins, losses: it.losses, draws: it.draws, battles: it.battles }; }),
-        k: K && JSON.parse(JSON.stringify(K)) });
+        k: K && Object.assign({}, K, { queue: K.queue.slice(), places: K.places.slice() }) });
+      if (history.length > 300) history.shift();
       Store.recordBattle(pair[0], pair[1], score); // голоса царя горы тоже уточняют рейтинг
       rounds++;
       if (mode === 'king') {
         const winner = score === 1 ? pair[0] : pair[1];
-        K.queue.shift(); K.out++; K.fights++;
+        K.queue.shift(); K.fights++;
         if (winner === K.king) K.streak++; else { K.king = winner; K.streak = 1; }
-        if (!K.queue.length) { K.places.push(K.king); K.champ = K.king; }
+        if (!K.queue.length) crown();
       }
       const el = arena.querySelector(score === 1 ? '.fighter.left' : score === 0 ? '.fighter.right' : '.vs');
       if (el) el.classList.add('picked');
@@ -218,9 +218,7 @@ const Battle = (() => {
 
     function fighter(id, cls, crown) {
       const it = board().items[id];
-      const hasImg = !!(it.image || it.imageUrl);
-      const img = hasImg ? h('img', { alt: '', draggable: 'false' }) : null;
-      if (img) Img.attach(img, it.image, it.imageUrl);
+      const img = Img.forItem(it);
       const tags = it.tags.map(t => Store.tag(t)).filter(Boolean);
       const loc = Store.locate(board(), id);
       const li = it.links[0] ? U.linkInfo(it.links[0].url) : null;
@@ -242,11 +240,13 @@ const Battle = (() => {
       const tier = board().tiers.find(t => t.id === tierId);
       if (!tier) return;
       const higher = new Set(K.places.slice(0, K.places.indexOf(id)));
-      const list = tier.items.filter(x => x !== id);
       let index = 0;
-      list.forEach((x, i) => { if (higher.has(x)) index = i + 1; });
-      Store.moveItem(id, tierId, index + (tier.items.indexOf(id) >= 0 && tier.items.indexOf(id) < index ? 1 : 0));
+      tier.items.forEach((x, i) => { if (higher.has(x)) index = i + 1; });
+      Store.moveItem(id, tierId, index);
     }
+
+    // Миниатюра в списке справа: картинка или цветная плашка
+    const thumb = it => Img.forItem(it, { draggable: null }) || h('span', { class: 'th-empty', style: { '--hue': U.hashHue(it.title || it.id) } });
 
     // Итог круга царя горы: место, тир, следующий круг
     function champion(b) {
@@ -255,7 +255,7 @@ const Battle = (() => {
       const tierSel = h('select', { class: 'input select' }, b.tiers.map(t => h('option', { value: t.id }, t.label)));
       const loc = Store.locate(b, id);
       if (loc && loc.tier) tierSel.value = loc.tier.id;
-      return h('div', { class: 'king-done' },
+      return h('div', { class: 'empty-state king-done' },
         h('div', { class: 'empty-ic' }, ic(G.starFill)),
         h('div', { class: 'muted' }, h('span', null, 'Место'), ' ' + place),
         h('div', { class: 'empty-title' }, it ? it.title || 'Без названия' : ''),
@@ -299,12 +299,6 @@ const Battle = (() => {
 
       side.innerHTML = '';
       if (king && K) {
-        const thumb = it => {
-          const hasImg = !!(it.image || it.imageUrl);
-          const th = hasImg ? h('img', { alt: '' }) : h('span', { class: 'th-empty', style: { '--hue': U.hashHue(it.title || it.id) } });
-          if (hasImg) Img.attach(th, it.image, it.imageUrl);
-          return th;
-        };
         const places = K.places.map(id => b.items[id]).filter(Boolean);
         side.append(h('div', { class: 'side-head' }, h('div', { class: 'side-title' }, 'Места'),
             h('div', { class: 'muted small' }, 'Победитель остаётся, проигравший выбывает. Кто останется последним, занимает место.')),
@@ -312,24 +306,19 @@ const Battle = (() => {
             : h('div', { class: 'muted small' }, 'Пока мест нет'),
           h('div', { class: 'king-stats muted small' },
             h('span', null, h('span', null, 'В очереди'), ': ' + K.queue.length),
-            h('span', null, h('span', null, 'Выбыли'), ': ' + K.out)));
+            h('span', null, h('span', null, 'Выбыли'), ': ' + K.fights)));
         if (onChange) onChange(st);
         return;
       }
       const ranked = ids.map(id => b.items[id]).sort((x, y) => y.rating - x.rating);
       side.append(h('div', { class: 'side-head' }, h('div', { class: 'side-title' }, 'Рейтинг'), h('div', { class: 'muted small' }, 'Обновляется после каждого голоса.')),
-        h('ol', { class: 'rank-list' }, ranked.slice(0, 60).map(it => {
-          const hasImg = !!(it.image || it.imageUrl);
-          const th = hasImg ? h('img', { alt: '' }) : h('span', { class: 'th-empty', style: { '--hue': U.hashHue(it.title || it.id) } });
-          if (hasImg) Img.attach(th, it.image, it.imageUrl);
-          return h('li', { class: pair && pair.includes(it.id) ? 'now' : '' }, th, h('span', { class: 'rk-title' }, it.title || 'Без названия'), h('span', { class: 'rk-score' }, it.rating));
-        })));
+        h('ol', { class: 'rank-list' }, ranked.slice(0, 60).map(it =>
+          h('li', { class: pair && pair.includes(it.id) ? 'now' : '' }, thumb(it), h('span', { class: 'rk-title' }, it.title || 'Без названия'), h('span', { class: 'rk-score' }, it.rating)))));
       if (onChange) onChange(st);
     }
 
     if (mode === 'durak') applyMode(); else { restart(); next(); }
     return { boardId, onKey, reset, distribute, stats,
-      newGame: () => { if (durak) durak.newGame(); },
       destroy: () => { if (durak) durak.destroy(); container.innerHTML = ''; } };
   }
 

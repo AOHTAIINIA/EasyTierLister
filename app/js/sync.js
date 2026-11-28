@@ -187,7 +187,7 @@ const Sync = (() => {
   const Tg = (() => {
     const w = window.Telegram && window.Telegram.WebApp;
     const available = !!(w && w.initData);
-    let session = '', sessionAt = 0;
+    let session = '', sessionExp = 0; // sessionExp - когда сессия истечёт (говорит сервер)
     let sessionP = null;
     const sleep = ms => new Promise(r => setTimeout(r, ms));
     const post = (path, body, auth) => fetch('/api/' + path, {
@@ -203,18 +203,18 @@ const Sync = (() => {
           // данные запуска Telegram живут сутки: дальше поможет только открыть мини-приложение заново
           if (r.status === 401) throw new Error(I18n.tr('Откройте мини-приложение заново'));
           if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
-          session = j.session; sessionAt = Date.now();
+          session = j.session; sessionExp = j.exp * 1000;
           return session;
         })().finally(() => { sessionP = null; });
       }
       return sessionP;
     }
-    // сессия живёт 12 часов; если приложение открыто долго, продлеваем её заранее
+    // приложение открыто долго: продлеваем сессию за час до срока
     async function renewIfOld() {
-      if (!session || Date.now() - sessionAt < 6 * 3600 * 1000) return;
+      if (!session || Date.now() < sessionExp - 3600 * 1000) return;
       try {
         const r = await post('session/renew', {}, session);
-        if (r.ok) { session = (await r.json()).session; sessionAt = Date.now(); }
+        if (r.ok) { const j = await r.json(); session = j.session; sessionExp = j.exp * 1000; }
       } catch (e) { /* не вышло - сработает обычный путь через initData */ }
     }
 
@@ -230,10 +230,11 @@ const Sync = (() => {
     }
 
     // Ссылку на вход получаем заранее: Telegram открывает браузер только прямо в ответ на нажатие
-    let loginUrl = '', loginAt = 0;
+    let login = null; // { url, exp } - ссылка на вход и когда она истечёт (говорит сервер)
+    const loginFresh = () => !!login && Date.now() < login.exp * 1000 - 60 * 1000;
     async function prepareLogin() {
-      if (loginUrl && Date.now() - loginAt < 3 * 60 * 1000) return;
-      try { loginUrl = (await api('google/login')).url; loginAt = Date.now(); } catch (e) { loginUrl = ''; }
+      if (loginFresh()) return;
+      try { login = await api('google/login'); } catch (e) { login = null; }
     }
 
     // Вход завершён в браузере: ждём код со страницы Google, без него привязка не включится
@@ -256,10 +257,11 @@ const Sync = (() => {
         case 'googleToken': { const t = await api('google/token', { force: !!(args && args.force) }); return t.token ? t : null; }
         case 'googleSignOut': return api('google/signout');
         case 'googleSignIn': {
-          // Google не пускает вход внутри встроенных браузеров - открываем обычный
-          const fresh = loginUrl && Date.now() - loginAt < 4 * 60 * 1000;
-          if (fresh) w.openLink(loginUrl); else w.openLink((await api('google/login')).url);
-          loginUrl = '';
+          // Google не пускает вход внутри встроенных браузеров - открываем обычный.
+          // Telegram открывает браузер только сразу по нажатию: если ссылки ещё нет, просим нажать ещё раз
+          if (loginFresh()) w.openLink(login.url);
+          else { const l = await api('google/login'); UI.gesture('Вход через Google готов', 'Открыть', () => w.openLink(l.url)); }
+          login = null;
           const t0 = Date.now();
           while (Date.now() - t0 < 10 * 60 * 1000) {
             await sleep(2500);
@@ -362,7 +364,7 @@ const Sync = (() => {
   const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
   const FOLDER_NAME = 'EasyTierLister';
   const GDrive = makeProvider('gdrive', 'Google Диск', {
-    clientId: '', token: null, tokenExp: 0, tokenClient: null, folderId: null, stateId: null, imgIndex: null, auto: true,
+    clientId: '', token: null, tokenP: null, tokenExp: 0, tokenClient: null, folderId: null, stateId: null, imgIndex: null, auto: true,
     email: '', configured: false, stateCache: null,
     get signedIn() { return this.status !== 'off' && this.status !== 'needs-login'; },
     // В EasyTierLister.exe вход делает само приложение (браузер + постоянный ключ), в браузере - Google Identity Services
@@ -412,7 +414,7 @@ const Sync = (() => {
       if (this.native) {
         const st = await GAuth.call('googleSignIn', { lang: I18n.lang });
         this.email = st.email || '';
-        this.token = null; this.folderId = this.stateId = null; this.imgIndex = null;
+        this.token = null; this.resetRemote();
         await DB.put('kv', 'gdrive:connected', true);
         this.status = 'ok'; this.message = ''; emit();
         return runSync(this, { interactive: true, first: !(await DB.get('kv', 'gdrive:base')) });
@@ -442,9 +444,9 @@ const Sync = (() => {
       let err = null;
       if (this.native) { try { await GAuth.call('googleSignOut'); } catch (e) { err = e; } }
       else if (this.token && window.google) try { google.accounts.oauth2.revoke(this.token, () => {}); } catch (e) { /* ignore */ }
-      this.token = null; this.email = ''; this.status = 'off'; this.folderId = this.stateId = null; this.imgIndex = null; this.stateCache = null;
+      this.token = null; this.email = ''; this.status = 'off';
+      await this.resetRemote({ base: true });
       await DB.put('kv', 'gdrive:connected', false);
-      await DB.put('kv', 'gdrive:base', null);
       emit();
       if (err) throw err;
     },
@@ -454,25 +456,34 @@ const Sync = (() => {
       if (Date.now() > this.tokenExp) { this.status = 'needs-login'; emit(); return false; }
       return true;
     },
-    async ensureToken(force) {
-      if (!this.native) return;
-      if (!force && this.token && Date.now() < this.tokenExp) return;
+    // Забыть всё, что известно о папке на Диске; base - заодно и точку последней синхронизации
+    async resetRemote({ base = false } = {}) {
+      this.folderId = this.stateId = null; this.imgIndex = null; this.stateCache = null;
+      if (base) await DB.put('kv', 'gdrive:base', null);
+    },
+    // Ключ доступа. Параллельные запросы (картинки идут по 4) ждут один и тот же запрос ключа
+    ensureToken(force) {
+      if (!this.native) return Promise.resolve();
+      if (!force && this.token && Date.now() < this.tokenExp) return Promise.resolve();
+      if (!this.tokenP) this.tokenP = this.fetchToken(force).finally(() => { this.tokenP = null; });
+      return this.tokenP;
+    },
+    async fetchToken(force) {
       const t = await GAuth.call('googleToken', { force: !!force });
       if (!t) { this.token = null; this.status = 'needs-login'; emit(); throw new Error('Войдите в Google снова'); }
       this.token = t.token; this.tokenExp = t.exp;
-      if (t.email && this.email && t.email !== this.email) {
-        // на другом устройстве вошли в другой аккаунт: папка и файлы прошлого Диска здесь больше не годятся
-        this.folderId = this.stateId = null; this.imgIndex = null; this.stateCache = null;
-        await DB.put('kv', 'gdrive:base', null);
-      }
+      // на другом устройстве вошли в другой аккаунт: папка и файлы прошлого Диска здесь больше не годятся
+      if (t.email && this.email && t.email !== this.email) await this.resetRemote({ base: true });
       if (t.email) this.email = t.email;
     },
     async req(url, opts = {}, retried = false) {
       await this.ensureToken();
-      const r = await fetch(url, Object.assign({}, opts, { headers: Object.assign({ Authorization: 'Bearer ' + this.token }, opts.headers || {}) }));
+      const used = this.token;
+      const r = await fetch(url, Object.assign({}, opts, { headers: Object.assign({ Authorization: 'Bearer ' + used }, opts.headers || {}) }));
       if (r.status === 401 && this.native && !retried) {
-        // ключ из кэша уже не годится (доступ отозвали или сменили пароль): просим новый и пробуем ещё раз
-        await this.ensureToken(true);
+        // ключ уже не годится (доступ отозвали или сменили пароль): просим новый и пробуем ещё раз.
+        // Если другой запрос уже получил новый ключ - просто повторяем с ним
+        if (this.token === used) await this.ensureToken(true);
         return this.req(url, opts, true);
       }
       if (r.status === 401) {
@@ -540,7 +551,8 @@ const Sync = (() => {
     async listImages() {
       const folder = await this.ensureFolder();
       const files = await this.list(`'${folder}' in parents and name contains 'img_' and trashed=false`);
-      // пустой файл остаётся, если загрузка оборвалась: такую картинку считаем не загруженной
+      // пустой файл остаётся от оборванной загрузки старых версий: удаляем его, картинка загрузится заново
+      files.filter(f => f.size === '0').forEach(f => this.req(API + '/' + f.id, { method: 'DELETE' }).catch(() => {}));
       this.imgIndex = new Map(files.filter(f => f.size !== '0').map(f => [f.name.replace(/\.[^.]+$/, ''), f]));
       return this.imgIndex;
     },
@@ -717,7 +729,7 @@ const Sync = (() => {
     const G = GDrive;
     const folders = await G.list(`name='${FOLDER_NAME}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
     for (const f of folders) await G.req(API + '/' + f.id, { method: 'DELETE' });
-    G.folderId = G.stateId = null; G.imgIndex = null; G.stateCache = null;
+    await G.resetRemote();
   }
 
   // opts: { drive, google, folder } - что удалить кроме данных внутри приложения (они удаляются всегда)

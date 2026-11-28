@@ -48,6 +48,14 @@ const U = (() => {
   const safeUrl = u => (typeof u === 'string' && /^https?:\/\//i.test(u.trim()) ? u.trim() : null);
   // id картинки - только вида img_… (из него собирается имя файла на диске)
   const validImgId = id => typeof id === 'string' && /^img_[A-Za-z0-9_-]{1,64}$/.test(id);
+  const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const pickRandom = a => a[Math.floor(Math.random() * a.length)];
+  // Уровень анимаций: full | reduced | off (если не задан - full)
+  const motion = () => document.documentElement.dataset.motion || 'full';
+  // Enter/пробел на кнопке, ссылке или списке - это нажатие на них, а не горячая клавиша
+  const isActivation = e => (e.key === 'Enter' || e.key === ' ') && !!(e.target && e.target.closest && e.target.closest('button, a, select, summary, [role=button]'));
+  // Знак приложения (тот же, что в боковой панели)
+  const logoMark = () => { const l = document.querySelector('.brand .logo-mark'); return l ? l.cloneNode(true) : null; };
   const norm = s => String(s == null ? '' : s).toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -147,10 +155,11 @@ const U = (() => {
       if (/json/.test(blob.type)) variants.push(new File([blob], name.replace(/\.json$/i, '') + '.txt', { type: 'text/plain' }));
       const file = variants.find(f => { try { return navigator.canShare({ files: [f] }); } catch (e) { return false; } });
       if (file) {
-        try { await navigator.share({ files: [file], title: name }); return; } catch (e) {
+        const share = () => navigator.share({ files: [file], title: name });
+        try { await share(); return; } catch (e) {
           if (e && e.name === 'AbortError') return;
-          // пока файл готовился, разрешение «по нажатию» истекло: даём кнопку, нажатие - новое разрешение
-          if (e && e.name === 'NotAllowedError') { UI.toast('Файл готов', { timeout: 15000, action: { label: 'Поделиться', fn: () => navigator.share({ files: [file], title: name }).catch(() => {}) } }); return; }
+          // пока файл готовился, разрешение «по нажатию» истекло: нужно новое нажатие
+          if (e && e.name === 'NotAllowedError') { UI.gesture('Файл готов', 'Поделиться', () => share().catch(() => {})); return; }
         }
       }
     }
@@ -229,7 +238,7 @@ const U = (() => {
   const isTyping = el =>!!(el && el.closest && el.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'));
 
   return {
-    h, append, uid, safeUrl, validImgId, norm, clamp, debounce, linkInfo, youtubeId, isUrl, isImageUrl, titleFromUrl,
+    h, append, uid, safeUrl, validImgId, shuffle, pickRandom, motion, isActivation, logoMark, norm, clamp, debounce, linkInfo, youtubeId, isUrl, isImageUrl, titleFromUrl,
     levenshtein, download, pickFiles, blobToDataURL, dataURLToBlob, fmtBytes, fmtTime, plural, hashHue,
     contrastText, isTyping, G, ic, BOARD_ICONS, boardIcon, boardIconKey,
   };

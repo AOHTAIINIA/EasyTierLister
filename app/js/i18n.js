@@ -464,6 +464,7 @@ const I18n = (() => {
     ['Сброс', 'Discard pile', 'Descarte', '弃牌', '捨て札', 'المهملات'],
     ['Файл готов', 'The file is ready', 'El archivo está listo', '文件已准备好', 'ファイルの準備ができました', 'الملف جاهز'],
     ['Поделиться', 'Share', 'Compartir', '分享', '共有', 'مشاركة'],
+    ['Вход через Google готов', 'Google sign-in is ready', 'El inicio de sesión con Google está listo', 'Google 登录已就绪', 'Google ログインの準備ができました', 'تسجيل الدخول عبر Google جاهز'],
     ['Участники', 'Contestants', 'Participantes', '参赛者', '参加者', 'المتنافسون'],
     ['Файл называется примерно client_secret_….json.', 'The file is named something like client_secret_….json.', 'El archivo se llama algo como client_secret_….json.', '文件名类似 client_secret_….json。', 'ファイル名は client_secret_….json のような形です。', 'اسم الملف يشبه client_secret_….json.'],
     ['Файл не похож на экспорт тирлистов', 'This file does not look like a tier list export', 'Este archivo no parece una exportación de listas', '该文件不像是等级列表导出文件', 'ティアリストのエクスポートファイルではないようです', 'هذا الملف لا يبدو تصديرًا لقوائم المستويات'],

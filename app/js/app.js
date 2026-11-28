@@ -37,7 +37,7 @@ const App = (() => {
   let viewSeg = null, addTierBtn = null, poolEmpty = null;
   let abLast = { key: '', value: 0 };
 
-  const motion = () => document.documentElement.dataset.motion || 'full';
+  const motion = U.motion;
   const mqDark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 
   const BG_PRESETS = {
@@ -67,9 +67,13 @@ const App = (() => {
 
   function applyTheme() {
     const t = Store.get().settings.theme || 'dark';
-    document.documentElement.dataset.theme = t === 'system' ? (mqDark && !mqDark.matches ? 'light' : 'dark') : t;
+    const resolved = t === 'system' ? (mqDark && !mqDark.matches ? 'light' : 'dark') : t;
+    if (document.documentElement.dataset.theme === resolved && themePainted) return; // тема не менялась
+    document.documentElement.dataset.theme = resolved;
+    themePainted = true;
     Sync.Tg.paint();
   }
+  let themePainted = false;
 
   /* ---------- плавные перемещения (FLIP) ---------- */
   const FLIP_SEL = '#tiers > .tier, #tiers > .add-tier, #pool-wrap, #tiers .card, #pool-items > .card';
@@ -209,10 +213,11 @@ const App = (() => {
     const b = Store.board();
     const battle = view === 'battle' && battleCtl;
     const st = battle ? battleCtl.stats() : null;
-    const total = Object.keys(b.items).length;
-    const value = battle ? (st.game ? st.deck : st.total) : total - b.pool.length;
     bar.classList.toggle('hidden', !!(battle && st.game));
-    const sig = JSON.stringify([view, b.id, value, battle ? st.target : total, battle && st.exact, battle && st.game, battle && st.playing]);
+    if (battle && st.game) { sigs.ab = null; return; } // в «Дураке» панель спрятана
+    const total = Object.keys(b.items).length;
+    const value = battle ? st.total : total - b.pool.length;
+    const sig = JSON.stringify([view, b.id, value, battle ? st.target : total, battle && st.exact]);
     if (sigs.ab === sig) return;
     sigs.ab = sig;
     const key = view + ':' + b.id;
@@ -220,7 +225,6 @@ const App = (() => {
     if (abLast.key === key) countTo(num, abLast.value, value); else num.textContent = String(value);
     abLast = { key, value };
     bar.innerHTML = '';
-    if (battle && st.game) return; // в «Дураке» панель спрятана
     if (battle) {
       bar.append(
         h('div', { class: 'ab-stat' }, h('div', { class: 'ab-label' }, 'Сыграно боёв'), h('div', { class: 'ab-value' }, num, h('span', null, ` из ${st.exact ? '' : '~'}${st.target}`))),
@@ -1524,7 +1528,6 @@ const App = (() => {
     }
     drawAccount();
 
-    const logo = document.querySelector('.brand .logo-mark');
     U.append(body, [
       group('Внешний вид',
         row(G.globe, 'Язык интерфейса', 'Окно перезагрузится, данные не пострадают.', langSel),
@@ -1541,7 +1544,7 @@ const App = (() => {
         row(G.keyboard, 'Горячие клавиши и подсказки', null, h('button', { class: 'btn', onClick: () => { m.close(); openHelp(); } }, 'Открыть')),
         row(G.lock, 'Конфиденциальность', 'Какие данные хранит приложение и где', h('button', { class: 'btn', onClick: () => openPrivacy() }, 'Открыть')),
         h('div', { class: 'set-about' },
-          logo ? logo.cloneNode(true) : null,
+          U.logoMark(),
           h('div', { class: 'set-text' },
             h('div', { class: 'set-title' }, 'EasyTierLister'),
             h('div', { class: 'set-desc' }, 'Лёгкое приложение для тирлистов. Работает без интернета, данные остаются у вас.'),
@@ -1652,13 +1655,7 @@ const App = (() => {
     const g = c.getContext('2d');
     g.fillStyle = '#121319'; g.fillRect(0, 0, W, H);
 
-    const load = src => new Promise(res => {
-      if (!src) return res(null);
-      const im = new Image();
-      if (!src.startsWith('blob:')) im.crossOrigin = 'anonymous';
-      im.onload = () => res(im); im.onerror = () => res(null);
-      im.src = src;
-    });
+    const load = src => (src ? Img.load(src, { cors: true }).catch(() => null) : Promise.resolve(null));
     const cover = await load(Img.urlSync(b.cover));
     if (cover) {
       const ch = pad + headH;
@@ -1805,6 +1802,7 @@ const App = (() => {
       const t = UI.top();
       if (t && t.onKey && t.onKey(e)) { e.preventDefault(); return; }
       if (t || UI.isMenuOpen()) return;
+      if (U.isActivation(e)) return;
       const typing = U.isTyping(e.target);
       const mod = e.ctrlKey || e.metaKey;
       if (view === 'battle' && battleCtl && !mod && battleCtl.onKey(e)) { e.preventDefault(); return; }
