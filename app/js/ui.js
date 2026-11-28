@@ -60,16 +60,19 @@ const UI = (() => {
     });
   }
 
-  // options: [{label, value, cls, hint}]
-  function choose(text, options, { title = 'Выберите действие' } = {}) {
+  // options: [{label, value, cls, hint}]; check: {label, checked} - галочка под вариантами,
+  // тогда результат - { value, checked } (или null, если окно закрыли)
+  function choose(text, options, { title = 'Выберите действие', check = null } = {}) {
     return new Promise(res => {
       let done = false;
-      const fin = v => { if (done) return; done = true; m.close(); res(v); };
+      const box = check ? h('input', { type: 'checkbox', checked: !!check.checked }) : null;
+      const fin = v => { if (done) return; done = true; m.close(); res(check ? { value: v, checked: box.checked } : v); };
       const m = modal({
         title, cls: 'small',
         body: [h('p', { class: 'confirm-text' }, text),
           h('div', { class: 'choice-list' }, options.map(o => h('button', { class: 'choice ' + (o.cls || ''), onClick: () => fin(o.value) },
-            h('b', null, o.label), o.hint ? h('span', null, o.hint) : null)))],
+            h('b', null, o.label), o.hint ? h('span', null, o.hint) : null))),
+          check ? h('label', { class: 'radio choose-check' }, box, h('span', null, check.label)) : null],
         onClose: () => { if (!done) { done = true; res(null); } },
       });
     });

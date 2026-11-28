@@ -4,7 +4,7 @@ const App = (() => {
   const { h, ic, G } = U;
   const $ = s => document.querySelector(s);
 
-  const APP_VERSION = '1.52';
+  const APP_VERSION = '1.53';
   const BOT_URL = 'https://t.me/EasyTierLister_bot';
   const RELEASES_URL = Privacy.REPO + '/releases/latest';
 
@@ -53,9 +53,17 @@ const App = (() => {
   };
 
   /* ================= Рендер ================= */
+  // Пока открыт редактор карточки, доска за ним не перерисовывается (картинки не мигают при наборе текста):
+  // изменения появятся разом, когда окно закроют
+  let holdRender = 0;
+  function holdBoard() {
+    holdRender++;
+    return () => { holdRender = Math.max(0, holdRender - 1); if (!holdRender && pendingReasons.size) scheduleRender(); };
+  }
+
   function scheduleRender(reason) {
     pendingReasons.add(reason || 'update');
-    if (renderQueued) return;
+    if (holdRender || renderQueued) return;
     renderQueued = true;
     requestAnimationFrame(() => {
       renderQueued = false;
@@ -77,19 +85,32 @@ const App = (() => {
 
   /* ---------- плавные перемещения (FLIP) ---------- */
   const FLIP_SEL = '#tiers > .tier, #tiers > .add-tier, #pool-wrap, #tiers .card, #pool-items > .card';
+  const hostOf = el => el.closest('.tier, #pool-wrap');
   function snapshot() {
     const els = document.querySelectorAll(FLIP_SEL);
     if (els.length > 700) return null;
     const m = new Map();
-    els.forEach(el => { if (el.offsetParent !== null) m.set(el, el.getBoundingClientRect()); });
+    els.forEach(el => {
+      if (el.offsetParent === null) return;
+      const v = { rect: el.getBoundingClientRect(), host: hostOf(el) };
+      m.set(el, v);
+      if (el.dataset.id) m.set('id:' + el.dataset.id, v); // карточку могли пересоздать (сменили название)
+    });
     return m;
+  }
+  // Призрак карточки на старом месте: тает, пока сама карточка появляется в новом тире
+  function fadeGhost(el, r) {
+    const g = el.cloneNode(true);
+    Object.assign(g.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', margin: '0', pointerEvents: 'none', zIndex: '5' });
+    ($('#main') || document.body).appendChild(g);
+    g.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(.92)' }], { duration: 200, easing: 'ease-out' }).onfinish = () => g.remove();
   }
   function playFlip(before, reasons) {
     const popNew = before.size > 0 && !reasons.has('replace') && !reasons.has('active');
     const deltas = new Map();
     const ease = 'cubic-bezier(.2,.8,.2,1)';
     document.querySelectorAll('#tiers > .tier, #tiers > .add-tier, #pool-wrap').forEach(el => {
-      const r0 = before.get(el);
+      const r0 = before.has(el) ? before.get(el).rect : null;
       if (!r0) return;
       const r1 = el.getBoundingClientRect();
       const dx = r0.left - r1.left, dy = r0.top - r1.top;
@@ -99,13 +120,19 @@ const App = (() => {
     });
     document.querySelectorAll('#tiers .card, #pool-items > .card').forEach(el => {
       if (el.offsetParent === null) return;
-      const r0 = before.get(el);
-      if (!r0) {
+      const was = before.get(el) || before.get('id:' + el.dataset.id);
+      if (!was) {
         if (popNew) el.animate([{ opacity: 0, transform: 'scale(.8)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 260, easing: 'cubic-bezier(.2,.9,.3,1.25)' });
         return;
       }
+      const r0 = was.rect, host = hostOf(el);
+      if (was.host !== host) {
+        // другой тир: без перелёта через экран - тает там и проявляется здесь
+        fadeGhost(el, r0);
+        el.animate([{ opacity: 0, transform: 'scale(.92)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 240, delay: 60, easing: 'ease-out', fill: 'backwards' });
+        return;
+      }
       const r1 = el.getBoundingClientRect();
-      const host = el.closest('.tier, #pool-wrap');
       const pd = (host && deltas.get(host)) || [0, 0];
       const dx = r0.left - r1.left - pd[0], dy = r0.top - r1.top - pd[1];
       if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
@@ -942,8 +969,9 @@ const App = (() => {
       h('span', { class: 'muted' }, ' · добавлено ' + U.fmtTime(it.createdAt)));
 
     const go = d => { const nid = order[idx + d]; if (nid) { m.close(); openItem(nid); } };
+    const release = holdBoard();
     const m = UI.modal({
-      title: null, cls: 'item-modal', wide: true,
+      title: null, cls: 'item-modal', wide: true, onClose: release,
       body: h('div', { class: 'im-grid' },
         h('div', { class: 'im-left' },
           imgBox,
@@ -1344,6 +1372,7 @@ const App = (() => {
             signed ? addNewBtn(Gd, 'Добавить новое из облака') : null,
             signed ? h('button', { class: 'btn ghost', onClick: () => signOut(Gd) }, 'Выйти') : null),
       Gd.configured && signed ? h('label', { class: 'radio' }, h('input', { type: 'checkbox', checked: Gd.auto, onChange: e => Gd.setAuto(e.target.checked) }), h('span', null, 'Синхронизировать автоматически после изменений')) : null,
+      Gd.configured && signed ? policyRow(Gd) : null,
       Gd.configured && signed ? h('p', { class: 'muted small' }, 'Последняя синхронизация: ' + U.fmtTime(Gd.lastSync) + (Gd.message ? ' · ' + Gd.message : '')) : null,
       Gd.configured && !signed && !Sync.Tg.available ? h('p', null, h('button', { class: 'link-btn', onClick: () => openGoogleKeySetup() }, 'Заменить ключ приложения…')) : null);
   }
@@ -1361,7 +1390,16 @@ const App = (() => {
         D.path ? addNewBtn(D, 'Добавить новое') : null,
         D.path ? h('button', { class: 'btn', onClick: () => D.openInExplorer() }, U.ic(U.G.folder), ' Открыть папку') : null,
         D.path ? h('button', { class: 'btn ghost', onClick: () => D.disconnect() }, 'Отключить') : null),
+      D.path ? policyRow(D) : null,
       D.path ? h('p', { class: 'muted small' }, 'Последняя синхронизация: ' + U.fmtTime(D.lastSync) + (D.message ? ' · ' + D.message : '')) : null);
+  }
+
+  // Что делать, если данные изменились и здесь, и в облаке
+  function policyRow(p) {
+    const sel = h('select', { class: 'input select', onChange: e => Sync.setPolicy(p, e.target.value) },
+      [['', 'Спрашивать'], ...Sync.POLICIES].map(([v, label]) => h('option', { value: v }, label)));
+    sel.value = p.policy || '';
+    return h('label', { class: 'policy-row' }, h('span', { class: 'muted small' }, 'Если данные изменились и здесь, и в облаке'), sel);
   }
 
   function statusBadge(p) {
@@ -1411,12 +1449,14 @@ const App = (() => {
     const banner = $('#sync-banner');
     banner.innerHTML = '';
     const p = Sync.providers.find(x => ['conflict', 'needs-permission', 'needs-login'].includes(x.status));
-    if (!p) { banner.classList.add('hidden'); return; }
+    if (!p) { bannerClosed = ''; banner.classList.add('hidden'); return; }
+    if (bannerClosed === p.key + ':' + p.status) { banner.classList.add('hidden'); return; }
     banner.classList.remove('hidden');
     const text = { conflict: `${p.name}: данные изменились и здесь, и в облаке.`, 'needs-permission': `${p.name}: браузер просит снова разрешить доступ к папке.`, 'needs-login': `${p.name}: нужно снова войти.` }[p.status];
     const act = { conflict: ['Разобраться', () => Sync.sync(p)], 'needs-permission': ['Разрешить', () => p.reauth()], 'needs-login': ['Войти', () => googleLogin()] }[p.status];
-    banner.append(U.ic(U.G.cloud), h('span', null, text), h('button', { class: 'btn small primary', onClick: act[1] }, act[0]), h('button', { class: 'icon-btn sm', title: 'Скрыть', onClick: () => banner.classList.add('hidden') }, '✕'));
+    banner.append(U.ic(U.G.cloud), h('span', null, text), h('button', { class: 'btn small primary', onClick: act[1] }, act[0]), h('button', { class: 'icon-btn sm', title: 'Скрыть', onClick: () => { bannerClosed = p.key + ':' + p.status; banner.classList.add('hidden'); } }, '✕'));
   }
+  let bannerClosed = ''; // какую плашку закрыли крестиком (провайдер и состояние)
 
   /* ================= Теги ================= */
   function openTags() {

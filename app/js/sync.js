@@ -584,17 +584,19 @@ const Sync = (() => {
      Удалённое изменилось, локальное нет → загрузить. Локальное изменилось, удалённое нет → выгрузить.
      Изменились оба → конфликт (спросить или показать баннер). */
   async function push(p) {
+    // Снимок берётся сразу: правки, сделанные пока идёт загрузка, уйдут следующей синхронизацией
     const s = Store.get();
-    const idx = await p.listImages();
-    await pool([...Store.referencedImages()].filter(id => !idx.has(id)), 4, async id => {
-      const blob = await Img.getBlob(id);
-      if (blob) await p.writeImage(id, blob);
-    });
     // стартовую доску, которую ещё не трогали, в облако не отправляем
     const out = Object.assign({}, s, { boards: s.boards.filter(b => !Store.isStarter(b)) });
     if (!out.boards.find(b => b.id === out.activeId)) out.activeId = out.boards[0] ? out.boards[0].id : null;
-    await p.writeState(JSON.stringify(out));
-    await setBase(p, s.updatedAt);
+    const json = JSON.stringify(out), stamp = s.updatedAt, refs = Store.referencedImages(out);
+    const idx = await p.listImages();
+    await pool([...refs].filter(id => !idx.has(id)), 4, async id => {
+      const blob = await Img.getBlob(id);
+      if (blob) await p.writeImage(id, blob);
+    });
+    await p.writeState(json);
+    await setBase(p, stamp);
   }
 
   // Скачать картинки, на которые ссылается состояние из облака
@@ -605,11 +607,11 @@ const Sync = (() => {
     });
   }
 
-  // Добавить из облака то, чего тут нет (здешнее не меняется)
-  async function addFromRemote(p, remote) {
+  // Добавить из облака то, чего тут нет (здешнее не меняется). quiet - не сообщать, если добавлять нечего
+  async function addFromRemote(p, remote, quiet) {
     await fetchImages(p, remote);
     const r = Store.addNewFrom(remote);
-    if (!r.boards && !r.cards) UI.toast('В облаке нет ничего нового');
+    if (!r.boards && !r.cards) { if (!quiet) UI.toast('В облаке нет ничего нового'); }
     else UI.toast(`Из облака добавлено: досок ${r.boards}, карточек ${r.cards}`);
   }
 
@@ -663,6 +665,7 @@ const Sync = (() => {
         const localChanged = first || local.updatedAt !== base;
         if (!remoteChanged) { await push(p); result = 'pushed'; }
         else if (!localChanged) { await pull(p, remote); result = 'pulled'; UI.toast(p.name + ': загружены изменения с другого устройства'); }
+        else if (p.policy) result = await applyChoice(p, remote, p.policy, true); // выбрано раз и навсегда - не спрашиваем
         else if (!interactive) { p.conflict = true; p.status = 'conflict'; result = 'conflict'; }
         else result = await resolveConflict(p, remote, first);
       }
@@ -678,9 +681,23 @@ const Sync = (() => {
     }
   }
 
+  // Способы решить расхождение (их же можно запомнить в настройках хранилища)
+  const POLICIES = [
+    ['add', 'Добавить новое из облака'],
+    ['merge', 'Объединить'],
+    ['pull', 'Загрузить из облака'],
+    ['push', 'Оставить мои'],
+  ];
+
+  async function setPolicy(p, v) {
+    p.policy = v || '';
+    await DB.put('kv', p.key + ':policy', p.policy);
+    emit();
+  }
+
   async function resolveConflict(p, remote, first) {
     const rb = (remote.boards || []).length;
-    const choice = await UI.choose(
+    const res = await UI.choose(
       first
         ? `В «${p.name}» уже есть данные (${rb} ${U.plural(rb, 'доска', 'доски', 'досок')}, изменены ${U.fmtTime(remote.updatedAt)}). Что сделать?`
         : `Данные изменились и здесь, и в «${p.name}» (там: ${U.fmtTime(remote.updatedAt)}). Как поступить?`,
@@ -689,10 +706,15 @@ const Sync = (() => {
         { label: 'Объединить', value: 'merge', hint: 'У каждой доски возьмётся более свежая версия, доски с обеих сторон останутся' },
         { label: 'Загрузить из облака', value: 'pull', hint: 'Локальные данные будут заменены (можно отменить Ctrl+Z)' },
         { label: 'Оставить мои', value: 'push', hint: 'Перезаписать данные в облаке текущими', cls: 'danger' },
-      ], { title: 'Синхронизация' });
-    if (!choice) { p.conflict = true; p.status = 'conflict'; return 'conflict'; }
+      ], { title: 'Синхронизация', check: { label: 'Запомнить выбор и больше не спрашивать', checked: true } });
+    if (!res) { p.conflict = true; p.status = 'conflict'; return 'conflict'; }
+    if (res.checked) await setPolicy(p, res.value);
+    return applyChoice(p, remote, res.value);
+  }
+
+  async function applyChoice(p, remote, choice, quiet) {
     if (choice === 'pull') { await pull(p, remote); return 'pulled'; }
-    if (choice === 'add') await addFromRemote(p, remote);
+    if (choice === 'add') await addFromRemote(p, remote, quiet);
     if (choice === 'merge') {
       await fetchImages(p, remote);
       Store.replaceState(Store.mergeStates(Store.get(), remote));
@@ -783,6 +805,7 @@ const Sync = (() => {
   }
 
   async function init() {
+    for (const p of providers) p.policy = (await DB.get('kv', p.key + ':policy')) || '';
     if (Native.available) await Disk.init(); else if (!Tg.available) await Folder.init();
     await GDrive.init();
     Store.onSaved(onLocalSaved);
@@ -802,6 +825,6 @@ const Sync = (() => {
 
   return {
     init, onStatus, exportFile, importFile, makeBundle, Folder, GDrive, Disk, Native, Tg, join, providers, overallStatus,
-    sync: (p, interactive = true) => runSync(p, { interactive }), addNew, wipe, ADD_NEW_HINT,
+    sync: (p, interactive = true) => runSync(p, { interactive }), addNew, wipe, ADD_NEW_HINT, POLICIES, setPolicy,
   };
 })();

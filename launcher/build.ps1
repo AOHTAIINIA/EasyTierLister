@@ -70,7 +70,6 @@ if (-not (Test-Path $ico)) {
     # плитка на всю площадь, как у Roomy; на мелких размерах чуть толще штрих для чёткости
     $tilePath = New-RoundRect 0 0 ($s - 1) ($s - 1) (18 * $k)
     $g.FillPath((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(17, 17, 19))), $tilePath)   # чёрная плитка
-    if ($s -ge 32) { $g.DrawPath((New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(58, 58, 64)), ([Math]::Max(1, $s / 128.0))), $tilePath) }  # тонкая обводка, чтобы не терялась на тёмном
     $sw = 6.5 * $k; if ($s -le 24) { $sw = [Math]::Max($sw, 2.2) }
     if ($s -ge 32) {
       $tp = New-Pen $track $sw
