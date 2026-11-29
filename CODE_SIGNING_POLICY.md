@@ -1,12 +1,13 @@
 # Code signing policy
 
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+Releases are not code-signed yet. Each release lists the SHA-256 of its exe at the end of the release notes,
+so you can check that the file you downloaded is the one built by GitHub Actions.
 
-## What is signed
+## What will be signed
 
-Only `EasyTierLister.exe` from the [releases](https://github.com/AOHTAIINIA/EasyTierLister/releases) of this repository.
+Once signing is set up, only `EasyTierLister.exe` from the [releases](https://github.com/AOHTAIINIA/EasyTierLister/releases) of this repository.
 It is built by GitHub Actions ([build.yml](.github/workflows/build.yml)) from the source code of the tagged release.
-Nothing built on a personal computer is signed.
+Nothing built on a personal computer will be signed.
 
 The app contains no third-party binaries except the Microsoft WebView2 SDK libraries
 (`Microsoft.Web.WebView2.Core.dll`, `Microsoft.Web.WebView2.WinForms.dll`, `WebView2Loader.dll`),
@@ -19,7 +20,7 @@ It is kept as a repository secret and added at build time.
 - Committers and reviewers: [AOHTAIINIA](https://github.com/AOHTAIINIA)
 - Approvers: [AOHTAIINIA](https://github.com/AOHTAIINIA)
 
-All team members use multi-factor authentication for GitHub and SignPath.
+All team members use multi-factor authentication for GitHub.
 
 ## Privacy policy
 

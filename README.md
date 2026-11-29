@@ -60,9 +60,9 @@ EasyTierLister is a tier list app for songs, movies, games and anything else. Th
 
 ## Code signing and security
 
-Releases are built by GitHub Actions from this source code. Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/) (the application is in progress). See the [code signing policy](CODE_SIGNING_POLICY.md) and [SECURITY.md](SECURITY.md).
+Releases are built by GitHub Actions from this source code, and GitHub CodeQL checks every change. The exe is not code-signed yet, so Windows SmartScreen may say "Windows protected your PC": click More info, then Run anyway. To check the file, compare its SHA-256 with the line at the end of the release notes (PowerShell: `Get-FileHash EasyTierLister.exe`). See the [code signing policy](CODE_SIGNING_POLICY.md) and [SECURITY.md](SECURITY.md).
 
-Сборки делает GitHub Actions из этого исходного кода, код проверяет GitHub CodeQL. Подпись: [политика подписи](CODE_SIGNING_POLICY.md), [безопасность](SECURITY.md).
+Сборки делает GitHub Actions из этого исходного кода, каждое изменение проверяет GitHub CodeQL. Exe пока не подписан, поэтому Windows SmartScreen может показать «Windows защитила ваш компьютер»: нажмите «Подробнее», затем «Выполнить в любом случае». Чтобы проверить файл, сравните его SHA-256 со строкой в конце описания релиза (PowerShell: `Get-FileHash EasyTierLister.exe`). Подробнее: [политика подписи](CODE_SIGNING_POLICY.md), [безопасность](SECURITY.md).
 
 ## License
 
