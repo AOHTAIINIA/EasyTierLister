@@ -663,6 +663,25 @@ a.btn { text-decoration: none; }
 .arena-wrap { display: flex; flex-direction: column; min-width: 0; }
 .arena { flex: 1 1 auto; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: clamp(12px, 1.4vw, 28px); align-items: stretch; }
 .battle-modes { flex-wrap: wrap; }
+/* вариант режима (менять доску или нет) и план раскладки */
+.battle-variant { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.plan-btn { gap: 4px; font-variant-numeric: tabular-nums; }
+.plan-btn b { font-weight: 700; }
+.zone-pill { flex: none; min-width: 26px; justify-content: center; }
+.rank-list li .zone-pill { margin-left: auto; }
+.rank-list li .zone-pill + .rk-score { margin-left: 8px; }
+.side-restore { margin-top: 14px; width: 100%; justify-content: center; }
+.layout-done { padding: 20px; }
+.layout-done .tour-img { height: clamp(80px, 20vh, 210px); }
+.zone-sum { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.zone-sum-i { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.plan-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+.plan-row { display: flex; align-items: center; gap: 10px; }
+.plan-row .zone-pill { min-width: 40px; padding: 6px 10px; }
+.plan-num { width: 100%; min-width: 0; text-align: center; font-variant-numeric: tabular-nums; }
+.plan-rest { justify-content: space-between; margin-top: 4px; }
+.plan-rest .select { width: auto; min-width: 160px; }
+.plan-warn { color: var(--warn); margin-top: 6px; }
 /* Невысокое окно (ноутбук с крупным масштабом Windows): компактнее шапка, в карточках битвы - главное */
 @media (max-height: 820px) {
   #board-header { min-height: 0; padding-top: 10px; padding-bottom: 8px; }

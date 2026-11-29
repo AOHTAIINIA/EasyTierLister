@@ -93,6 +93,15 @@ const Store = (() => {
     return it;
   }
 
+  // План раскладки по итогам битвы: { counts: { idТира: сколько карточек }, rest: куда остальные ('pool' или id тира) }.
+  // Из чужого файла или облака берём только целые числа и существующие тиры
+  function cleanPlan(p, tiers) {
+    if (!p || typeof p !== 'object' || !p.counts || typeof p.counts !== 'object') return null;
+    const counts = {};
+    tiers.forEach(t => { const v = p.counts[t.id]; if (Number.isInteger(v) && v > 0) counts[t.id] = Math.min(v, 100000); });
+    return { counts, rest: p.rest === 'pool' || tiers.some(t => t.id === p.rest) ? p.rest : null };
+  }
+
   // Достраиваем отсутствующие поля (миграция / импорт)
   function normalize(s) {
     const d = defaultState();
@@ -109,6 +118,7 @@ const Store = (() => {
       nb.tiers = (nb.tiers || []).map(t => Object.assign({ id: U.uid('t_'), label: '?', color: '#999', items: [] }, t));
       nb.tiers.forEach(t => { t.items = t.items.filter(id => nb.items[id]); });
       for (const id in nb.items) nb.items[id] = cleanItem(makeItem(Object.assign({}, nb.items[id], { id })));
+      nb.battlePlan = cleanPlan(nb.battlePlan, nb.tiers);
       if (!U.validImgId(nb.cover)) nb.cover = null;
       if (!U.validImgId(nb.bg.image)) nb.bg.image = null;
       // карточки, потерявшие место, - в неразобранное
@@ -274,7 +284,13 @@ const Store = (() => {
     const items = {};
     for (const id in c.items) { const nid = U.uid('i_'); map[id] = nid; items[nid] = Object.assign(c.items[id], { id: nid }); }
     c.items = items;
-    c.tiers.forEach(t => { t.id = U.uid('t_'); t.items = t.items.map(id => map[id]).filter(Boolean); });
+    const tmap = {};
+    c.tiers.forEach(t => { const nid = U.uid('t_'); tmap[t.id] = nid; t.id = nid; t.items = t.items.map(id => map[id]).filter(Boolean); });
+    if (c.battlePlan && c.battlePlan.counts) {
+      const counts = {};
+      for (const tid in c.battlePlan.counts) if (tmap[tid]) counts[tmap[tid]] = c.battlePlan.counts[tid];
+      c.battlePlan = { counts, rest: c.battlePlan.rest === 'pool' ? 'pool' : tmap[c.battlePlan.rest] || null };
+    }
     c.pool = c.pool.map(id => map[id]).filter(Boolean);
     return c;
   }
@@ -492,6 +508,69 @@ const Store = (() => {
     });
   }
 
+  // Сколько карточек в каждый из k тиров, всего n. mode: 'equal' | 'pyramid' (мало сверху) | 'bell' (больше в середине)
+  function tierCounts(n, k, mode = 'equal') {
+    if (!k) return [];
+    let weights;
+    if (mode === 'pyramid') weights = Array.from({ length: k }, (_, i) => i + 1);
+    else if (mode === 'bell') weights = Array.from({ length: k }, (_, i) => { const c = (k - 1) / 2; return Math.exp(-((i - c) ** 2) / (2 * Math.max(1, k / 4) ** 2)); });
+    else weights = Array.from({ length: k }, () => 1);
+    const sum = weights.reduce((a, x) => a + x, 0);
+    const raw = weights.map(w => (w / sum) * n);
+    const counts = raw.map(Math.floor);
+    let rest = n - counts.reduce((a, x) => a + x, 0);
+    raw.map((r, i) => [r - Math.floor(r), i]).sort((a, c) => c[0] - a[0]).forEach(([, i]) => { if (rest > 0) { counts[i]++; rest--; } });
+    return counts;
+  }
+
+  /* ---------- раскладка по итогам битвы ---------- */
+  // План доски для n участников: сохранённый или «пирамида» (остальные - в нижний тир)
+  function battlePlan(b, n) {
+    const p = b.battlePlan;
+    const last = b.tiers.length ? b.tiers[b.tiers.length - 1].id : 'pool';
+    if (p && p.counts) return { saved: true, tiers: b.tiers.map(t => ({ id: t.id, n: p.counts[t.id] || 0 })), rest: p.rest || last };
+    const c = tierCounts(n, b.tiers.length, 'pyramid');
+    return { saved: false, tiers: b.tiers.map((t, i) => ({ id: t.id, n: c[i] })), rest: last };
+  }
+  // Куда попадает карточка с каждого места 0..n-1: тиры плана сверху вниз, после них - «остальные»
+  function planZones(b, n) {
+    const plan = battlePlan(b, n);
+    const zones = [];
+    plan.tiers.forEach(t => { for (let i = 0; i < t.n && zones.length < n; i++) zones.push(t.id); });
+    while (zones.length < n) zones.push(plan.rest);
+    return zones;
+  }
+  // Где сейчас лежат карточки: чтобы вернуть доску как было
+  function placesOf(ids) {
+    const b = board(), o = {};
+    ids.forEach(id => { const loc = locate(b, id); if (loc) o[id] = { zone: loc.zone, index: loc.index }; });
+    return o;
+  }
+  // Разложить участников битвы: order - найденные места по порядку, они идут в тиры по плану (в начало тира).
+  // finished - игра закончена: остальные участники продолжают план по рейтингу. Иначе они возвращаются туда, где были (origin)
+  function applyBattleLayout({ ids, order, origin = {}, finished = false }) {
+    update(() => {
+      const b = board();
+      const live = ids.filter(id => b.items[id]);
+      const set = new Set(live);
+      let seq = order.filter(id => set.has(id));
+      if (finished) seq = seq.concat(live.filter(id => !seq.includes(id)).sort((x, y) => b.items[y].rating - b.items[x].rating));
+      const placed = new Set(seq);
+      b.tiers.forEach(t => { t.items = t.items.filter(id => !set.has(id)); });
+      b.pool = b.pool.filter(id => !set.has(id));
+      // ещё не найденные - на прежние места (по возрастанию номера, чтобы порядок сохранился)
+      live.filter(id => !placed.has(id)).sort((x, y) => ((origin[x] || {}).index || 0) - ((origin[y] || {}).index || 0)).forEach(id => {
+        const o = origin[id];
+        const list = zoneList(b, o ? o.zone : 'pool');
+        list.splice(Math.min(o ? o.index : list.length, list.length), 0, id);
+      });
+      const zones = planZones(b, live.length);
+      const groups = new Map();
+      seq.forEach((id, i) => { const z = zones[i]; if (!groups.has(z)) groups.set(z, []); groups.get(z).push(id); });
+      groups.forEach((list, z) => { zoneList(b, z).unshift(...list); });
+    }, { undo: 'battle' });
+  }
+
   // Разложить карточки по тирам по рейтингу. mode: 'equal' | 'pyramid' | 'bell'
   function distribute(ids, mode = 'equal') {
     update(() => {
@@ -499,16 +578,7 @@ const Store = (() => {
       const k = b.tiers.length;
       if (!k) return;
       const sorted = ids.filter(id => b.items[id]).sort((x, y) => b.items[y].rating - b.items[x].rating);
-      const n = sorted.length;
-      let weights;
-      if (mode === 'pyramid') weights = b.tiers.map((_, i) => i + 1);
-      else if (mode === 'bell') weights = b.tiers.map((_, i) => { const c = (k - 1) / 2; return Math.exp(-((i - c) ** 2) / (2 * Math.max(1, k / 4) ** 2)); });
-      else weights = b.tiers.map(() => 1);
-      const sum = weights.reduce((a, x) => a + x, 0);
-      const raw = weights.map(w => (w / sum) * n);
-      const counts = raw.map(Math.floor);
-      let rest = n - counts.reduce((a, x) => a + x, 0);
-      raw.map((r, i) => [r - Math.floor(r), i]).sort((a, c) => c[0] - a[0]).forEach(([, i]) => { if (rest > 0) { counts[i]++; rest--; } });
+      const counts = tierCounts(sorted.length, k, mode);
       sorted.forEach(id => { const loc = locate(b, id); if (loc) loc.list.splice(loc.index, 1); });
       let p = 0;
       b.tiers.forEach((t, i) => { t.items.push(...sorted.slice(p, p + counts[i])); p += counts[i]; });
@@ -740,6 +810,7 @@ const Store = (() => {
   return {
     TIER_PALETTES, TEMPLATES, TAG_COLORS,
     load, get, on, onSaved, update, undo, redo, replaceState, normalize, flush: () => save.flush(),
+    tierCounts, battlePlan, planZones, placesOf, applyBattleLayout,
     isStarter, dropStarters, hasRealBoards, addNewFrom,
     canUndo: () => undoStack.length > 0, canRedo: () => redoStack.length > 0,
     board, tag, tagByName, locate, zoneList, orderedIds, referencedImages, makeItem,
