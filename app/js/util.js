@@ -191,7 +191,7 @@ const U = (() => {
   const curLang = () => (typeof I18n !== 'undefined' ? I18n.lang : 'ru');
 
   function fmtBytes(n) {
-    const u = curLang() === 'ru' ? ['Б', 'КБ', 'МБ', 'ГБ'] : ['B', 'KB', 'MB', 'GB'];
+    const u = ['ru', 'uk', 'kk'].includes(curLang()) ? ['Б', 'КБ', 'МБ', 'ГБ'] : ['B', 'KB', 'MB', 'GB'];
     if (n < 1024) return n + ' ' + u[0];
     if (n < 1048576) return (n / 1024).toFixed(1) + ' ' + u[1];
     if (n < 1073741824) return (n / 1048576).toFixed(1) + ' ' + u[2];

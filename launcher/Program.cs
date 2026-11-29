@@ -31,6 +31,7 @@ namespace TierListApp
         public static string ScriptPath;
         public static int ShotDelay = 2500;
         public static string ShotLang;
+        public static Size ShotSize = new Size(1480, 940); // окно для снимков в тестах
         public static string ShotUrl;           // --url (только вместе с --shot): открыть другую страницу для самопроверки
         public static bool Gpu = true;          // аппаратное ускорение (settings.json → "gpu")
         public static bool GpuArg;              // --gpu on|off задан явно (тесты)
@@ -69,6 +70,13 @@ namespace TierListApp
                 else if (args[i] == "--data" && i + 1 < args.Length) DataDir = Path.GetFullPath(args[++i]);
                 else if (args[i] == "--delay" && i + 1 < args.Length) ShotDelay = int.Parse(args[++i]);
                 else if (args[i] == "--lang" && i + 1 < args.Length) ShotLang = args[++i];
+                else if (args[i] == "--size" && i + 1 < args.Length)
+                {
+                    // размер окна для снимков в тестах: --size 1280x720
+                    string[] wh = args[++i].Split('x');
+                    int w, h;
+                    if (wh.Length == 2 && int.TryParse(wh[0], out w) && int.TryParse(wh[1], out h) && w >= 320 && h >= 240) ShotSize = new Size(w, h);
+                }
                 else if (args[i] == "--url" && i + 1 < args.Length) ShotUrl = args[++i];
                 else if (args[i] == "--gpu" && i + 1 < args.Length) { Gpu = args[++i] != "off"; GpuArg = true; }
                 else if (args[i] == "--wait-pid" && i + 1 < args.Length) int.TryParse(args[++i], out WaitPid);
@@ -249,7 +257,8 @@ namespace TierListApp
                 StartPosition = FormStartPosition.Manual;
                 Location = new Point(-4000, -4000);
                 ShowInTaskbar = false;
-                Size = new Size(1480, 940);
+                MinimumSize = Size.Empty;
+                Size = Program.ShotSize;
             }
             else
             {
@@ -823,6 +832,8 @@ namespace TierListApp
                 case "ja": return new[] { "完了！", "ログインしました。このタブを閉じて EasyTierLister に戻ってください。" };
                 case "ar": return new[] { "تم!", "تم تسجيل الدخول. يمكنك إغلاق علامة التبويب والعودة إلى EasyTierLister." };
                 case "ru": return new[] { "Готово!", "Вход выполнен. Можно закрыть вкладку и вернуться в EasyTierLister." };
+                case "uk": return new[] { "Готово!", "Вхід виконано. Можна закрити вкладку й повернутися в EasyTierLister." };
+                case "kk": return new[] { "Дайын!", "Кіру орындалды. Қойындыны жауып, EasyTierLister-ге оралуға болады." };
                 default: return new[] { "Done!", "You are signed in. You can close this tab and return to EasyTierLister." };
             }
         }
@@ -836,6 +847,8 @@ namespace TierListApp
                 case "ja": return new[] { "ログインがキャンセルされました", "EasyTierLister に戻って、もう一度お試しください。" };
                 case "ar": return new[] { "أُلغي تسجيل الدخول", "عُد إلى EasyTierLister وحاول مرة أخرى." };
                 case "ru": return new[] { "Вход отменён", "Вернитесь в EasyTierLister и попробуйте ещё раз." };
+                case "uk": return new[] { "Вхід скасовано", "Поверніться в EasyTierLister і спробуйте ще раз." };
+                case "kk": return new[] { "Кіру тоқтатылды", "EasyTierLister-ге оралып, қайталап көріңіз." };
                 default: return new[] { "Sign-in cancelled", "Return to EasyTierLister and try again." };
             }
         }

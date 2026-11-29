@@ -4,7 +4,7 @@ const App = (() => {
   const { h, ic, G } = U;
   const $ = s => document.querySelector(s);
 
-  const APP_VERSION = '1.80';
+  const APP_VERSION = '1.82';
   const BOT_URL = 'https://t.me/EasyTierLister_bot';
   const RELEASES_URL = Privacy.REPO + '/releases/latest';
 
@@ -213,6 +213,7 @@ const App = (() => {
     fmSeg.style.setProperty('--seg-i', fm === 'hide' ? 1 : 0);
     fmSeg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.mode === fm));
     if (view === 'battle' && (!battleCtl || battleCtl.boardId !== b.id) && !Durak.online()) { if (battleCtl) battleOpts = {}; mountBattle(); }
+    else if (view === 'battle' && battleCtl) battleCtl.refresh(); // карточку на поле могли удалить (отмена, другое устройство)
     $('#view-board').classList.toggle('hidden', view !== 'board');
     $('#view-battle').classList.toggle('hidden', view !== 'battle');
     renderActionBar();
@@ -1122,25 +1123,57 @@ const App = (() => {
     const linksBox = h('div', { class: 'links' });
     const linkUrl = h('input', { class: 'input', placeholder: 'https://… ссылка на фильм, трек, страницу' });
     const linkTitle = h('input', { class: 'input', placeholder: 'подпись (необязательно)' });
-    async function addLink() {
+    // Ссылка добавляется сразу: с первого символа она уже в списке и меняется по мере ввода.
+    // Enter или «Добавить» закрепляют её и освобождают поле под следующую; стёрли текст - черновика нет
+    let draft = null, draftUrl = ''; // номер и адрес ссылки, которую сейчас печатают
+    const fullUrl = v => (/^https?:\/\//i.test(v) ? v : 'https://' + v);
+    function syncDraft() {
+      const url = linkUrl.value.trim();
+      const links = get().links.slice();
+      // ссылку убрали отменой или список поменялся с другого устройства: прежний черновик не трогаем
+      if (draft != null && (!links[draft] || links[draft].url !== draftUrl)) draft = null;
+      if (!url) {
+        if (draft == null) return;
+        links.splice(draft, 1);
+        draft = null;
+      } else {
+        const link = { url: fullUrl(url), title: linkTitle.value.trim() };
+        if (draft == null) { links.push(link); draft = links.length - 1; } else links[draft] = link;
+        draftUrl = link.url;
+      }
+      Store.updateItem(id, { links }, 'link:' + id + ':' + links.length); // правка одной ссылки - один шаг отмены
+      renderLinks();
+      clearTimeout(metaTimer);
+      if (url) metaTimer = setTimeout(() => fillFromLink(fullUrl(url)), 900);
+    }
+    // Название и обложка по ссылке - когда адрес похож на настоящий и ввод затих (один раз на адрес)
+    let metaTimer = 0, metaFor = '';
+    async function fillFromLink(full) {
+      if (full === metaFor || !/^https?:\/\/[^\s/]+\.[^\s/]{2,}/i.test(full)) return;
+      const cur = get();
+      if (!cur || (cur.title && (cur.image || cur.imageUrl))) return;
+      metaFor = full;
+      const meta = await fetchMeta(full);
+      if (!meta || !get()) return;
+      const patch = {};
+      if (!get().title && meta.title) { patch.title = meta.title; titleInp.value = meta.title; }
+      if (!(get().image || get().imageUrl) && meta.thumb) Object.assign(patch, await imageFromRemote(meta.thumb));
+      if (Object.keys(patch).length) { Store.updateItem(id, patch); renderImg(); }
+    }
+    function addLink() {
       const url = linkUrl.value.trim();
       if (!url) return;
-      const full = /^https?:\/\//i.test(url) ? url : 'https://' + url;
-      Store.updateItem(id, cur => ({ links: [...cur.links, { url: full, title: linkTitle.value.trim() }] }));
+      if (draft == null) syncDraft();
+      clearTimeout(metaTimer);
+      fillFromLink(fullUrl(url));
+      draft = null;
       linkUrl.value = ''; linkTitle.value = '';
-      renderLinks();
-      const cur = get();
-      if (!cur.title || !(cur.image || cur.imageUrl)) {
-        const meta = await fetchMeta(full);
-        if (meta) {
-          const patch = {};
-          if (!get().title && meta.title) { patch.title = meta.title; titleInp.value = meta.title; }
-          if (!(get().image || get().imageUrl) && meta.thumb) Object.assign(patch, await imageFromRemote(meta.thumb));
-          if (Object.keys(patch).length) { Store.updateItem(id, patch); renderImg(); }
-        }
-      }
+      linkUrl.focus();
     }
-    [linkUrl, linkTitle].forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addLink(); } }));
+    [linkUrl, linkTitle].forEach(i => {
+      i.addEventListener('input', syncDraft);
+      i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addLink(); } });
+    });
     function renderLinks() {
       linksBox.innerHTML = '';
       get().links.forEach((l, i) => {
@@ -1148,13 +1181,19 @@ const App = (() => {
         linksBox.appendChild(h('div', { class: 'link-row' },
           h('span', { class: 'link-ic' }, ic(li.icon)),
           h('a', { href: U.safeUrl(l.url), target: '_blank', rel: 'noopener noreferrer', title: l.url }, l.title || li.service, h('span', { class: 'muted small' }, ' ' + li.host)),
-          h('button', { class: 'icon-btn sm', title: 'Удалить ссылку', onClick: () => { Store.updateItem(id, cur => ({ links: cur.links.filter((_, j) => j !== i) })); renderLinks(); } }, '✕')));
+          h('button', { class: 'icon-btn sm', title: 'Удалить ссылку', onClick: () => {
+            // удалили ту, что сейчас печатается, - поле очищается; удалили выше неё - номер черновика сдвигается
+            if (draft === i) { draft = null; linkUrl.value = ''; linkTitle.value = ''; clearTimeout(metaTimer); } else if (draft != null && i < draft) draft--;
+            Store.updateItem(id, cur => ({ links: cur.links.filter((_, j) => j !== i) }));
+            renderLinks();
+          } }, '✕')));
       });
     }
     renderLinks();
 
     const stats = h('div', { class: 'im-stats' },
       it.battles ? `★ ${it.rating} · побед ${it.wins} · поражений ${it.losses}${it.draws ? ' · ничьих ' + it.draws : ''}` : 'Ещё не участвовала в битвах',
+      it.cups ? [' · ', h('span', null, 'Победы в турнирах'), ': ' + it.cups] : null,
       h('span', { class: 'muted' }, ' · добавлено ' + U.fmtTime(it.createdAt)));
 
     const go = d => { const nid = order[idx + d]; if (nid) { m.close(); openItem(nid); } };
@@ -1729,29 +1768,37 @@ const App = (() => {
   let gpuPending = null;   // выбранное значение аппаратного ускорения до перезапуска
 
   /* ---------- масштаб интерфейса: на этом устройстве, Ctrl+колесо и Ctrl+плюс/минус/0 ---------- */
+  // Пока масштаб не меняли вручную, он подбирается под экран: до 1920 логических точек - 100%,
+  // на экранах больше интерфейс плавно крупнее (до 150%), чтобы не выглядел мелким. Ctrl 0 - снова автоматический
   const ZOOMS = [0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
   let zoomVal = null; // проценты в открытых настройках
-  function getZoom() {
-    try { const z = parseFloat(localStorage.getItem('etl-zoom')); return z >= 0.5 && z <= 2 ? z : 1; } catch (e) { return 1; }
+  let autoZoomValue = 1; // считается при запуске, пока масштаб окна ещё 100%
+  function savedZoom() {
+    try { const z = parseFloat(localStorage.getItem('etl-zoom')); return z >= 0.5 && z <= 2 ? z : null; } catch (e) { return null; }
   }
+  const getZoom = () => savedZoom() || autoZoomValue;
+  const zoomLabel = z => (savedZoom() ? '' : I18n.tr('Авто') + ' · ') + Math.round(z * 100) + '%';
+  // z = null - вернуть автоматический
   function applyZoom(z, save = true) {
-    z = Math.round(U.clamp(+z || 1, 0.5, 2) * 100) / 100;
     if (!Sync.Native.available) return 1;
+    if (z == null) { try { localStorage.removeItem('etl-zoom'); } catch (e) { /* ignore */ } z = autoZoomValue; save = false; }
+    z = Math.round(U.clamp(+z || 1, 0.5, 2) * 100) / 100;
     if (save) { try { localStorage.setItem('etl-zoom', String(z)); } catch (e) { /* ignore */ } }
     Sync.Native.call('setZoom', { value: z }).catch(() => {});
-    if (zoomVal && zoomVal.isConnected) zoomVal.textContent = Math.round(z * 100) + '%';
+    if (zoomVal && zoomVal.isConnected) zoomVal.textContent = zoomLabel(z);
     return z;
   }
   function stepZoom(dir) {
     const cur = getZoom();
     let i = ZOOMS.findIndex(x => x >= cur - 0.001);
     if (i < 0) i = ZOOMS.length - 1;
-    const next = dir === 0 ? 1 : dir > 0 ? ZOOMS[Math.min(ZOOMS.length - 1, ZOOMS[i] > cur + 0.001 ? i : i + 1)] : ZOOMS[Math.max(0, i - 1)];
+    const next = dir === 0 ? null : dir > 0 ? ZOOMS[Math.min(ZOOMS.length - 1, ZOOMS[i] > cur + 0.001 ? i : i + 1)] : ZOOMS[Math.max(0, i - 1)];
     const z = applyZoom(next);
-    UI.toast(h('span', null, h('span', null, 'Масштаб'), ': ' + Math.round(z * 100) + '%'), { timeout: 1200 });
+    UI.toast(h('span', null, h('span', null, 'Масштаб'), ': ' + zoomLabel(z)), { timeout: 1200 });
   }
   function setupZoom() {
     if (!Sync.Native.available) return;
+    autoZoomValue = Math.round(U.clamp((screen.width || 1920) / 1920, 1, 1.5) * 20) / 20; // шаг 5%
     applyZoom(getZoom(), false);
     let acc = 0;
     // встроенный масштаб окна выключен, поэтому событие можно не отменять - прокрутку не тормозим
@@ -1769,7 +1816,7 @@ const App = (() => {
     }, true);
   }
   function zoomControl() {
-    zoomVal = h('button', { class: 'btn zoom-val', title: 'Сбросить до 100%', onClick: () => stepZoom(0), textContent: Math.round(getZoom() * 100) + '%' });
+    zoomVal = h('button', { class: 'btn zoom-val', title: 'Вернуть автоматический (Ctrl 0)', onClick: () => stepZoom(0), textContent: zoomLabel(getZoom()) });
     return h('div', { class: 'zoom-ctl' },
       h('button', { class: 'btn', title: 'Мельче (Ctrl -)', onClick: () => stepZoom(-1) }, '−'), zoomVal,
       h('button', { class: 'btn', title: 'Крупнее (Ctrl +)', onClick: () => stepZoom(1) }, '+'));
@@ -1867,7 +1914,7 @@ const App = (() => {
         row(G.globe, 'Язык интерфейса', 'Окно перезагрузится, данные не пострадают.', langSel),
         row(G.theme, 'Тема', null, segControl([['dark', 'Тёмная'], ['light', 'Светлая'], ['system', 'Как в системе']], s.settings.theme || 'dark', v => Store.setSetting('theme', v))),
         row(G.motion, 'Анимации', 'Чем меньше анимаций, тем меньше нагрузка на компьютер.', segControl([['full', 'Плавные'], ['reduced', 'Минимум'], ['off', 'Выкл.']], motion(), setMotion)),
-        Sync.Native.available ? row(G.search, 'Масштаб', 'Размер всего интерфейса на этом устройстве. Также Ctrl и колёсико мыши, Ctrl + и Ctrl -.', zoomControl()) : null),
+        Sync.Native.available ? row(G.search, 'Масштаб', 'Размер всего интерфейса на этом устройстве. Сам подбирается под экран, пока его не меняли. Также Ctrl и колёсико мыши, Ctrl + и Ctrl -.', zoomControl()) : null),
       perf,
       group('Данные и аккаунт',
         Sync.GDrive.native ? accountBox : null,

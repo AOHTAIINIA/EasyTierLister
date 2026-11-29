@@ -58,7 +58,7 @@ const Store = (() => {
   function makeItem(d = {}) {
     return Object.assign({
       id: U.uid('i_'), title: '', image: null, imageUrl: null, note: '', links: [], tags: [],
-      rating: 1000, wins: 0, losses: 0, draws: 0, battles: 0, createdAt: Date.now(),
+      rating: 1000, wins: 0, losses: 0, draws: 0, battles: 0, picks: 0, cups: 0, createdAt: Date.now(),
     }, d, { id: d.id || U.uid('i_') });
   }
 
@@ -81,9 +81,13 @@ const Store = (() => {
     return s;
   }
 
-  // Карточка из чужого файла или облака: только http(s)-ссылки и картинки с правильным id
+  // Статистика битв: рейтинг - конечное число, счётчики - целые неотрицательные
+  const COUNTERS = ['wins', 'losses', 'draws', 'battles', 'picks', 'cups'];
+  // Карточка из чужого файла или облака: только http(s)-ссылки, картинки с правильным id и числа в статистике
   function cleanItem(it) {
     it.links = (Array.isArray(it.links) ? it.links : []).filter(l => l && U.safeUrl(l.url));
+    it.rating = Number.isFinite(it.rating) ? Math.round(it.rating) : 1000;
+    COUNTERS.forEach(k => { it[k] = Number.isInteger(it[k]) && it[k] > 0 ? it[k] : 0; });
     if (!U.validImgId(it.image)) it.image = null;
     if (it.imageUrl && !U.safeUrl(it.imageUrl)) it.imageUrl = null;
     return it;
@@ -456,7 +460,9 @@ const Store = (() => {
   }
 
   /* ---------- битва (Elo) ---------- */
-  function recordBattle(aId, bId, score) { // score: 1 - победил A, 0 - победил B, 0.5 - ничья
+  // score: 1 - победил A, 0 - победил B, 0.5 - ничья.
+  // Царь горы (раунды): pick - выбранному +1 к выборам, cup - id победителя всего турнира (+1 кубок)
+  function recordBattle(aId, bId, score, { pick = false, cup = null } = {}) {
     update(() => {
       const b = board();
       const A = b.items[aId], B = b.items[bId];
@@ -467,6 +473,8 @@ const Store = (() => {
       B.rating = Math.round(B.rating + kB * ((1 - score) - (1 - ea)));
       A.battles++; B.battles++;
       if (score === 1) { A.wins++; B.losses++; } else if (score === 0) { B.wins++; A.losses++; } else { A.draws++; B.draws++; }
+      if (pick && score !== 0.5) (score === 1 ? A : B).picks++;
+      if (cup && b.items[cup]) b.items[cup].cups++;
     }, { undo: 'battle' });
   }
 
@@ -480,7 +488,7 @@ const Store = (() => {
   function resetRatings(ids) {
     update(() => {
       const b = board();
-      ids.forEach(id => { const it = b.items[id]; if (it) Object.assign(it, { rating: 1000, wins: 0, losses: 0, draws: 0, battles: 0 }); });
+      ids.forEach(id => { const it = b.items[id]; if (it) Object.assign(it, { rating: 1000, wins: 0, losses: 0, draws: 0, battles: 0, picks: 0, cups: 0 }); });
     });
   }
 
@@ -581,6 +589,8 @@ const Store = (() => {
           it.battles = grp.reduce((a, e) => a + e.item.battles, 0);
           it.wins = grp.reduce((a, e) => a + e.item.wins, 0);
           it.losses = grp.reduce((a, e) => a + e.item.losses, 0);
+          it.picks = grp.reduce((a, e) => a + (e.item.picks || 0), 0);
+          it.cups = grp.reduce((a, e) => a + (e.item.cups || 0), 0);
         }
         const placed = grp.map(e => e.pos).filter(p => p >= 0);
         let pos = -1;

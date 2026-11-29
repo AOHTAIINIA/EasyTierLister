@@ -13,7 +13,7 @@ EasyTierLister is a tier list app for songs, movies, games and anything else. Th
 - **Telegram:** [@EasyTierLister_bot](https://t.me/EasyTierLister_bot) is the same app inside Telegram.
 - **Sync:** sign in with the same Google account on Windows and in Telegram, and your tier lists stay the same everywhere.
 
-**Languages:** English, Русский, Español, 中文, 日本語, العربية. The app uses your system language. If it is not on the list, English is used.
+**Languages:** English, Русский, Українська, Қазақша, Español, 中文, 日本語, العربية. The app uses your system language. If it is not on the list, English is used.
 
 **What it can do**
 
@@ -22,7 +22,7 @@ EasyTierLister is a tier list app for songs, movies, games and anything else. Th
 - Each card has a “Why this place?” note, tags, links and an image. Titles and covers for YouTube, Spotify, SoundCloud and Vimeo links are filled in automatically.
 - Smart filter: `#tag`, `tier:S,A`, `has:link`, `site:spotify`, `rating>1100`, `"phrase"`, `-word`, `A | B`.
 - Board merging and PNG / JSON export.
-- Battles: Elo ranking, King of the hill (the winner stays, places are decided one by one) and Durak, the card game against a bot (four levels) or a friend by room code, with a deck of 24 to 52 cards made from your tier list.
+- Battles: Elo ranking, King of the hill in two variants (places: positions are decided one by one; rounds: a knockout tournament where every pick and every tournament win add to the card's points) and Durak, the card game against a bot (four levels) or a friend by room code, with a deck of 24 to 52 cards made from your tier list.
 - Sync through Google Drive or any folder.
 
 **Privacy.** No ads, no analytics. Tier lists stay on your device and, if you sign in, in the `EasyTierLister` folder of your own Google Drive. The app can only see the files it created. Settings → Delete all data removes everything, including the files on Google Drive. In Durak with a friend, moves, nicknames and the room creator's deck (card titles and small pictures) pass through the bot server and are kept in memory only while the room is open.
@@ -42,7 +42,7 @@ EasyTierLister is a tier list app for songs, movies, games and anything else. Th
 - **Telegram:** [@EasyTierLister_bot](https://t.me/EasyTierLister_bot), то же приложение прямо в Telegram.
 - **Синхронизация:** войдите в один и тот же аккаунт Google в программе и в Telegram, и тирлисты будут одинаковыми везде.
 
-**Языки:** English, Русский, Español, 中文, 日本語, العربية. Приложение берёт язык системы, а если его нет в списке, включает английский.
+**Языки:** English, Русский, Українська, Қазақша, Español, 中文, 日本語, العربية. Приложение берёт язык системы, а если его нет в списке, включает английский.
 
 **Что умеет**
 
@@ -51,7 +51,7 @@ EasyTierLister is a tier list app for songs, movies, games and anything else. Th
 - У карточки есть поле «Почему это место?», теги, ссылки и картинка. Для YouTube, Spotify, SoundCloud и Vimeo название и обложка подтягиваются сами.
 - Умный фильтр: `#тег`, `tier:S,A`, `has:link`, `site:spotify`, `rating>1100`, `"фраза"`, `-слово`, `A | B`.
 - Объединение досок, экспорт в PNG и JSON.
-- Битвы: рейтинг Elo, «Царь горы» (победитель остаётся, места определяются по очереди) и «Дурак» против бота четырёх уровней или друга по коду комнаты, колода от 24 до 52 карт из вашего тирлиста.
+- Битвы: рейтинг Elo, «Царь горы» в двух вариантах (места: определяются по очереди; раунды: турнир на выбывание, где каждый выбор и каждая победа в турнире добавляют карточке очки) и «Дурак» против бота четырёх уровней или друга по коду комнаты, колода от 24 до 52 карт из вашего тирлиста.
 - Синхронизация через Google Диск или через любую папку.
 
 **Конфиденциальность.** Рекламы и статистики нет. Тирлисты хранятся на вашем устройстве и, если вы вошли через Google, в папке `EasyTierLister` на вашем Google Диске. Приложение видит только те файлы, которые создало само. Настройки → «Удалить все данные» удаляет всё, включая файлы на Google Диске. В «Дураке» с другом ходы, никнеймы и колода создателя комнаты (названия и уменьшенные картинки карт) проходят через сервер бота и хранятся в его памяти, только пока открыта комната.
