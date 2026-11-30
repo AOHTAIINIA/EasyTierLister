@@ -4,7 +4,7 @@ const App = (() => {
   const { h, ic, G } = U;
   const $ = s => document.querySelector(s);
 
-  const APP_VERSION = '1.83';
+  const APP_VERSION = '1.84';
   const BOT_URL = 'https://t.me/EasyTierLister_bot';
   const RELEASES_URL = Privacy.REPO + '/releases/latest';
 
@@ -432,7 +432,10 @@ const App = (() => {
     c.labelBox = h('div', { class: 'tier-label', title: 'Перетащите, чтобы поменять тиры местами' }, c.count);
     c.zone = h('div', { class: 'tier-items dropzone', dataset: { zone: tid } });
     const menuBtn = h('button', { class: 'icon-btn sm', title: 'Настройки тира', onClick: e => { const x = Store.board().tiers.find(q => q.id === tid); if (x) tierMenu(e.currentTarget, x); } }, ic(G.more));
-    c.el = h('div', { class: 'tier', dataset: { tier: tid } }, c.labelBox, c.zone, h('div', { class: 'tier-tools', title: 'Перетащите, чтобы поменять тиры местами' }, menuBtn));
+    // ручка: зажать и тянуть вверх или вниз (пальцем - сразу, без удержания); с клавиатуры - стрелки вверх и вниз
+    const grip = h('span', { class: 'tier-grip', tabindex: '0', role: 'button', title: 'Перетащите, чтобы поменять тиры местами', 'aria-label': 'Перетащите, чтобы поменять тиры местами',
+      onKeydown: e => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); Store.moveTier(tid, e.key === 'ArrowUp' ? -1 : 1); requestAnimationFrame(() => { const g = tierCache.get(tid); if (g) g.el.querySelector('.tier-grip').focus(); }); } } });
+    c.el = h('div', { class: 'tier', dataset: { tier: tid } }, c.labelBox, c.zone, h('div', { class: 'tier-tools', title: 'Перетащите, чтобы поменять тиры местами' }, grip, menuBtn));
     tierCache.set(tid, c);
     return c;
   }
@@ -533,12 +536,66 @@ const App = (() => {
     });
   }
 
-  /* ---------- перетаскивание тиров за плашку (мышью сразу, пальцем - после короткого удержания) ---------- */
+  /* ---------- плавная перестановка в вертикальном списке (тиры, тиры в окне новой доски) ---------- */
+  // Перетаскиваемый элемент идёт за пальцем, соседи плавно разъезжаются, белая линия показывает, куда он встанет.
+  // Место считается по середине перетаскиваемого элемента, а не по курсору: схватил за край - всё равно честно.
+  // scroller - прокручиваемый контейнер (координаты считаются с учётом прокрутки)
+  const SORT_MS = () => (U.motion() === 'off' ? 0 : U.motion() === 'reduced' ? 90 : 180);
+  let sortLine = null;
+  function verticalSort(rows, el, scroller) {
+    const sc = () => (scroller ? scroller.scrollTop : 0);
+    const s0 = sc();
+    const ms = SORT_MS();
+    const ease = 'cubic-bezier(.2, .7, .3, 1)';
+    const boxes = rows.map(r => { const b = r.getBoundingClientRect(); return { r, top: b.top + s0, h: b.height, left: b.left, w: b.width }; });
+    const from = rows.indexOf(el), me = boxes[from];
+    const gap = boxes.length > 1 ? Math.max(0, boxes[1].top - (boxes[0].top + boxes[0].h)) : 8;
+    rows.forEach(r => { r.style.transition = r === el || !ms ? 'none' : `transform ${ms}ms ${ease}`; });
+    if (!sortLine) { sortLine = h('div', { class: 'tier-drop-line' }); document.body.appendChild(sortLine); }
+    let to = from;
+    // сдвиг соседа j и сдвиг самого элемента до его будущего места
+    const shiftOf = j => { const k = j < from ? j : j - 1; return j > from && k < to ? -(me.h + gap) : j < from && k >= to ? me.h + gap : 0; };
+    // будущее место элемента: на сколько он уходит вниз или вверх - сумма высот соседей, которых он обошёл
+    const slotOffset = () => boxes.reduce((a, b, j) => { if (b.r === el) return a; const t = shiftOf(j); return t < 0 ? a + b.h + gap : t > 0 ? a - (b.h + gap) : a; }, 0);
+    return {
+      move(dy) {
+        el.style.transform = `translateY(${dy}px)`;
+        // сосед выше остаётся выше, пока верхний край элемента не зашёл за его середину; сосед ниже уходит наверх,
+        // как только нижний край элемента прошёл его середину (перекрыл больше чем наполовину)
+        const myTop = me.top + dy, myBottom = myTop + me.h;
+        to = boxes.filter((b, j) => b.r !== el && (j < from ? myTop >= b.top + b.h / 2 : myBottom > b.top + b.h / 2)).length;
+        boxes.forEach((b, j) => { if (b.r !== el) { const t = shiftOf(j); b.r.style.transform = t ? `translateY(${t}px)` : ''; } });
+        // линия - над будущим местом элемента
+        const y = me.top + slotOffset() - gap / 2 - sc();
+        Object.assign(sortLine.style, { left: Math.round(me.left) + 'px', width: Math.round(me.w) + 'px', top: Math.round(y - 1) + 'px' });
+        sortLine.classList.add('on');
+      },
+      // commit = false - вернуть как было. done(from, to) вызывается, когда элемент доехал до места
+      end(commit, done) {
+        sortLine.classList.remove('on');
+        if (!commit) { to = from; boxes.forEach(b => { if (b.r !== el) b.r.style.transform = ''; }); }
+        const off = slotOffset();
+        el.style.transition = ms ? `transform ${ms}ms ${ease}` : 'none';
+        el.style.transform = off ? `translateY(${off}px)` : ''; // элемент едет вместе с прокруткой: сдвиг считаем в координатах списка
+        setTimeout(() => {
+          done(from, to);
+          // после перестановки (её рисует следующий кадр) снимаем сдвиги без анимации - ничего не прыгает
+          requestAnimationFrame(() => {
+            rows.forEach(r => { r.style.transition = 'none'; r.style.transform = ''; });
+            void el.offsetWidth; // одна раскладка на все строки
+            rows.forEach(r => { r.style.transition = ''; });
+          });
+        }, ms);
+      },
+    };
+  }
+
+  /* ---------- перетаскивание тиров: за ручку справа (пальцем сразу) или за плашку (пальцем - после короткого удержания) ---------- */
   let tierDrag = null;
   const tierDragBusy = () => !!tierDrag;
   function setupTierDrag() {
     const tierRows = () => [...document.querySelectorAll('#tiers > .tier')];
-    let line = null, scrollRaf = 0, lastY = 0;
+    let scrollRaf = 0, lastY = 0;
     const noScroll = e => e.preventDefault(); // пока тащим тир пальцем, доска не прокручивается
     function start() {
       const d = tierDrag;
@@ -549,23 +606,14 @@ const App = (() => {
       d.el.classList.add('tier-lifted');
       document.body.classList.add('tier-dragging');
       UI.hideTip();
-      if (!line) { line = h('div', { class: 'tier-drop-line' }); document.body.appendChild(line); }
+      d.sort = verticalSort(tierRows(), d.el, $('#board-scroll'));
       document.addEventListener('touchmove', noScroll, { passive: false });
       autoScroll();
     }
     function place(y) {
       const d = tierDrag;
       lastY = y;
-      const scroller = $('#board-scroll');
-      d.el.style.transform = `translateY(${y - d.startY + (scroller.scrollTop - d.startScroll)}px)`;
-      const others = tierRows().filter(x => x !== d.el);
-      let idx = others.length;
-      for (let i = 0; i < others.length; i++) { const r = others[i].getBoundingClientRect(); if (y < r.top + r.height / 2) { idx = i; break; } }
-      d.index = idx;
-      const wr = $('#tiers').getBoundingClientRect();
-      const ly = others[idx] ? others[idx].getBoundingClientRect().top - 6 : (others.length ? others[others.length - 1].getBoundingClientRect().bottom + 4 : wr.top);
-      Object.assign(line.style, { left: Math.round(wr.left) + 'px', width: Math.round(wr.width) + 'px', top: Math.round(ly) + 'px' });
-      line.classList.add('on');
+      d.sort.move(y - d.startY + ($('#board-scroll').scrollTop - d.startScroll));
     }
     // у верхнего и нижнего края доска сама прокручивается
     function autoScroll() {
@@ -582,31 +630,33 @@ const App = (() => {
     function finish(commit) {
       const d = tierDrag;
       if (!d) return;
-      tierDrag = null;
       clearTimeout(d.timer);
       cancelAnimationFrame(scrollRaf);
-      if (!d.active) return;
+      if (!d.active) { tierDrag = null; return; }
       document.removeEventListener('touchmove', noScroll, { passive: false });
-      d.el.classList.remove('tier-lifted');
-      d.el.style.transform = '';
       document.body.classList.remove('tier-dragging');
-      if (line) line.classList.remove('on');
-      const from = Store.board().tiers.findIndex(t => t.id === d.tier);
-      if (commit && d.index != null && d.index !== from) Store.moveTierTo(d.tier, d.index);
+      d.active = false; d.settling = true; // доезжает до места: новые нажатия ждут, пока tierDrag не освободится
+      d.sort.end(commit, (from, to) => {
+        d.el.classList.remove('tier-lifted');
+        tierDrag = null;
+        if (commit && to !== from) Store.moveTierTo(d.tier, to);
+      });
     }
     document.addEventListener('pointerdown', e => {
       if (e.button !== 0 || tierDrag || UI.top()) return;
       const grip = e.target.closest && e.target.closest('#tiers > .tier > .tier-label, #tiers > .tier > .tier-tools');
       if (!grip || e.target.closest('button, .tl-text, [contenteditable]')) return;
       const el = grip.parentElement;
-      tierDrag = { tier: el.dataset.tier, el, startY: e.clientY, startX: e.clientX, startScroll: $('#board-scroll').scrollTop, active: false, index: null, touch: e.pointerType !== 'mouse' };
+      const handle = !!e.target.closest('.tier-grip'); // за ручку тир берётся сразу, в том числе пальцем
+      tierDrag = { tier: el.dataset.tier, el, startY: e.clientY, startX: e.clientX, startScroll: $('#board-scroll').scrollTop, active: false, touch: e.pointerType !== 'mouse' && !handle };
       lastY = e.clientY;
-      // пальцем: удержание ~0.3 с, чтобы обычная прокрутка доски не превращалась в перетаскивание
-      if (tierDrag.touch) tierDrag.timer = setTimeout(() => { if (tierDrag && !tierDrag.active) { start(); place(lastY); if (navigator.vibrate) navigator.vibrate(10); } }, 300);
+      if (handle && e.pointerType !== 'mouse') { e.preventDefault(); start(); place(lastY); return; }
+      // пальцем за плашку: удержание ~0.3 с, чтобы обычная прокрутка доски не превращалась в перетаскивание
+      if (tierDrag.touch) tierDrag.timer = setTimeout(() => { if (tierDrag && !tierDrag.active && !tierDrag.settling) { start(); place(lastY); if (navigator.vibrate) navigator.vibrate(10); } }, 300);
     });
     document.addEventListener('pointermove', e => {
       const d = tierDrag;
-      if (!d) return;
+      if (!d || d.settling) return;
       lastY = e.clientY;
       if (!d.active) {
         const moved = Math.abs(e.clientY - d.startY) > 6 || Math.abs(e.clientX - d.startX) > 6;
@@ -617,9 +667,9 @@ const App = (() => {
       e.preventDefault();
       place(e.clientY);
     });
-    document.addEventListener('pointerup', () => finish(true));
-    document.addEventListener('pointercancel', () => finish(false));
-    document.addEventListener('keydown', e => { if (e.key === 'Escape' && tierDrag) finish(false); }, true);
+    document.addEventListener('pointerup', () => { if (tierDrag && !tierDrag.settling) finish(true); });
+    document.addEventListener('pointercancel', () => { if (tierDrag && !tierDrag.settling) finish(false); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && tierDrag && tierDrag.active) finish(false); }, true);
     // после перетаскивания мышью отпускание не должно ставить курсор в название тира
     document.addEventListener('selectstart', e => { if (tierDrag && tierDrag.active) e.preventDefault(); });
   }
@@ -816,8 +866,9 @@ const App = (() => {
   }
 
   /* ================= Перетаскивание ================= */
+  // Карточку тащат - её место сразу открывается в ряду (там остаётся бледная копия), соседи и тиры плавно разъезжаются,
+  // белая линия показывает, куда она встанет. Файлы и ссылки извне - только линия
   let drag = null;
-  // Плавающая линия-указатель вместо вставки зазора: соседние карточки не прыгают
   let indicator = null;
   let dropAt = null; // { zone, before }
 
@@ -828,19 +879,71 @@ const App = (() => {
   const edgeBefore = r => (isRtl() ? r.right + 3 : r.left - 5);
   const edgeAfter = r => (isRtl() ? r.left - 5 : r.right + 3);
 
-  function showIndicator(zone, before) {
+  // Где элемент стоит по раскладке, без сдвигов анимации (иначе место «дрожит», пока соседи едут)
+  function layoutRect(el, cache) {
+    const op = el.offsetParent;
+    if (!op) return el.getBoundingClientRect();
+    let pr = cache && cache.get(op);
+    if (!pr) { pr = op.getBoundingClientRect(); if (cache) cache.set(op, pr); }
+    const left = pr.left + op.clientLeft + el.offsetLeft - op.scrollLeft, top = pr.top + op.clientTop + el.offsetTop - op.scrollTop;
+    return { left, top, width: el.offsetWidth, height: el.offsetHeight, right: left + el.offsetWidth, bottom: top + el.offsetHeight };
+  }
+  // Плавно переставить: запоминаем, где всё было, меняем порядок, и каждая карточка и тир доезжают до нового места.
+  // Сдвиг карточки считается относительно её тира, чтобы тир и карточка не сдвигались дважды
+  // zones - ряды, где карточки меняются местами (остальные ряды двигаются только целиком)
+  function flipMove(zones, mutate) {
+    const ms = SORT_MS();
+    if (!ms) { mutate(); return; }
+    const rowsSel = '#tiers > .tier, #pool-wrap';
+    const cards = [...new Set(zones)].flatMap(z => [...z.querySelectorAll(':scope > .card')]);
+    const els = [...document.querySelectorAll(rowsSel), ...cards].filter(x => x.offsetParent !== null);
+    const first = new Map(els.map(x => [x, x.getBoundingClientRect()]));
+    mutate();
+    els.forEach(x => x.getAnimations().forEach(a => a.cancel()));
+    const last = new Map(els.map(x => [x, x.getBoundingClientRect()]));
+    const delta = x => { const f = first.get(x), l = last.get(x); return f && l ? [f.left - l.left, f.top - l.top] : [0, 0]; };
+    els.forEach(x => {
+      let [dx, dy] = delta(x);
+      const row = x.classList.contains('card') && x.closest(rowsSel);
+      if (row && first.has(row)) { const [rx, ry] = delta(row); dx -= rx; dy -= ry; }
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+      x.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }], { duration: ms, easing: 'cubic-bezier(.2, .7, .3, 1)' });
+    });
+  }
+  // Перенести бледную копию карточки на новое место: перед before или в конец ряда (если она уже там - ничего не делаем)
+  function moveSlot(zone, before) {
+    const el = drag.el;
+    const cards = [...zone.querySelectorAll(':scope > .card')].filter(c => c !== el);
+    const anchor = before || (cards.length ? cards[cards.length - 1].nextSibling : zone.firstChild);
+    if (el.parentNode === zone && (anchor === el || el.nextSibling === anchor)) return;
+    flipMove([el.parentNode, zone], () => zone.insertBefore(el, anchor));
+  }
+  // Вернуть бледную копию туда, откуда карточку взяли (отпустили мимо или Esc)
+  function returnHome() {
+    const { el, home } = drag;
+    if (el.parentNode === home.parent && el.nextSibling === home.next) return;
+    flipMove([el.parentNode, home.parent], () => home.parent.insertBefore(el, home.next && home.next.parentNode === home.parent ? home.next : null));
+  }
+  // Белая вертикальная линия-указатель
+  function drawIndicator(x, y, hh) {
     if (!indicator) { indicator = h('div', { class: 'drop-indicator' }); document.body.appendChild(indicator); }
-    const cards = visibleCards(zone);
-    let x, y, hh;
-    if (before) { const r = before.getBoundingClientRect(); x = edgeBefore(r); y = r.top; hh = r.height; }
-    else if (cards.length) { const r = cards[cards.length - 1].getBoundingClientRect(); x = edgeAfter(r); y = r.top; hh = r.height; }
-    else { const r = zone.getBoundingClientRect(); x = isRtl() ? r.right - 8 : r.left + 6; y = r.top + 6; hh = Math.max(24, Math.min(r.height - 12, 120)); }
     const first = !indicator.classList.contains('on');
     if (first) indicator.style.transition = 'none';
     indicator.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     indicator.style.height = Math.round(hh) + 'px';
     if (first) { void indicator.offsetWidth; indicator.style.transition = ''; }
     indicator.classList.add('on');
+  }
+  // Линия у бледной копии - там, куда встанет карточка
+  const showSlotLine = () => { const r = layoutRect(drag.el); drawIndicator(edgeBefore(r), r.top, r.height); };
+
+  function showIndicator(zone, before) {
+    const cards = visibleCards(zone);
+    let x, y, hh;
+    if (before) { const r = before.getBoundingClientRect(); x = edgeBefore(r); y = r.top; hh = r.height; }
+    else if (cards.length) { const r = cards[cards.length - 1].getBoundingClientRect(); x = edgeAfter(r); y = r.top; hh = r.height; }
+    else { const r = zone.getBoundingClientRect(); x = isRtl() ? r.right - 8 : r.left + 6; y = r.top + 6; hh = Math.max(24, Math.min(r.height - 12, 120)); }
+    drawIndicator(x, y, hh);
   }
   function hideIndicator() { if (indicator) indicator.classList.remove('on'); dropAt = null; }
   const removePlaceholder = hideIndicator;
@@ -850,15 +953,25 @@ const App = (() => {
   function dropTarget(zone, x, y) {
     const rtl = isRtl();
     const rows = [];
+    const parents = new Map();
     for (const c of visibleCards(zone)) {
-      const r = c.getBoundingClientRect();
+      const r = layoutRect(c, parents);
       let row = rows.find(q => Math.abs(q.top - r.top) < 4);
       if (!row) { row = { top: r.top, bottom: r.bottom, cards: [] }; rows.push(row); }
       row.cards.push({ c, r });
     }
     const ri = rows.findIndex(q => y < q.bottom + 8);
     if (ri < 0) return null;
-    for (const { c, r } of rows[ri].cards) if ((x < r.left + r.width / 2) !== rtl) return c;
+    // Когда тащим карточку доски, её место уже стоит в ряду: соседа она обгоняет, как только перекрыла его больше чем
+    // наполовину (центр карточки зашёл за его ближний край). Файлы и ссылки извне - по середине карточки
+    const slot = drag && drag.el.parentNode === zone ? drag.el : null;
+    const isBefore = (c, r) => {
+      if (!slot) return (x < r.left + r.width / 2) !== rtl;
+      const afterSlot = !!(slot.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING);
+      if (!rtl) return afterSlot ? x <= r.left : x < r.right;
+      return afterSlot ? x >= r.right : x > r.left;
+    };
+    for (const { c, r } of rows[ri].cards) if (isBefore(c, r)) return c;
     return rows[ri + 1] ? rows[ri + 1].cards[0].c : null;
   }
 
@@ -887,7 +1000,7 @@ const App = (() => {
       if (!c || !c.closest('#main')) return;
       const cr = c.getBoundingClientRect();
       // где курсор относительно центра карточки: место считаем по её центру - как видит глаз
-      drag = { id: c.dataset.id, dx: e.clientX - (cr.left + cr.width / 2), dy: e.clientY - (cr.top + cr.height / 2) };
+      drag = { id: c.dataset.id, dx: e.clientX - (cr.left + cr.width / 2), dy: e.clientY - (cr.top + cr.height / 2), el: c, home: { parent: c.parentNode, next: c.nextSibling } };
       e.dataTransfer.effectAllowed = 'move';
       e.dataTransfer.setData('text/x-tier-item', c.dataset.id);
       UI.hideTip();
@@ -895,6 +1008,7 @@ const App = (() => {
       document.body.classList.add('is-dragging');
     });
     document.addEventListener('dragend', () => {
+      if (drag) returnHome(); // отпустили мимо (или Esc): бледная копия плавно возвращается на старое место
       document.querySelectorAll('.card.dragging').forEach(c => c.classList.remove('dragging'));
       document.querySelectorAll('.dropzone.over').forEach(z => z.classList.remove('over'));
       document.body.classList.remove('is-dragging');
@@ -914,7 +1028,8 @@ const App = (() => {
       const before = dropTarget(zone, ...dragPoint(e));
       if (!dropAt || dropAt.zone !== zone || dropAt.before !== before) {
         dropAt = { zone, before };
-        showIndicator(zone, before);
+        if (drag) { moveSlot(zone, before); showSlotLine(); }
+        else showIndicator(zone, before);
       }
     });
     document.addEventListener('drop', async e => {
@@ -926,7 +1041,7 @@ const App = (() => {
       const index = zoneEl ? modelIndex(zoneId, before) : null;
       removePlaceholder();
       document.querySelectorAll('.dropzone.over').forEach(z => z.classList.remove('over'));
-      if (drag) { if (zoneEl) Store.moveItem(drag.id, zoneId, index); drag = null; return; }
+      if (drag) { if (zoneEl) { Store.moveItem(drag.id, zoneId, index); drag = null; } return; } // мимо - домой вернёт dragend
       const dt = e.dataTransfer;
       const files = [...(dt.files || [])].filter(f => f.type.startsWith('image/'));
       if (files.length) { await addImages(files, zoneId, index); return; }
@@ -1332,10 +1447,6 @@ const App = (() => {
     }, h('span', null, p.name))));
 
     const b = B();
-    const range = (label, min, max, step, val, fn, fmt = v => v) => {
-      const out = h('span', { class: 'rv' }, fmt(val));
-      return h('label', { class: 'range' }, h('span', null, label), h('input', { type: 'range', min, max, step, value: String(val), onInput: e => { out.textContent = fmt(+e.target.value); fn(+e.target.value); } }), out);
-    };
     const sel = (label, opts, val, fn) => h('label', { class: 'range' }, h('span', null, label),
       h('select', { class: 'input select', value: val, onChange: e => fn(e.target.value) }, opts.map(([v, l]) => h('option', { value: v }, l))));
 
@@ -1384,25 +1495,91 @@ const App = (() => {
   const paletteButton = (p, attrs) => h('button', Object.assign({ class: 'palette' }, attrs),
     p.colors.slice(0, 6).map(c => h('i', { style: { background: c } })), p.custom ? h('span', { textContent: p.name }) : h('span', null, p.name));
 
+  // Ползунок с подписью и значением (оформление доски, новая доска)
+  const range = (label, min, max, step, val, fn, fmt = v => v) => {
+    const out = h('span', { class: 'rv' }, fmt(val));
+    return h('label', { class: 'range' }, h('span', null, label), h('input', { type: 'range', min, max, step, value: String(val), onInput: e => { out.textContent = fmt(+e.target.value); fn(+e.target.value); } }), out);
+  };
+
   /* ================= Новая доска ================= */
+  // Расширенные настройки: свои тиры (порядок, названия, сколько), подписи карточек, плашки тиров и размер карточек
   function openNewBoard() {
     let tpl = 'classic', pal = 'classic';
+    let tiers = null; // свои тиры сверху вниз; null - как в шаблоне
+    const look = { captions: 'always', labelStyle: 'soft', cardSize: 96 };
     const title = h('input', { class: 'input', placeholder: 'Например: Лучшие песни 2026', value: '' });
     const tplBox = h('div', { class: 'tpl-grid' });
     const palBox = h('div', { class: 'palettes' });
+    const advBox = h('div', { class: 'nb-adv hidden' });
+    const tplLabels = () => Store.TEMPLATES[tpl].tiers.map(I18n.t);
+    const advOpen = () => !advBox.classList.contains('hidden');
     function renderOpts() {
       tplBox.innerHTML = '';
-      Object.entries(Store.TEMPLATES).forEach(([k, t]) => tplBox.appendChild(h('button', { class: 'tpl' + (k === tpl ? ' on' : ''), onClick: () => { tpl = k; renderOpts(); } },
+      Object.entries(Store.TEMPLATES).forEach(([k, t]) => tplBox.appendChild(h('button', { class: 'tpl' + (k === tpl ? ' on' : ''), onClick: () => { tpl = k; if (advOpen()) tiers = tplLabels(); renderOpts(); } },
         h('b', null, t.name), h('span', { class: 'muted small' }, t.tiers.slice(0, 6).map(I18n.t).join(' · ') + (t.tiers.length > 6 ? ' …' : '')))));
       palBox.innerHTML = '';
       Object.entries(Store.palettes()).forEach(([k, p]) => palBox.appendChild(paletteButton(p, { class: 'palette' + (k === pal ? ' on' : ''), onClick: () => { pal = k; renderOpts(); } })));
+      renderAdv();
     }
+    // Список тиров: ручка (тянуть вверх-вниз), цвет по месту, название, удалить
+    function renderAdv() {
+      if (!advOpen()) return;
+      const colors = (Store.palettes()[pal] || Store.palettes().classic).colors;
+      const list = h('div', { class: 'nb-tiers' });
+      const swap = (a, b) => { [tiers[a], tiers[b]] = [tiers[b], tiers[a]]; renderAdv(); };
+      tiers.forEach((label, i) => list.appendChild(h('div', { class: 'nb-tier', dataset: { i: String(i) } },
+        h('span', { class: 'tier-grip nb-grip', title: 'Перетащите, чтобы поменять порядок', onPointerdown: e => dragRow(e, list) }),
+        h('span', { class: 'nb-dot', style: { background: colors[i % colors.length] } }),
+        h('input', { class: 'input', value: label, placeholder: 'Название тира', maxlength: '40', onInput: e => { tiers[i] = e.target.value; } }),
+        h('button', { class: 'icon-btn sm', title: 'Выше', disabled: i === 0, onClick: () => swap(i - 1, i) }, ic(G.up)),
+        h('button', { class: 'icon-btn sm', title: 'Ниже', disabled: i === tiers.length - 1, onClick: () => swap(i, i + 1) }, ic(G.down)),
+        h('button', { class: 'icon-btn sm', title: 'Удалить тир', disabled: tiers.length < 2, onClick: () => { tiers.splice(i, 1); renderAdv(); } }, ic(G.close)))));
+      const seg = (opts, key) => segControl(opts, look[key], v => { look[key] = v; });
+      advBox.innerHTML = '';
+      advBox.append(
+        h('div', { class: 'field-label' }, 'Тиры сверху вниз'), list,
+        h('div', { class: 'row gap wrap' },
+          h('button', { class: 'btn small', disabled: tiers.length >= 20, onClick: () => { tiers.push(I18n.t('Новый')); renderAdv(); } }, ic(G.add), ' Добавить тир'),
+          h('button', { class: 'btn small', onClick: () => { tiers.reverse(); renderAdv(); } }, ic(G.sync), ' Перевернуть порядок')),
+        h('div', { class: 'muted small' }, 'Цвета идут сверху вниз по палитре. Порядок и названия тиров можно поменять и потом, в самой доске.'),
+        h('div', { class: 'field-label' }, 'Подписи карточек'), seg([['always', 'Всегда'], ['hover', 'При наведении'], ['none', 'Скрыть']], 'captions'),
+        h('div', { class: 'field-label' }, 'Плашки тиров'), seg([['soft', 'Мягкие'], ['solid', 'Залитые цветом'], ['line', 'Цветная полоска']], 'labelStyle'),
+        range('Размер карточек', 56, 180, 4, look.cardSize, v => { look.cardSize = v; }, v => v + ' px'));
+    }
+    // перетаскивание строки тира в списке за ручку: соседи плавно разъезжаются, линия показывает место
+    function dragRow(e, list) {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      const row = e.target.closest('.nb-tier');
+      const scroller = list.closest('.modal-body');
+      const y0 = e.clientY, s0 = scroller ? scroller.scrollTop : 0;
+      row.classList.add('dragging');
+      const sort = verticalSort([...list.children], row, scroller);
+      const move = ev => sort.move(ev.clientY - y0 + ((scroller ? scroller.scrollTop : 0) - s0));
+      const end = ev => {
+        window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end);
+        sort.end(ev.type === 'pointerup', (from, to) => {
+          if (to !== from) { const [x] = tiers.splice(from, 1); tiers.splice(to, 0, x); }
+          renderAdv();
+        });
+      };
+      window.addEventListener('pointermove', move); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
+    }
+    const advBtn = h('button', { class: 'btn ghost small nb-adv-toggle', onClick: () => {
+      advBox.classList.toggle('hidden');
+      if (advOpen() && !tiers) tiers = tplLabels();
+      renderAdv();
+    } }, ic(G.settings), ' Расширенные настройки');
     renderOpts();
-    const create = () => { Store.createBoard(title.value.trim() || I18n.t('Новый тирлист'), tpl, pal); m.close(); };
+    const create = () => {
+      const custom = advOpen() ? Object.assign({ tiers: tiers.map(x => x.trim() || '?') }, look) : null;
+      Store.createBoard(title.value.trim() || I18n.t('Новый тирлист'), tpl, pal, custom);
+      m.close();
+    };
     title.addEventListener('keydown', e => { if (e.key === 'Enter') create(); });
     const m = UI.modal({
       title: 'Новая доска',
-      body: [h('label', { class: 'field-label' }, 'Название'), title, h('label', { class: 'field-label' }, 'Шаблон тиров'), tplBox, h('label', { class: 'field-label' }, 'Палитра'), palBox],
+      body: [h('label', { class: 'field-label' }, 'Название'), title, h('label', { class: 'field-label' }, 'Шаблон тиров'), tplBox, h('label', { class: 'field-label' }, 'Палитра'), palBox, advBtn, advBox],
       footer: [h('button', { class: 'btn', onClick: () => m.close() }, 'Отмена'), h('button', { class: 'btn primary', onClick: create }, 'Создать')],
     });
     setTimeout(() => title.focus(), 0);

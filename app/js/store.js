@@ -41,7 +41,8 @@ const Store = (() => {
   /* ---------- конструкторы ---------- */
   function makeTier(label, color) { return { id: U.uid('t_'), label, color, items: [] }; }
 
-  function makeBoard(title, tpl = 'classic', palette = 'classic') {
+  // labels - свои тиры сверху вниз (расширенные настройки новой доски), иначе тиры шаблона
+  function makeBoard(title, tpl = 'classic', palette = 'classic', labels = null) {
     const t = TEMPLATES[tpl] || TEMPLATES.classic;
     const pal = paletteColors(palette);
     const now = Date.now();
@@ -50,7 +51,7 @@ const Store = (() => {
       cover: null, coverPos: 50, coverHeight: 'm',
       bg: { image: null, preset: 'none', color: '', dim: 0.6, blur: 0 },
       accent: '#6EDC9C', captions: 'always', cardSize: 96, labelWidth: 96, labelStyle: 'soft',
-      tiers: t.tiers.map((label, i) => makeTier(I18n.t(label), pal[i % pal.length])),
+      tiers: (labels || t.tiers.map(I18n.t)).map((label, i) => makeTier(label, pal[i % pal.length])),
       pool: [], items: {}, createdAt: now, updatedAt: now,
     };
   }
@@ -247,9 +248,16 @@ const Store = (() => {
   }
 
   /* ---------- доски ---------- */
-  function createBoard(title, tpl, palette) {
+  // custom (расширенные настройки): { tiers: [названия сверху вниз], captions, labelStyle, cardSize }
+  function createBoard(title, tpl, palette, custom = null) {
     return update(s => {
-      const b = makeBoard(title, tpl, palette);
+      const labels = custom && Array.isArray(custom.tiers) ? custom.tiers.map(x => String(x).slice(0, 40)).filter(Boolean).slice(0, 20) : [];
+      const b = makeBoard(title, tpl, palette, labels.length ? labels : null);
+      if (custom) {
+        if (['always', 'hover', 'none'].includes(custom.captions)) b.captions = custom.captions;
+        if (['soft', 'solid', 'line'].includes(custom.labelStyle)) b.labelStyle = custom.labelStyle;
+        if (Number.isFinite(custom.cardSize)) b.cardSize = U.clamp(Math.round(custom.cardSize), 56, 180);
+      }
       s.boards.unshift(b);
       s.activeId = b.id;
       return b.id;
@@ -477,8 +485,8 @@ const Store = (() => {
 
   /* ---------- битва (Elo) ---------- */
   // score: 1 - победил A, 0 - победил B, 0.5 - ничья.
-  // Царь горы (раунды): pick - выбранному +1 к выборам, cup - id победителя всего турнира (+1 кубок)
-  function recordBattle(aId, bId, score, { pick = false, cup = null } = {}) {
+  // Царь горы (раунды): pick - выбранному +1 к выборам (кубок за турнир начисляет сама битва)
+  function recordBattle(aId, bId, score, { pick = false } = {}) {
     update(() => {
       const b = board();
       const A = b.items[aId], B = b.items[bId];
@@ -490,7 +498,6 @@ const Store = (() => {
       A.battles++; B.battles++;
       if (score === 1) { A.wins++; B.losses++; } else if (score === 0) { B.wins++; A.losses++; } else { A.draws++; B.draws++; }
       if (pick && score !== 0.5) (score === 1 ? A : B).picks++;
-      if (cup && b.items[cup]) b.items[cup].cups++;
     }, { undo: 'battle' });
   }
 
@@ -546,15 +553,20 @@ const Store = (() => {
     ids.forEach(id => { const loc = locate(b, id); if (loc) o[id] = { zone: loc.zone, index: loc.index }; });
     return o;
   }
-  // Разложить участников битвы: order - найденные места по порядку, они идут в тиры по плану (в начало тира).
+  // Разложить участников битвы: order - найденные места по порядку, они идут в тиры по плану (в начало тира);
+  // null в order - место ещё разыгрывается, карточки этого места пока остаются, где были.
   // finished - игра закончена: остальные участники продолжают план по рейтингу. Иначе они возвращаются туда, где были (origin)
   function applyBattleLayout({ ids, order, origin = {}, finished = false }) {
     update(() => {
       const b = board();
       const live = ids.filter(id => b.items[id]);
       const set = new Set(live);
-      let seq = order.filter(id => set.has(id));
-      if (finished) seq = seq.concat(live.filter(id => !seq.includes(id)).sort((x, y) => b.items[y].rating - b.items[x].rating));
+      let seq = order.filter(id => id === null || set.has(id));
+      if (finished) {
+        seq = seq.filter(Boolean);
+        const inSeq = new Set(seq);
+        seq = seq.concat(live.filter(id => !inSeq.has(id)).sort((x, y) => b.items[y].rating - b.items[x].rating));
+      }
       const placed = new Set(seq);
       b.tiers.forEach(t => { t.items = t.items.filter(id => !set.has(id)); });
       b.pool = b.pool.filter(id => !set.has(id));
@@ -566,7 +578,7 @@ const Store = (() => {
       });
       const zones = planZones(b, live.length);
       const groups = new Map();
-      seq.forEach((id, i) => { const z = zones[i]; if (!groups.has(z)) groups.set(z, []); groups.get(z).push(id); });
+      seq.forEach((id, i) => { if (!id) return; const z = zones[i]; if (!groups.has(z)) groups.set(z, []); groups.get(z).push(id); });
       groups.forEach((list, z) => { zoneList(b, z).unshift(...list); });
     }, { undo: 'battle' });
   }

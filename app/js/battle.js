@@ -1,10 +1,11 @@
 'use strict';
 /* Битва карточек (вкладка «Битва»): попарные сравнения, рейтинг Elo, раскладка по тирам.
    Режимы: «Рейтинг» (Elo, подбор равных пар), «Царь горы (места)» (кто держится дольше всех, занимает очередное место),
-   «Царь горы (раунды)» (турнир на выбывание: победитель раунда остаётся, последний оставшийся выигрывает) и «Дурак».
+   «Царь горы (раунды)» (турнир на выбывание: в каждом бою два случайных варианта, выбранный проходит в следующий раунд,
+   соперник вылетает, последний оставшийся выигрывает) и «Дурак».
    У каждого режима, кроме «Дурака», два варианта: доска не меняется или карточки раскладываются по тирам по итогам игры.
    Сколько карточек в каком тире, задаёт план доски (Store.battlePlan). Места определяются по порядку и ровно до тех пор,
-   пока не станет ясно, кто в какой тир попадает: спор на любой границе тиров решает отдельный раунд за место. */
+   пока не станет ясно, кто в какой тир попадает: спор на любой границе тиров решает отдельный бой или турнир за эти места. */
 const Battle = (() => {
   const { h, ic, G, shuffle } = U;
   // Очки турниров: выбор в раунде +1, победа во всём турнире +CUP_POINTS (победа весит больше)
@@ -99,21 +100,21 @@ const Battle = (() => {
     // Царь горы (места): places - найденные места (1-е, 2-е…), king - текущий царь, queue - кто ещё не бился в этом круге,
     // champ - кто только что занял место, finished - доска разложена, игра окончена
     let K = null;
-    // Царь горы (раунды): ids - участники, pair - кто на поле, side - где стоит победитель прошлого раунда (null - первый раунд),
-    // queue - кто ещё не выходил, round/total - раунд и сколько их, streak - побед подряд, champ - победитель турнира,
-    // beats - кому проиграла каждая карточка, placed - найденные места, phase: main (турнир) | place (раунд за место) | done
+    // Царь горы (раунды): ids - участники, groups - места по группам сверху вниз (в группе - вылетевшие в одном раунде),
+    // B - идущая сетка, gi - какую группу она решает, main - идёт основной турнир, champ - его победитель,
+    // votes - боёв в этой игре, finished - доска разложена, игра окончена
     let R = null;
     let origin = null; // где лежали участники до начала игры, которая перекладывает карточки
     const noDraw = () => mode === 'king' || mode === 'tour'; // ничьих нет: кто-то должен вылететь
     const liveIds = () => { const b = board(); return b ? scope.ids.filter(id => b.items[id]) : []; };
-    const byRating = ids => { const b = board(); return ids.slice().sort((x, y) => b.items[y].rating - b.items[x].rating); };
+    const byRating = ids => { const b = board(); return ids.filter(id => b.items[id]).sort((x, y) => b.items[y].rating - b.items[x].rating); };
 
     // Места известны для k карточек из n: дальше всё ясно, если оставшиеся по плану попадают в один и тот же тир
     function placesDone(k, n) {
       if (k >= n - 1) return true;
       return new Set(Store.planZones(board(), n).slice(k)).size <= 1;
     }
-    const placedOrder = () => (mode === 'king' && K ? K.places : mode === 'tour' && R ? R.placed : []);
+    const placedOrder = () => (mode === 'king' && K ? K.places : mode === 'tour' && R ? tourSlots() : []);
     const isFinished = () => (mode === 'king' ? !!(K && K.finished) : mode === 'tour' ? !!(R && R.finished) : false);
     // Переложить участников по найденным местам (в «Рейтинге» - по рейтингу)
     function relayout() {
@@ -154,36 +155,107 @@ const Battle = (() => {
       if (K.champ) afterCrown(); // последнюю карточку новый круг ставит сразу
     }
 
-    /* ---------- Царь горы (раунды) ---------- */
-    function newTour() {
-      const ids = shuffle(liveIds());
-      R = { ids: ids.slice(), pair: ids.length >= 2 ? ids.slice(0, 2) : null, side: null, queue: ids.slice(2), round: 1, total: Math.max(0, ids.length - 1),
-        streak: 0, champ: ids.length === 1 ? ids[0] : null, beats: {}, placed: [], phase: ids.length >= 2 ? 'main' : 'done', finished: false, votes: 0, placeNo: 0 };
+    /* ---------- Царь горы (раунды): турнир на выбывание ---------- */
+    // Сетка: пары в раунде тянутся случайно, выбранный проходит в следующий раунд, соперник вылетает.
+    // Нечётное число в раунде - один случайный проходит без боя. Остался один - он победил
+    function newBracket(members) {
+      const q = shuffle(members.slice()); // копия: группа в R.groups остаётся целой, пока за неё идёт сетка
+      return { round: 1, rounds: Math.max(1, Math.ceil(Math.log2(Math.max(2, members.length)))), roundSize: q.length,
+        fight: 0, queue: q, next: [], losers: [[]], pair: null, winner: null };
     }
-    const tourCopy = () => R && Object.assign({}, R, { pair: R.pair && R.pair.slice(), queue: R.queue.slice(), placed: R.placed.slice(),
-      beats: Object.fromEntries(Object.entries(R.beats).map(([k, v]) => [k, v.slice()])) });
-    // Следующее место: его разыгрывают только те, кто проиграл лишь карточкам, уже нашедшим место (остальные заведомо слабее).
-    // Один такой - место его без боя; несколько - раунд за место по тем же правилам. Как только оставшиеся попадают в один тир - конец
-    function nextPlace() {
-      const b = board();
-      const alive = id => !!b.items[id];
-      const pool = R.ids.filter(alive);
-      R.placed = R.placed.filter(alive);
+    // Следующая пара сетки; раунд кончился - начинается следующий
+    function draw(B) {
       for (;;) {
-        const placed = new Set(R.placed);
-        const cand = pool.filter(id => !placed.has(id) && (R.beats[id] || []).every(x => placed.has(x) || !alive(x)));
-        if (placesDone(R.placed.length, pool.length) || !cand.length) { R.phase = 'done'; R.finished = true; R.pair = null; R.queue = []; relayout(); return; }
-        if (cand.length === 1) { R.placed.push(cand[0]); if (R.placed.length > 1) placeToast(R.placed.length, cand[0], pool.length); continue; }
-        const c = shuffle(cand);
-        Object.assign(R, { phase: 'place', pair: c.slice(0, 2), queue: c.slice(2), side: null, streak: 0, placeNo: R.placed.length + 1 });
-        relayout();
-        return;
+        if (B.queue.length >= 2) { B.pair = [B.queue.shift(), B.queue.shift()]; B.fight++; return; }
+        if (B.queue.length === 1) B.next.push(B.queue.shift()); // проходит без боя
+        if (B.next.length <= 1) { B.winner = B.next[0] || null; B.pair = null; return; }
+        B.queue = shuffle(B.next); B.next = []; B.round++; B.roundSize = B.queue.length; B.fight = 0; B.losers.push([]);
       }
     }
-    // Турнир окончен: с раскладкой ищем места дальше, без неё - экран победителя
-    function afterChamp() {
-      R.pair = null; R.queue = [];
-      if (isChange()) nextPlace(); else R.phase = 'done';
+    // Сколько боёв ещё осталось в сетке
+    const bracketLeft = B => (B ? Math.max(0, B.queue.length + B.next.length + (B.pair ? 2 : 0) - 1) : 0);
+    const groupsTotal = () => R.groups.reduce((a, g) => a + g.length, 0);
+    const groupStart = i => R.groups.slice(0, i).reduce((a, g) => a + g.length, 0);
+    // Группы мест сверху вниз: с какого места начинается (off), в какой тир по плану (zone),
+    // делит ли её граница тиров (split) и решается ли она ещё (open - делит или за неё идёт сетка)
+    function groupLayout() {
+      const zones = Store.planZones(board(), groupsTotal());
+      let off = 0;
+      return R.groups.map((g, i) => {
+        const split = g.length > 1 && new Set(zones.slice(off, off + g.length)).size > 1;
+        const x = { g, off, zone: zones[off], split, open: split || (!!R.B && i === R.gi) };
+        off += g.length;
+        return x;
+      });
+    }
+    // Копия для отмены хода: массивы копируются, сами id - общие
+    const tourCopy = () => R && Object.assign({}, R, { groups: R.groups.map(g => g.slice()),
+      B: R.B && Object.assign({}, R.B, { queue: R.B.queue.slice(), next: R.B.next.slice(), losers: R.B.losers.map(l => l.slice()), pair: R.B.pair && R.B.pair.slice() }) });
+    function newTour() {
+      const ids = liveIds();
+      R = { groups: [ids.slice()], B: null, gi: 0, main: ids.length >= 2, champ: null, votes: 0, finished: false };
+      if (ids.length < 2) return; // меньше двух - турнира нет, доску не трогаем («Нужно минимум 2 карточки»)
+      R.B = newBracket(ids);
+      draw(R.B);
+    }
+    // Сетка закончилась: её группа делится на места - победитель, потом вылетевшие в последнем раунде, в предпоследнем и так далее.
+    // Победитель основной сетки получает кубок (даже если соперника в финале удалили), но только если был хоть один бой
+    function bracketDone() {
+      const B = R.B, alive = id => !!board().items[id];
+      const res = [[B.winner], ...B.losers.slice().reverse()].map(g => g.filter(id => id && alive(id))).filter(g => g.length);
+      if (res.length) R.groups.splice(R.gi, 1, ...res);
+      R.B = null;
+      if (R.main) {
+        R.main = false;
+        R.champ = B.winner && alive(B.winner) && R.votes ? B.winner : null;
+        if (R.champ) Store.updateItem(R.champ, it => ({ cups: (it.cups || 0) + 1 }), 'battle');
+      }
+      if (isChange()) nextSplit();
+    }
+    // С раскладкой: если идущую сетку за места граница тиров всё ещё делит - продолжаем её, иначе ищем первую такую группу
+    // (например, двое полуфиналистов на местах 3 и 4, а в S - три места) и разыгрываем её. Таких групп нет - игра окончена
+    function nextSplit() {
+      if (groupsTotal() < 2) return; // раскладывать нечего
+      const layout = groupLayout();
+      if (!(R.B && layout[R.gi] && layout[R.gi].split)) {
+        R.B = null;
+        const k = layout.findIndex(x => x.split);
+        if (k >= 0) { R.gi = k; R.B = newBracket(layout[k].g); draw(R.B); } else R.finished = true;
+      }
+      relayout();
+    }
+    // Места для раскладки: группы, чей тир уже ясен, - по рейтингу внутри группы; спорные пока на своих местах
+    const tourSlots = () => (R ? groupLayout().flatMap(x => (x.open ? x.g.map(() => null) : byRating(x.g))) : []);
+    // Карточки удалили посреди игры (здесь, отменой или с другого устройства): убираем их из групп и сетки, пару тянем заново.
+    // Вызывается там, где доска могла измениться: перед ходом, при обновлении доски, после отмены и смены плана
+    function pruneTour() {
+      if (!R) return;
+      const alive = id => !!board().items[id];
+      const B = R.B;
+      if (R.groups.every(g => g.every(alive)) && !(B && B.pair && !B.pair.every(alive))) return;
+      let gi = R.gi, gone = false;
+      const groups = [];
+      R.groups.forEach((g, i) => { const f = g.filter(alive); if (f.length) groups.push(f); else if (i < R.gi) gi--; else if (i === R.gi) gone = true; });
+      R.groups = groups; R.gi = Math.max(0, gi);
+      if (!B) return;
+      if (gone) { R.B = null; R.main = false; if (isChange()) nextSplit(); return; }
+      B.queue = B.queue.filter(alive); B.next = B.next.filter(alive);
+      B.losers = B.losers.map(l => l.filter(alive));
+      const keep = (B.pair || []).filter(alive);
+      if (B.pair && keep.length < 2) { B.queue = keep.concat(B.queue); B.pair = null; B.fight = Math.max(0, B.fight - 1); draw(B); }
+      if (!B.pair) bracketDone();
+    }
+    // Подпись боя: «Раунд 1 из 4 · бой 3 из 6», «Полуфинал», «Финал», за места - «Матч за 3-е место» или «Места 5–8 · …»
+    function tourLabel() {
+      if (!R) return '';
+      if (R.finished) return 'Все места определены';
+      const B = R.B;
+      if (!B) return R.champ ? 'Победитель турнира' : '';
+      const per = Math.floor(B.roundSize / 2);
+      const round = B.roundSize === 2 ? 'Финал' : B.roundSize <= 4 ? 'Полуфинал' : `Раунд ${B.round} из ${B.rounds}` + (per > 1 ? ` · бой ${B.fight} из ${per}` : '');
+      if (R.main) return round;
+      const off = groupStart(R.gi), len = R.groups[R.gi].length;
+      return len === 2 ? `Матч за ${off + 1}-е место` : `Места ${off + 1}–${off + len} · ` + round;
     }
 
     const restart = () => {
@@ -202,9 +274,9 @@ const Battle = (() => {
           if (placesDone(K.places.length, n)) { K.finished = true; relayout(); } else { relayout(); newRound(); if (K.champ) afterCrown(); }
         } else relayout();
       } else if (mode === 'tour' && R && isChange()) {
-        if (R.finished && !placesDone(R.placed.length, R.ids.filter(id => board().items[id]).length)) { R.finished = false; nextPlace(); }
-        else if (R.phase === 'done' && !R.finished && R.champ) { R.placed = [R.champ]; nextPlace(); }
-        else relayout();
+        // основной турнир окончен: ищем спорные места (или убеждаемся, что идущая сетка за места всё ещё нужна)
+        pruneTour();
+        if (!R.main) { R.finished = false; nextSplit(); } else relayout();
       } else relayout();
       next();
     }
@@ -298,7 +370,7 @@ const Battle = (() => {
       const m = UI.modal({
         title: 'Раскладка по тирам', cls: 'plan-modal small',
         body: [
-          h('p', { class: 'muted' }, 'Сколько карточек положить в каждый тир по итогам игры. Места определяются по порядку и только пока неясно, кто в какой тир попадает: если на границе тиров спор, за место играется отдельный раунд.'),
+          h('p', { class: 'muted' }, 'Сколько карточек положить в каждый тир по итогам игры. Места определяются по порядку и только пока неясно, кто в какой тир попадает: если на границе тиров спор, за эти места играется отдельный матч или мини-турнир.'),
           h('div', { class: 'row gap wrap' }, [['equal', 'Поровну'], ['pyramid', 'Пирамида'], ['bell', 'Колокол']].map(([v, label]) => h('button', { class: 'btn small', onClick: () => preset(v) }, label))),
           h('div', { class: 'plan-rows' }, b.tiers.map((t, i) => h('label', { class: 'plan-row' }, zonePill(t.id), inputs[i]))),
           h('label', { class: 'plan-row plan-rest' }, h('span', null, 'Остальные карточки'), restSel),
@@ -329,14 +401,10 @@ const Battle = (() => {
         return { n, total: K.fights, target, exact: true, rounds, pct: target ? Math.round(K.fights / target * 100) : 100 };
       }
       if (mode === 'tour' && R) {
-        if (R.phase === 'main' || (R.phase === 'done' && !R.finished)) {
-          const done = R.phase === 'done' ? R.total : R.round - 1;
-          return { n, total: done, target: R.total, exact: true, rounds, pct: R.total ? Math.round(done / R.total * 100) : 100 };
-        }
-        // раунды за места: сколько их ещё будет, заранее точно не известно
-        const extra = R.finished ? 0 : Math.max(1, R.queue.length + 1);
-        const target = R.votes + extra;
-        return { n, total: R.votes, target, exact: R.finished, rounds, pct: Math.round(R.votes / Math.max(1, target) * 100) };
+        // без раскладки - ровно n-1 боёв; с раскладкой могут добавиться бои за места, поэтому «~»
+        const target = R.votes + bracketLeft(R.B);
+        const exact = R.finished || (!isChange() && (R.main || !R.B));
+        return { n, total: R.votes, target, exact, rounds, pct: target ? Math.round(R.votes / target * 100) : 100 };
       }
       const total = Math.round(ids.reduce((a, id) => a + b.items[id].battles, 0) / 2);
       const target = Math.max(1, Math.ceil(n * Math.log2(Math.max(2, n)) * 0.75));
@@ -357,22 +425,9 @@ const Battle = (() => {
         }
         pair = K && !K.finished && K.king && K.queue.length ? [K.king, K.queue[0]] : null;
       } else if (mode === 'tour') {
-        // карточку могли удалить с доски: на её место выходит следующий из очереди
-        if (R && R.pair && (R.phase === 'main' || R.phase === 'place')) {
-          if (R.phase === 'main') {
-            // каждый удалённый участник - на один раунд меньше
-            const gone = R.queue.filter(id => !b.items[id]).length + R.pair.filter(id => !b.items[id]).length;
-            R.total = Math.max(0, R.total - gone);
-          }
-          R.queue = R.queue.filter(id => b.items[id]);
-          if (R.side != null && !b.items[R.pair[R.side]]) { R.side = null; R.streak = 0; } // удалили того, кто держался
-          R.pair = R.pair.map(id => (b.items[id] ? id : R.queue.shift() || null));
-          if (R.pair.filter(Boolean).length < 2) {
-            const rest = R.pair.find(Boolean) || null;
-            if (R.phase === 'main') { R.champ = rest; R.placed = rest ? [rest] : []; afterChamp(); } else { if (rest) R.placed.push(rest); R.pair = null; nextPlace(); }
-          }
-        }
-        pair = R && R.pair && (R.phase === 'main' || R.phase === 'place') ? R.pair.slice() : null;
+        // карточку могли удалить с доски: пару тянем заново
+        pruneTour();
+        pair = R && R.B && R.B.pair ? R.B.pair.slice() : null;
       } else {
         const ids = liveIds();
         // с раскладкой спорные пары на границах тиров попадаются чаще (когда у всех уже есть пара боёв)
@@ -393,17 +448,14 @@ const Battle = (() => {
       if (history.length > 300) history.shift();
       rounds++;
       if (mode === 'tour') {
-        // выбранный остаётся на своём месте, на место проигравшего выходит следующий; очередь кончилась - он победил
-        const w = score === 1 ? 0 : 1, winner = pair[w], loser = pair[1 - w];
-        const end = !R.queue.length, main = R.phase === 'main';
-        (R.beats[loser] = R.beats[loser] || []).push(winner);
-        Store.recordBattle(pair[0], pair[1], score, { pick: true, cup: main && end ? winner : null });
+        // выбранный проходит в следующий раунд, соперник вылетает; кто остался один в основной сетке - победитель турнира
+        const B = R.B, w = score === 1 ? 0 : 1, winner = pair[w], loser = pair[1 - w];
+        B.next.push(winner); B.losers[B.round - 1].push(loser); B.pair = null;
+        draw(B);
+        const ended = !B.pair;
+        Store.recordBattle(pair[0], pair[1], score, { pick: true });
         R.votes++;
-        R.streak = R.side === w ? R.streak + 1 : 1;
-        R.side = w;
-        if (end && main) { R.champ = winner; R.placed = [winner]; afterChamp(); }
-        else if (end) { R.placed.push(winner); R.pair = null; placeToast(R.placed.length, winner, R.ids.filter(id => b.items[id]).length); nextPlace(); }
-        else { R.pair[1 - w] = R.queue.shift(); if (main) R.round++; }
+        if (ended) bracketDone();
         const el = arena.querySelector(w === 0 ? '.fighter.left' : '.fighter.right');
         if (el) el.classList.add('picked');
         setTimeout(next, 170);
@@ -427,7 +479,7 @@ const Battle = (() => {
       Store.restoreStats(snap.stats);
       rounds = Math.max(0, rounds - 1);
       if (mode === 'king') { K = snap.k; relayout(); next(); return; }
-      if (mode === 'tour') { R = snap.r; relayout(); next(); return; }
+      if (mode === 'tour') { R = snap.r; pruneTour(); relayout(); next(); return; }
       relayout();
       pair = snap.stats.map(s => s.id);
       render();
@@ -435,12 +487,12 @@ const Battle = (() => {
 
     // пропустить: в царе горы претендент уходит в конец очереди
     function skip() {
+      if (voting) return; // голос ещё засчитывается: следующая пара уже вытянута, её не трогаем
       if (mode === 'king') { if (K && K.queue.length > 1) K.queue.push(K.queue.shift()); }
-      // раунды: соперник победителя (в первом раунде - правый) уходит в конец очереди, выходит следующий
-      if (mode === 'tour' && R && R.pair && R.queue.length) {
-        const s = R.side == null ? 1 : 1 - R.side;
-        R.queue.push(R.pair[s]);
-        R.pair[s] = R.queue.shift();
+      // раунды: правый вариант уходит в конец раунда, выходит другой из этого же раунда
+      if (mode === 'tour' && R && R.B && R.B.pair && R.B.queue.length) {
+        R.B.queue.push(R.B.pair[1]);
+        R.B.pair[1] = R.B.queue.shift();
       }
       next();
     }
@@ -566,7 +618,7 @@ const Battle = (() => {
         arena.appendChild(layoutDone(b));
       } else if (!pair && king && K && K.champ) {
         arena.appendChild(champion(b));
-      } else if (!pair && tour && R && R.phase === 'done' && R.champ) {
+      } else if (!pair && tour && R && !R.B && R.champ) {
         arena.appendChild(tourDone(b));
       } else if (!pair) {
         arena.appendChild(h('div', { class: 'empty-state' },
@@ -574,9 +626,9 @@ const Battle = (() => {
           h('div', { class: 'empty-title' }, ids.length < 2 ? 'Нужно минимум 2 карточки' : 'Нет пары для сравнения'),
           h('div', { class: 'muted' }, 'Добавьте карточки на доску или выберите другую группу участников.')));
       } else {
-        // корона - у того, кто держится: царь горы слева, в раундах - победитель прошлого раунда на своей стороне
-        const crown = i => (king ? (i === 0 ? Math.max(1, K.streak) : 0) : tour && R.side === i ? R.streak : 0);
-        const canSkip = king ? K.queue.length > 1 : tour ? R.queue.length > 0 : true;
+        // корона - у царя горы (слева); в раундах оба варианта случайные, короны нет
+        const crown = i => (king && i === 0 ? Math.max(1, K.streak) : 0);
+        const canSkip = king ? K.queue.length > 1 : tour ? !!(R.B && R.B.queue.length) : true;
         arena.append(fighter(pair[0], 'left', crown(0)),
           h('div', { class: 'vs' }, h('span', { class: 'vs-word' }, 'VS'),
             noDraw() ? null : h('button', { class: 'btn small', onClick: () => vote(0.5) }, 'Ничья'),
@@ -587,9 +639,7 @@ const Battle = (() => {
       const st = stats();
       progress.innerHTML = '';
       const label = king ? `Бой ${Math.min(st.total + 1, st.target)} из ${st.target}`
-        : tour && R && R.phase === 'place' ? `Раунд за ${R.placeNo}-е место`
-          : tour && R && R.finished ? 'Все места определены'
-            : tour ? `Раунд ${Math.min(st.total + 1, st.target)} из ${st.target}` : `${st.total} из ~${st.target} боёв для уверенного рейтинга`;
+        : tour ? tourLabel() : `${st.total} из ~${st.target} боёв для уверенного рейтинга`;
       progress.append(h('div', { class: 'bar' }, h('div', { style: { width: st.pct + '%' } })), h('span', { class: 'muted small' }, label));
 
       side.innerHTML = '';
@@ -614,10 +664,17 @@ const Battle = (() => {
         if (onChange) onChange(st);
         return;
       }
-      if (tour && R && change) {
+      if (tour && R && change && !R.main) {
+        // места по группам: «1», «2», «3–4»…; у группы с ясным тиром - его значок, спорная разыгрывается
+        const rows = groupLayout().map(({ g, off, zone, open }) => h('div', { class: 'pg-row' + (open ? ' open' : '') },
+          h('span', { class: 'pg-place' }, g.length === 1 ? String(off + 1) : `${off + 1}–${off + g.length}`),
+          // в большой группе (например, вылетевшие в первом раунде) показываем первые 8, остальные числом
+          h('div', { class: 'pg-cards' }, (open ? g : byRating(g)).slice(0, 8).map(id => { const it = b.items[id]; return it ? h('span', { class: 'pg-card' }, thumb(it), h('span', { class: 'rk-title' }, it.title || 'Без названия')) : null; }),
+            g.length > 8 ? h('span', { class: 'pg-more muted small' }, '+' + (g.length - 8)) : null),
+          open ? h('span', { class: 'pg-open' }, '?') : zonePill(zone)));
         side.append(h('div', { class: 'side-head' }, h('div', { class: 'side-title' }, 'Места'),
-            h('div', { class: 'muted small' }, 'После финала места разыгрывают только те, кто проиграл лишь карточкам, уже нашедшим место. Так решаются все споры на границах тиров.')),
-          placesList(R.placed, R.placed[R.placed.length - 1]), restoreBtn());
+            h('div', { class: 'muted small' }, 'Кто вылетел позже, тот выше. Если граница тиров проходит между вылетевшими в одном раунде, они разыгрывают эти места отдельно, например матч за 3-е место.')),
+          h('div', { class: 'place-groups' }, rows), restoreBtn());
         if (onChange) onChange(st);
         return;
       }
@@ -647,7 +704,17 @@ const Battle = (() => {
     renderVariant();
     if (mode === 'durak') applyMode(); else { restart(); next(); }
     // доска изменилась: если кого-то из пары уже нет, сразу показываем новую пару
-    const refresh = () => { const b = board(); if (mode !== 'durak' && !voting && pair && b && pair.some(id => !b.items[id])) next(); };
+    // в «раундах» удалённую карточку из уже найденных мест убираем из панели сразу
+    const refresh = () => {
+      const b = board();
+      if (mode === 'durak' || voting || !b) return;
+      if (pair && pair.some(id => !b.items[id])) next();
+      // удалили карточку из уже найденных мест: убираем её из списка мест сразу
+      else if ((mode === 'tour' && R && R.groups.some(g => g.some(id => !b.items[id]))) || (mode === 'king' && K && K.places.some(id => !b.items[id]))) {
+        if (K) K.places = K.places.filter(id => b.items[id]);
+        pruneTour(); relayout(); render();
+      }
+    };
     return { boardId, onKey, reset, distribute, stats, refresh,
       destroy: () => { if (durak) durak.destroy(); container.innerHTML = ''; } };
   }
