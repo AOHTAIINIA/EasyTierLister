@@ -47,7 +47,7 @@ const Store = (() => {
     return {
       id: U.uid('b_'), title: title || I18n.t('New tier list'), subtitle: '', description: '', emoji: '', icon: 'star',
       cover: null, coverPos: 50, coverHeight: 'm', iconImage: null,
-      bg: { image: null, preset: 'none', color: '', dim: 0.6, blur: 0 },
+      bg: { image: null, preset: 'none', color: '', colorLight: '', dim: 0.6, blur: 0 },
       accent: '#6EDC9C', captions: 'always', cardSize: 96, labelWidth: 96, labelStyle: 'solid',
       tiers: (labels || t.tiers.map(I18n.t)).map((label, i) => makeTier(label, pal[i % pal.length])),
       pool: [], items: {}, createdAt: now, updatedAt: now,
@@ -127,6 +127,9 @@ const Store = (() => {
       if (!U.validImgId(nb.cover)) nb.cover = null;
       if (!U.validImgId(nb.iconImage)) nb.iconImage = null;
       if (!U.validImgId(nb.bg.image)) nb.bg.image = null;
+
+      if (!U.HEX.test(nb.bg.colorLight || '')) nb.bg.colorLight = '';
+      if (U.HEX.test(nb.bg.color || '') && !nb.bg.colorLight && U.luminance(U.hexToRgb(nb.bg.color)) >= 0.18) { nb.bg.colorLight = nb.bg.color; nb.bg.color = ''; }
 
       const placed = new Set(nb.pool);
       nb.tiers.forEach(t => t.items.forEach(id => placed.add(id)));

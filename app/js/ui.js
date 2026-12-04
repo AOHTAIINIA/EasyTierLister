@@ -5,13 +5,15 @@ const UI = (() => {
   const stack = [];
   let openMenu = null;
 
-  function modal({ title, body, footer, wide, cls, onClose }) {
+  function modal({ title, body, footer, wide, cls, onClose, dup }) {
+
+    const same = !dup && typeof title === 'string' && stack.some(x => !x.closed && x.title === title);
     const small = /\bsmall\b/.test(cls || '');
     const parent = small ? null : [...stack].reverse().find(x => !x.small && !x.closed) || null;
 
     const overlay = h('div', { class: 'overlay ' + (small ? 'ov-small' : 'ov-full') + (parent ? ' nested' : '') });
     const box = h('div', { class: 'modal' + (wide ? ' wide' : '') + (cls ? ' ' + cls : ''), role: 'dialog', 'aria-modal': 'true' });
-    const m = { overlay, box, small, onPasteImage: null, onKey: null, closed: false };
+    const m = { overlay, box, small, title, onPasteImage: null, onKey: null, closed: same };
     m.close = () => {
       if (m.closed) return;
       m.closed = true;
@@ -37,6 +39,7 @@ const UI = (() => {
     box.appendChild(m.body);
     if (footer) { m.foot = h('div', { class: 'modal-foot' }, footer); box.appendChild(m.foot); }
     overlay.appendChild(box);
+    if (same) return m;
     let downOnOverlay = false;
     overlay.addEventListener('mousedown', e => { downOnOverlay = e.target === overlay; });
     overlay.addEventListener('click', e => { if (e.target === overlay && downOnOverlay) m.close(); });
@@ -55,7 +58,7 @@ const UI = (() => {
       let done = false;
       const fin = v => { if (done) return; done = true; m.close(); res(v); };
       const okBtn = h('button', { class: 'btn ' + (danger ? 'danger' : 'primary'), onClick: () => fin(true) }, ok);
-      const m = modal({
+      const m = modal({ dup: true,
         title, cls: 'small',
         body: h('p', { class: 'confirm-text' }, text),
         footer: [cancel === null ? null : h('button', { class: 'btn', onClick: () => fin(false) }, cancel), okBtn],
@@ -70,7 +73,7 @@ const UI = (() => {
       let done = false;
       const box = check ? h('input', { type: 'checkbox', checked: !!check.checked }) : null;
       const fin = v => { if (done) return; done = true; m.close(); res(check ? { value: v, checked: box.checked } : v); };
-      const m = modal({
+      const m = modal({ dup: true,
         title, cls: 'small',
         body: [h('p', { class: 'confirm-text' }, text),
           h('div', { class: 'choice-list' }, options.map(o => h('button', { class: 'choice ' + (o.cls || ''), onClick: () => fin(o.value) },
@@ -87,7 +90,7 @@ const UI = (() => {
       const inp = h('input', { class: 'input', value, placeholder });
       const fin = v => { if (done) return; done = true; m.close(); res(v); };
       inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); fin(inp.value); } });
-      const m = modal({
+      const m = modal({ dup: true,
         title, cls: 'small',
         body: [text ? h('p', { class: 'confirm-text' }, text) : null, inp],
         footer: [h('button', { class: 'btn', onClick: () => fin(null) }, 'Cancel'), h('button', { class: 'btn primary', onClick: () => fin(inp.value) }, ok)],
@@ -97,7 +100,10 @@ const UI = (() => {
     });
   }
 
+  let menuAnchor = null, closedAnchor = null, closedAt = 0;
   function menu(anchor, items, { align = 'left' } = {}) {
+    if (openMenu && menuAnchor === anchor) { closeMenu(); return null; }
+    if (anchor === closedAnchor && Date.now() - closedAt < 500) { closedAnchor = null; return null; }
     closeMenu();
     const el = h('div', { class: 'menu', role: 'menu' }, items.map(it => {
       if (it === 'sep') return h('div', { class: 'menu-sep' });
@@ -117,14 +123,20 @@ const UI = (() => {
     x = U.clamp(x, 8, innerWidth - mw - 8);
     el.style.left = x + 'px'; el.style.top = y + 'px';
     openMenu = el;
+    menuAnchor = anchor;
     setTimeout(() => document.addEventListener('mousedown', outside, true), 0);
     return el;
   }
-  function outside(e) { if (openMenu && !openMenu.contains(e.target)) closeMenu(); }
+  function outside(e) {
+    if (!openMenu || openMenu.contains(e.target)) return;
+
+    if (e.button === 0 && menuAnchor && menuAnchor.contains && menuAnchor.contains(e.target)) { closedAnchor = menuAnchor; closedAt = Date.now(); }
+    closeMenu();
+  }
   function closeMenu() {
     if (openMenu) {
       const el = openMenu;
-      openMenu = null;
+      openMenu = null; menuAnchor = null;
       if (U.motion() === 'off') el.remove();
       else { el.classList.add('closing'); el.style.pointerEvents = 'none'; setTimeout(() => el.remove(), 120); }
     }

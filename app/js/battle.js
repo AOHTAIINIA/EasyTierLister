@@ -330,13 +330,20 @@ const Battle = (() => {
       const b = board(), n = liveIds().length;
       const plan = Store.battlePlan(b, n);
       const inputs = plan.tiers.map(t => h('input', { class: 'input plan-num', type: 'number', min: '0', step: '1', inputmode: 'numeric', value: String(t.n), onInput: upd }));
+
+      const bars = plan.tiers.map(() => h('i'));
+      const inks = U.inkFor(b.tiers.map(t => t.color));
+      const step = (i, d) => { inputs[i].value = String(Math.max(0, Math.floor(+inputs[i].value || 0) + d)); upd(); };
+      const presets = [['equal', 'Evenly'], ['pyramid', 'Pyramid'], ['bell', 'Bell curve']].map(([v, label]) => [v, h('button', { type: 'button', onClick: () => preset(v) }, label)]);
       const restSel = h('select', { class: 'input select', onChange: upd },
         b.tiers.map(t => h('option', { value: t.id, textContent: t.label })), h('option', { value: 'pool' }, 'Unsorted|many'));
       restSel.value = plan.rest;
       const info = h('div', { class: 'plan-info muted small' });
       const counts = () => inputs.map(i => Math.max(0, Math.min(100000, Math.floor(+i.value || 0))));
       function upd() {
-        const sum = counts().reduce((a, x) => a + x, 0);
+        const c = counts(), sum = c.reduce((a, x) => a + x, 0), max = Math.max(1, ...c);
+        bars.forEach((x, i) => { x.style.width = (c[i] / max * 100) + '%'; });
+        presets.forEach(([v, btn]) => btn.classList.toggle('on', Store.tierCounts(n, b.tiers.length, v).every((x, i) => x === c[i])));
         info.innerHTML = '';
         U.append(info, [h('span', null, 'Participants'), ': ' + n + ' · ', h('span', null, 'In the plan'), ': ' + sum,
           sum < n ? [' · ', h('span', null, 'The rest'), ': ' + (n - sum) + ' → ', h('b', { textContent: zoneLabel(restSel.value) })] : null,
@@ -347,9 +354,14 @@ const Battle = (() => {
       const m = UI.modal({
         title: 'Tier distribution', cls: 'plan-modal small',
         body: [
-          h('p', { class: 'muted' }, 'How many cards to put in each tier after the game. Places are decided in order and only until it is clear which tier each card goes to: if there is a tie at a tier boundary, a separate match or mini tournament is played for those places.'),
-          h('div', { class: 'row gap wrap' }, [['equal', 'Evenly'], ['pyramid', 'Pyramid'], ['bell', 'Bell curve']].map(([v, label]) => h('button', { class: 'btn small', onClick: () => preset(v) }, label))),
-          h('div', { class: 'plan-rows' }, b.tiers.map((t, i) => h('label', { class: 'plan-row' }, zonePill(t.id), inputs[i]))),
+          h('p', { class: 'muted' }, 'How many cards go into each tier after the game. If there is a tie at a tier boundary, a separate match decides the place.'),
+          h('div', { class: 'segment small plan-presets' }, presets.map(x => x[1])),
+          h('div', { class: 'plan-list' }, b.tiers.map((t, i) => h('div', { class: 'plan-line', style: { '--c': t.color } },
+            h('span', { class: 'plan-tier', style: { color: inks[i] }, textContent: t.label }),
+            h('span', { class: 'plan-bar' }, bars[i]),
+            h('div', { class: 'stepper' },
+              h('button', { type: 'button', class: 'step-btn', 'aria-label': '-1', onClick: () => step(i, -1) }, '−'), inputs[i],
+              h('button', { type: 'button', class: 'step-btn', 'aria-label': '+1', onClick: () => step(i, 1) }, '+'))))),
           h('label', { class: 'plan-row plan-rest' }, h('span', null, 'Other cards'), restSel),
           info,
         ],
@@ -640,7 +652,7 @@ const Battle = (() => {
       };
       if (king && K) {
         side.append(h('div', { class: 'side-head' }, h('div', { class: 'side-title' }, 'Places'),
-            h('div', { class: 'muted small' }, change ? 'The last one standing takes the place and goes straight into its tier. The game goes on until it is clear which tier each card belongs to.'
+            h('div', { class: 'muted small' }, change ? 'The last one left takes the place and goes straight into its tier. The game goes on until it is clear which card goes into which tier.'
               : 'The winner stays, the loser is out. The last one standing takes the place.')),
           placesList(K.places, K.champ),
           h('div', { class: 'king-stats muted small' },
@@ -659,7 +671,7 @@ const Battle = (() => {
             g.length > 8 ? h('span', { class: 'pg-more muted small' }, '+' + (g.length - 8)) : null),
           open ? h('span', { class: 'pg-open' }, '?') : zonePill(zone)));
         side.append(h('div', { class: 'side-head' }, h('div', { class: 'side-title' }, 'Places'),
-            h('div', { class: 'muted small' }, 'The later a card is knocked out, the higher it places. If a tier boundary falls between cards knocked out in the same round, they play for those places separately, like a match for 3rd place.')),
+            h('div', { class: 'muted small' }, 'Whoever is knocked out later ranks higher. If cards knocked out in the same round land on a tier boundary, they play for the place separately, like a third-place match.')),
           h('div', { class: 'place-groups' }, rows), restoreBtn());
         if (onChange) onChange(st);
         return;

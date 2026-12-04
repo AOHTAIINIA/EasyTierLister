@@ -4,7 +4,7 @@ const App = (() => {
   const { h, ic, G } = U;
   const $ = s => document.querySelector(s);
 
-  const APP_VERSION = '2.04';
+  const APP_VERSION = '2.05';
   const BOT_URL = 'https://t.me/EasyTierLister_bot';
   const RELEASES_URL = Privacy.REPO + '/releases/latest';
 
@@ -352,8 +352,8 @@ const App = (() => {
     const imgEl = $('#bg-img'), shade = $('#bg-shade');
     const url = Img.urlSync(bg.image);
 
-    const dark = U.HEX.test(bg.color || '') ? U.luminance(U.hexToRgb(bg.color)) < 0.18 : null;
-    $('#board-bg').style.backgroundColor = dark != null && dark === (document.documentElement.dataset.theme !== 'light') ? bg.color : '';
+    const col = document.documentElement.dataset.theme === 'light' ? bg.colorLight : bg.color;
+    $('#board-bg').style.backgroundColor = U.HEX.test(col || '') ? col : '';
     if (url) {
       imgEl.style.backgroundImage = `url("${url}")`;
       imgEl.style.backgroundSize = 'cover';
@@ -1026,12 +1026,12 @@ const App = (() => {
       ['A | B    A OR B', 'any of the conditions'],
     ];
     UI.modal({
-      title: 'Smart filter', wide: true,
+      title: 'Filter', wide: true,
       body: [
         h('p', { class: 'muted' }, 'Space-separated conditions are combined with AND. Russian keys work too: тир:, тег:, есть:, нет:, сайт:, рейтинг>, победы>…'),
         h('table', { class: 'help-table' }, rows.map(([a, c]) => h('tr', null, h('td', null, h('code', null, a)), h('td', null, c)))),
         h('p', { class: 'muted' }, 'Examples: ', h('code', null, '#songs tier:S,A -#rap'), ' · ', h('code', null, 'has:link no:note'), ' · ', h('code', null, '#movies | #series rating>1050')),
-        h('p', { class: 'muted' }, 'The star button saves the current filter as a quick chip. The “Dim/Hide” switch changes how non-matching cards are shown.'),
+        h('p', { class: 'muted' }, 'The “☆” button saves the filter so you can turn it on with one click. “Dim” and “Hide” choose what happens to cards that don’t match.'),
       ],
     });
   }
@@ -2013,8 +2013,12 @@ const App = (() => {
           range('Brightness', 0.1, 1, 0.05, cu.strength, v => setCustom({ strength: v }, 'bgstr'), v => Math.round(v * 100) + '%'),
           sel('Pattern', [['none', 'No'], ['grid', 'Grid']], cu.pattern === 'dots' ? 'grid' : cu.pattern, v => { setCustom({ pattern: v }); renderSlots(); }),
         ] : null,
-        colorRow('Base color', bg.color || '#0f1016', v => Store.updateBoard(x => ({ bg: Object.assign({}, x.bg, { color: v }) }), 'bgcolor'),
-          h('button', { class: 'btn small ghost', onClick: () => { Store.updateBoard(x => ({ bg: Object.assign({}, x.bg, { color: '' }) })); renderSlots(); } }, 'reset')),
+        (() => {
+          const light = document.documentElement.dataset.theme === 'light', key = light ? 'colorLight' : 'color';
+          return colorRow(h('span', null, 'Base color', h('span', { class: 'muted small' }, ' · ', light ? 'for the light theme' : 'for the dark theme')),
+            bg[key] || (light ? '#eeeff1' : '#111113'), v => Store.updateBoard(x => ({ bg: Object.assign({}, x.bg, { [key]: v }) }), 'bgcolor'),
+            h('button', { class: 'btn small ghost', onClick: () => { Store.updateBoard(x => ({ bg: Object.assign({}, x.bg, { [key]: '' }) })); renderSlots(); } }, 'reset'));
+        })(),
       ]);
     }
 
@@ -2090,7 +2094,7 @@ const App = (() => {
           sel('Tier labels', [['soft', 'Soft'], ['solid', 'Solid color'], ['line', 'Color stripe']], b.labelStyle || 'soft', v => Store.updateBoard({ labelStyle: v })),
           h('label', { class: 'range' }, h('span', null, 'Highlight for found cards'), h('input', { type: 'color', value: b.accent || '#8b7bff', onInput: e => Store.updateBoard({ accent: e.target.value }, 'accent') })),
           h('div', { class: 'field-label' }, 'Tier palette'),
-          h('p', { class: 'muted small' }, 'Change a single tier color in its “⋯” menu. Save a combination you like as your own palette.'),
+          h('p', { class: 'muted small' }, 'Change one tier’s color in its “⋯” menu. Colors you like can be saved as your own palette.'),
           palBox)),
       footer: [h('div', { class: 'spacer' }), h('button', { class: 'btn primary', onClick: () => m.close() }, 'Done')],
     });
@@ -2149,7 +2153,7 @@ const App = (() => {
           h('button', { class: 'btn small', disabled: tiers.length >= 20, onClick: () => { const pc = palColors(); tiers.push(I18n.t('New')); colors.push(pc[(tiers.length - 1) % pc.length]); renderAdv(); } }, ic(G.add), ' Add tier'),
           h('button', { class: 'btn small', title: 'Tier names in reverse order, colors stay in place', onClick: () => { tiers.reverse(); renderAdv(); } }, ic(G.sync), ' Reverse the order'),
           h('button', { class: 'btn small', title: 'Colors in reverse order, names stay in place', onClick: () => { colors.reverse(); renderAdv(); } }, ic(G.color), ' Reverse colors')),
-        h('div', { class: 'muted small' }, 'Each color belongs to a position from top to bottom. Click a circle to pick your own. You can change all this later on the board too.'),
+        h('div', { class: 'muted small' }, 'Colors go from top to bottom. Click a circle to pick your own. You can change all of it later on the board.'),
         h('div', { class: 'field-label' }, 'What cards have'),
         h('div', { class: 'nb-fields' }, BOARD_FIELDS.map(([k, label]) => {
           const cb = h('input', { type: 'checkbox', onChange: () => { look.hide[k] = !cb.checked; } });
@@ -2215,7 +2219,7 @@ const App = (() => {
     const m = UI.modal({
       title: 'Merge tier lists', wide: true,
       body: [
-        h('p', { class: 'muted' }, 'The original boards stay as they are, cards are just copied.'),
+        h('p', { class: 'muted' }, 'The original boards stay as they are: cards are copied.'),
         h('label', { class: 'field-label' }, 'Which boards'), list,
         h('label', { class: 'field-label' }, 'Where to'),
         radio('mt', [['new', 'Into a new board'], ['current', 'Into the current board', '«' + Store.board().title + '»']], () => target, v => { target = v; titleInp.disabled = v !== 'new'; }),
@@ -2253,7 +2257,7 @@ const App = (() => {
         h('section', { class: 'st-card' },
           h('h3', null, U.ic(U.G.folder, 'tile'), 'Local', h('span', { class: 'badge ok' }, 'always on')),
           h('p', null, `Boards: ${s.boards.length} · cards: ${items} · images: ${Store.referencedImages().size}` + (est ? ` · using ${U.fmtBytes(est.usage || 0)}` : '')),
-          h('p', { class: 'muted small' }, 'Data is stored in the app (IndexedDB) on this computer and saved automatically. For backups and multiple devices, connect a cloud option below.'),
+          h('p', { class: 'muted small' }, 'Your data is saved in this browser. To open it on another device, choose a cloud folder below.'),
           h('div', { class: 'row gap wrap' },
             h('button', { class: 'btn', onClick: () => Sync.exportFile() }, ic(U.G.download), ' Export all (.json)'),
             h('button', { class: 'btn', onClick: () => Sync.exportFile([Store.board().id]) }, ic(U.G.download), ' Export current board'),
@@ -2261,7 +2265,7 @@ const App = (() => {
 
         Sync.Native.available ? diskSection(Sync.Disk, m) : Sync.Tg.available ? null : h('section', { class: 'st-card' },
           h('h3', null, U.ic(U.G.cloud, 'tile'), 'Cloud folder', statusBadge(F)),
-          h('p', { class: 'muted small' }, 'Pick a folder inside Google Drive for desktop, OneDrive, Yandex Disk or Dropbox. The app will save tierlists-state.json and images there, and the cloud app syncs them between devices. Works in Chrome and Edge.'),
+          h('p', { class: 'muted small' }, 'Choose a Google Drive, OneDrive, Yandex Disk or Dropbox folder on your computer. The app saves tier lists and images there, and the cloud carries them to your other devices. Works in Chrome and Edge.'),
           !F.supported ? h('p', { class: 'warn' }, 'This browser cannot access folders. Open the app in Chrome or Edge.') :
             h('div', { class: 'row gap wrap' },
               F.handle ? h('span', { class: 'pill' }, '📂 ' + F.label) : null,
@@ -2276,7 +2280,7 @@ const App = (() => {
           !G.supported
             ? h('div', null,
                 h('p', { class: 'warn' }, 'To connect Google Drive directly, open the app through the local server: run start-server.bat: http://localhost:8765 will open.'),
-                h('p', { class: 'muted small' }, 'The easiest way is to install “Google Drive for desktop” and connect its folder above, nothing to set up.'))
+                h('p', { class: 'muted small' }, 'You can install “Google Drive for desktop” and choose its folder above. Nothing else to set up.'))
             : h('div', null,
                 h('p', { class: 'muted small' }, 'Data is stored in your Google Drive in the “EasyTierLister” folder. You need your own OAuth Client ID (free, 5 minutes):'),
                 h('ol', { class: 'muted small steps' },
@@ -2308,7 +2312,7 @@ const App = (() => {
     let info = { documents: '', suggestions: [] };
     if (!tg) { try { info = await Sync.Native.call('info'); } catch (e) { UI.toast(e.message, { type: 'error' }); } }
     const opts = [];
-    if (Sync.GDrive.native) opts.push({ kind: 'google', title: 'Google Drive (sign in with Google)', hint: 'Boards, notes and images sync across all your devices via Google Drive.', badge: ['all devices', 'ok'] });
+    if (Sync.GDrive.native) opts.push({ kind: 'google', title: 'Google Drive (sign in with Google)', hint: 'Tier lists sync between your devices through Google Drive.', badge: ['all devices', 'ok'] });
     if (info.documents) opts.push({ kind: 'local', title: 'On this computer', path: Sync.join(info.documents, 'EasyTierLister'), hint: 'The “Documents\\EasyTierLister” folder will be created automatically.', badge: ['recommended', 'ok'] });
     (info.suggestions || []).forEach(s => opts.push({ kind: s.kind, title: s.name, path: Sync.join(s.path, 'EasyTierLister'), hint: 'The cloud syncs the folder between devices by itself.', badge: ['cloud', 'ok'] }));
     if (!tg) opts.push({ kind: 'pick', title: 'Choose folder…', hint: 'Any folder: another drive, a USB stick, a cloud folder. An “EasyTierLister” folder will be created inside.' });
@@ -2318,7 +2322,7 @@ const App = (() => {
     const m = UI.modal({
       title: first ? 'Where should your tier lists live?' : 'Storage location', wide: true, cls: 'setup-modal',
       body: [
-        h('p', { class: 'confirm-text' }, 'Your tier lists always live in the app, and a copy is saved wherever you choose. With Google they are the same on every device, and a folder on disk keeps them as regular files.'),
+        h('p', { class: 'confirm-text' }, 'Tier lists are always in the app. Below you can choose where to keep a copy: in Google (the same on all devices) or in a folder on disk.'),
         h('div', { class: 'opt-list' }, opts.map(o => h('button', { class: 'opt-row' + (D.path && o.path && o.path.toLowerCase() === D.path.toLowerCase() ? ' on' : ''), onClick: () => choose(o) },
           ic(iconOf(o.kind), 'tile'),
           h('div', { class: 'opt-text' },
@@ -2414,7 +2418,7 @@ const App = (() => {
     const signed = Gd.signedIn;
     return h('section', { class: 'st-card' },
       h('h3', null, U.ic(U.G.cloud, 'tile'), 'Google Drive', statusBadge(Gd)),
-      h('p', { class: 'muted small' }, 'Boards, notes, tags, ratings and images sync through your Google Drive, into the “EasyTierLister” folder. Your tier lists will be on all your computers and your phone. The app only sees its own files on your Drive.'),
+      h('p', { class: 'muted small' }, 'Tier lists are kept in the “EasyTierLister” folder on your Google Drive and are the same on all your devices. The app sees only its own files on Drive.'),
       Sync.Native.available ? h('p', { class: 'muted small' }, h('span', null, 'You can open the same tier lists in Telegram by signing in with the same Google account:'), ' ', extLink(BOT_URL, '@EasyTierLister_bot')) : null,
       Sync.Tg.available ? h('p', { class: 'muted small' }, h('span', null, 'There is a Windows program too. Sign in with the same Google account and your tier lists will be the same:'), ' ', extLink(RELEASES_URL, 'EasyTierLister.exe')) : null,
       !Gd.configured && Sync.Tg.available
@@ -2439,7 +2443,7 @@ const App = (() => {
     return h('section', { class: 'st-card' },
       h('h3', null, U.ic(U.G.folder, 'tile'), 'Folder on disk', statusBadge(D)),
       h('p', { class: 'muted small' }, D.path
-        ? 'Boards, notes and images are saved to this folder. Put it in a cloud folder and your tier lists will be on every device.'
+        ? 'Tier lists and images are saved to this folder. If it is in the cloud, your tier lists will be on all devices.'
         : 'Right now your data is only inside the app. Pick a folder and it will be created for you.'),
       D.path ? h('p', null, h('span', { class: 'pill' }, D.path)) : null,
       h('div', { class: 'row gap wrap' },
@@ -2528,7 +2532,7 @@ const App = (() => {
       const focusedId = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.tagname;
       body.innerHTML = '';
       body.append(
-        h('p', { class: 'muted small' }, 'Tags are shared by all boards, which makes merging and filtering easy: #songs, #movies, #2026… Add a tag in the card window, or type “Name #tag” in quick add.'),
+        h('p', { class: 'muted small' }, 'Tags are shared by all boards: #songs, #movies, #2026. You can search by them and merge boards with them. Add a tag in the card window or type “Title #tag”.'),
         h('div', { class: 'row gap' }, newInp, h('button', { class: 'btn primary', onClick: () => { Store.ensureTag(newInp.value); newInp.value = ''; } }, 'Add')),
         h('div', { class: 'tag-rows' }, s.tags.map(t => h('div', { class: 'tag-row' },
           h('input', { type: 'color', class: 'tag-color', title: 'Tag color', value: t.color, onInput: e => Store.updateTag(t.id, { color: e.target.value }), onChange: e => { e.target.blur(); draw(); } }),
@@ -2706,7 +2710,7 @@ const App = (() => {
       const cur = gpuPending != null ? gpuPending : (nativeInfo ? (nativeInfo.gpuSaved != null ? nativeInfo.gpuSaved : nativeInfo.gpu) : true);
       if (nativeInfo && cur !== nativeInfo.gpu) gpuNote.classList.remove('hidden');
       perf = group('Performance',
-        row(G.speed, 'Hardware acceleration', 'The graphics card draws the interface, so it\'s smoother. Turn it off if the window flickers, lags or your GPU is weak.',
+        row(G.speed, 'Hardware acceleration', 'The graphics card draws the interface. Turn this off if the window flickers or lags.',
           toggleSwitch(cur, async v => {
             try {
               await Sync.Native.call('setNative', { gpu: v });
@@ -2735,20 +2739,20 @@ const App = (() => {
     U.append(body, [
       group('Appearance',
         row(G.globe, 'Interface language', 'Changes right away, no restart needed.', langSel),
-        row(G.calendar, 'Dates on cards', 'How to show a card date. Cards have dates if you type them in the card or they come with a link (for example from Spotify).',
+        row(G.calendar, 'Dates on cards', 'How dates are written on cards. The date comes from the card itself or from a link, for example from Spotify.',
           h('div', { class: 'stack-ctl' },
             segControl([['year', 'Year'], ['month', 'Month and year'], ['full', 'DD.MM.YYYY']], s.settings.dateFormat || 'year', v => Store.setSetting('dateFormat', v)),
             segControl([[false, 'Arabic 1987'], [true, 'Roman MCMLXXXVII']], !!s.settings.dateRoman, v => Store.setSetting('dateRoman', v)))),
         row(G.theme, 'Theme', null, segControl([['dark', 'Dark'], ['light', 'Light'], ['system', 'System']], s.settings.theme || 'dark', v => Store.setSetting('theme', v))),
         row(G.motion, 'Animations', 'Fewer animations means less load on your computer.', segControl([['full', 'Smooth'], ['reduced', 'Minimal'], ['off', 'Off']], motion(), setMotion)),
-        Sync.Native.available ? row(G.search, 'Zoom', 'Size of the whole interface on this device. It adapts to the screen until you change it. Also Ctrl and the mouse wheel, Ctrl + and Ctrl -.', zoomControl())
+        Sync.Native.available ? row(G.search, 'Zoom', 'Size of the whole interface. Until you change it, it fits the screen. You can also use Ctrl + mouse wheel.', zoomControl())
           : phoneZoom() ? row(G.search, 'Zoom', 'Size of the whole interface on this phone: smaller fits more on the screen.', zoomControl()) : null),
       perf,
       Sync.Native.available ? group('Files',
         row(G.download, 'Where to save files', 'PNG images, board exports and other files from the app. Not chosen: saved to Downloads as usual.', downloadDirControl())) : null,
       group('Data and account',
         Sync.GDrive.native ? accountBox : null,
-        row(G.person, 'Nickname', 'How other players see you, for example in Durak with a friend. It is saved with your tier lists and reaches your other devices through Google.', nicknameInput()),
+        row(G.person, 'Nickname', 'Other players see this name, for example in Durak with a friend. It is saved with your tier lists.', nicknameInput()),
         row(G.folder, 'Storage', 'Storage, sync, export and import', h('button', { class: 'btn', onClick: () => openStorage() }, 'Open')),
         row(G.tag, 'Tags', null, h('button', { class: 'btn', onClick: () => openTags() }, 'Open')),
         row(G.del, 'Delete all data', Sync.Native.available ? 'Tier lists, files on Google Drive, Google sign-in and the program itself' : 'Tier lists, files on Google Drive and Google sign-in',
@@ -2760,7 +2764,7 @@ const App = (() => {
           U.logoMark(),
           h('div', { class: 'set-text' },
             h('div', { class: 'set-title' }, 'EasyTierLister'),
-            h('div', { class: 'set-desc' }, 'A lightweight tier list app. Works offline, your data stays with you.'),
+            h('div', { class: 'set-desc' }, 'A tier list app. Works offline, and your data stays with you.'),
             h('div', { class: 'set-desc' }, h('span', null, 'Version'), ' ' + APP_VERSION)),
           nativeInfo && nativeInfo.dataDir ? h('button', { class: 'btn', onClick: () => Sync.Native.call('openFolder', { path: nativeInfo.dataDir }) }, ic(G.folder), ' App data folder') : null))]);
   }
@@ -2845,8 +2849,8 @@ const App = (() => {
       title: 'Tips', wide: true,
       body: [
         h('table', { class: 'help-table' }, rows.map(([a, c]) => h('tr', null, h('td', null, h('kbd', null, a)), h('td', null, c)))),
-        h('p', { class: 'muted small' }, 'Quick add understands lines like “Name #tag #tag2” and “Name | https://link”. For YouTube, Spotify, SoundCloud and Vimeo links the title and cover are fetched automatically.'),
-        h('p', null, h('button', { class: 'link-btn', onClick: filterHelp }, 'Smart filter syntax →')),
+        h('p', { class: 'muted small' }, 'You can type “Title #tag” or “Title | link”. YouTube, Spotify, Steam, SoundCloud and Vimeo links get their title and cover on their own.'),
+        h('p', null, h('button', { class: 'link-btn', onClick: filterHelp }, 'How to write a filter →')),
       ],
     });
   }
