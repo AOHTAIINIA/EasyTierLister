@@ -1,5 +1,3 @@
-# Builds EasyTierLister.exe from the source in this repository.
-# On a published release: builds, signs with SignPath (once the project is approved) and attaches the exe.
 name: Build
 
 on:
@@ -16,16 +14,14 @@ jobs:
   build:
     runs-on: windows-latest
     permissions:
-      contents: write   # attach the exe to the release
-      actions: read     # SignPath reads the build artifact
+      contents: write
+      actions: read
     env:
       GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
       SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
     steps:
       - uses: actions/checkout@v4
 
-      # The Google OAuth client of the app (a "Desktop app" client) is not part of the source code.
-      # It is stored as a repository secret and added only at build time.
       - name: Add the Google client
         if: env.GOOGLE_CLIENT_JSON != ''
         shell: pwsh
@@ -50,7 +46,7 @@ jobs:
 
       - name: Sign with SignPath
         if: github.event_name == 'release' && env.SIGNPATH_API_TOKEN != ''
-        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b
         with:
           connector-url: https://githubactions.connectors.signpath.io
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -71,7 +67,6 @@ jobs:
           "sha=$sha" >> $env:GITHUB_OUTPUT
           "SHA-256: $sha" >> $env:GITHUB_STEP_SUMMARY
 
-      # Only a build with the Google client goes to the release (without it Google sign-in would not work)
       - name: Attach to the release
         if: github.event_name == 'release' && env.GOOGLE_CLIENT_JSON != ''
         shell: pwsh

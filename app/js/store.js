@@ -1,22 +1,22 @@
 'use strict';
-/* Состояние приложения: доски, тиры, карточки, теги. Undo/redo, автосохранение. */
+
 const Store = (() => {
   const TIER_PALETTES = {
-    classic: { name: 'Классика', colors: ['#ff7f7f', '#ffbf7f', '#ffdf7f', '#ffff7f', '#bfff7f', '#7fff7f', '#7fffff', '#7fbfff', '#bf7fff', '#ff7fdf'] },
-    neon: { name: 'Неон', colors: ['#ff2e88', '#ff8a00', '#ffe600', '#39ff14', '#00e5ff', '#4d7cff', '#a64dff', '#ff4dd8', '#ff5e5e', '#00ffa3'] },
-    pastel: { name: 'Пастель', colors: ['#f8b4c4', '#f9cfa8', '#f7e6a3', '#c9eab1', '#aee0e8', '#b9c6f2', '#d6bff2', '#f2bfe6', '#e8d5c4', '#cfe8d5'] },
-    sunset: { name: 'Закат', colors: ['#ff4e6a', '#ff6f59', '#ff9152', '#ffb35c', '#ffd27a', '#d9a7e0', '#ab8ff0', '#7f86f5', '#5f9cf5', '#4fc1e9'] },
-    ocean: { name: 'Океан', colors: ['#00c2ff', '#00a6e0', '#1f8bd6', '#3d6fcc', '#5a58c0', '#7547b0', '#8f3aa0', '#a8318f', '#bd2b7c', '#d02a69'] },
-    mono: { name: 'Монохром', colors: ['#f4f4f6', '#dcdce2', '#c2c2cc', '#a8a8b4', '#8e8e9c', '#757584', '#5d5d6c', '#474756', '#353542', '#262630'] },
+    classic: { name: 'Classic', colors: ['#ff7f7f', '#ffbf7f', '#ffdf7f', '#ffff7f', '#bfff7f', '#7fff7f', '#7fffff', '#7fbfff', '#bf7fff', '#ff7fdf'] },
+    neon: { name: 'Neon', colors: ['#ff2e88', '#ff8a00', '#ffe600', '#39ff14', '#00e5ff', '#4d7cff', '#a64dff', '#ff4dd8', '#ff5e5e', '#00ffa3'] },
+    pastel: { name: 'Pastel', colors: ['#f8b4c4', '#f9cfa8', '#f7e6a3', '#c9eab1', '#aee0e8', '#b9c6f2', '#d6bff2', '#f2bfe6', '#e8d5c4', '#cfe8d5'] },
+    sunset: { name: 'Sunset', colors: ['#ff4e6a', '#ff6f59', '#ff9152', '#ffb35c', '#ffd27a', '#d9a7e0', '#ab8ff0', '#7f86f5', '#5f9cf5', '#4fc1e9'] },
+    ocean: { name: 'Ocean', colors: ['#00c2ff', '#00a6e0', '#1f8bd6', '#3d6fcc', '#5a58c0', '#7547b0', '#8f3aa0', '#a8318f', '#bd2b7c', '#d02a69'] },
+    mono: { name: 'Monochrome', colors: ['#f4f4f6', '#dcdce2', '#c2c2cc', '#a8a8b4', '#8e8e9c', '#757584', '#5d5d6c', '#474756', '#353542', '#262630'] },
   };
 
   const TEMPLATES = {
-    classic: { name: 'Классика S-F', tiers: ['S', 'A', 'B', 'C', 'D', 'F'] },
-    top10: { name: 'Топ-10', tiers: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'] },
-    stars: { name: 'Звёзды', tiers: ['★★★★★', '★★★★', '★★★', '★★', '★'] },
-    yesno: { name: 'Да / Может / Нет', tiers: ['Да', 'Может быть', 'Нет'] },
-    feelings: { name: 'Эмоции', tiers: ['Шедевр', 'Люблю', 'Норм', 'Так себе', 'Мимо'] },
-    empty: { name: 'Один тир', tiers: ['Тир 1'] },
+    classic: { name: 'Classic S-F', tiers: ['S', 'A', 'B', 'C', 'D', 'F'] },
+    top10: { name: 'Top 10', tiers: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'] },
+    stars: { name: 'Stars', tiers: ['★★★★★', '★★★★', '★★★', '★★', '★'] },
+    yesno: { name: 'Yes / Maybe / No', tiers: ['Yes', 'Maybe', 'No'] },
+    feelings: { name: 'Feelings', tiers: ['Masterpiece', 'Love it', 'Okay', 'Meh', 'Miss'] },
+    empty: { name: 'One tier', tiers: ['Tier 1'] },
   };
 
   const TAG_COLORS = ['#ff6b6b', '#ffa94d', '#ffd43b', '#69db7c', '#38d9a9', '#4dabf7', '#748ffc', '#b197fc', '#f783ac', '#adb5bd'];
@@ -32,22 +32,20 @@ const Store = (() => {
       savedListeners.forEach(fn => fn());
     } catch (e) {
       console.error(e);
-      if (window.UI) UI.toast('Не удалось сохранить: ' + e.message, { type: 'error' });
+      if (window.UI) UI.toast('Could not save: ' + e.message, { type: 'error' });
     }
   };
   const save = U.debounce(saveNow, 250);
   const savedListeners = new Set();
 
-  /* ---------- конструкторы ---------- */
   function makeTier(label, color) { return { id: U.uid('t_'), label, color, items: [] }; }
 
-  // labels - свои тиры сверху вниз (расширенные настройки новой доски), иначе тиры шаблона
   function makeBoard(title, tpl = 'classic', palette = 'classic', labels = null) {
     const t = TEMPLATES[tpl] || TEMPLATES.classic;
     const pal = paletteColors(palette);
     const now = Date.now();
     return {
-      id: U.uid('b_'), title: title || I18n.t('Новый тирлист'), subtitle: '', description: '', emoji: '', icon: 'star',
+      id: U.uid('b_'), title: title || I18n.t('New tier list'), subtitle: '', description: '', emoji: '', icon: 'star',
       cover: null, coverPos: 50, coverHeight: 'm',
       bg: { image: null, preset: 'none', color: '', dim: 0.6, blur: 0 },
       accent: '#6EDC9C', captions: 'always', cardSize: 96, labelWidth: 96, labelStyle: 'soft',
@@ -58,7 +56,7 @@ const Store = (() => {
 
   function makeItem(d = {}) {
     return Object.assign({
-      id: U.uid('i_'), title: '', image: null, imageUrl: null, note: '', links: [], tags: [],
+      id: U.uid('i_'), title: '', image: null, imageUrl: null, note: '', date: '', links: [], tags: [],
       rating: 1000, wins: 0, losses: 0, draws: 0, battles: 0, picks: 0, cups: 0, createdAt: Date.now(),
     }, d, { id: d.id || U.uid('i_') });
   }
@@ -69,33 +67,38 @@ const Store = (() => {
       settings: { theme: 'dark', filterMode: 'dim', sidebar: true },
       updatedAt: Date.now(),
     };
-    const b = makeBoard(I18n.t('Мой первый тирлист'));
-    b.subtitle = I18n.t('Вставьте картинку через Ctrl+V или перетащите файлы');
-    b.starter = true; // стартовая доска: пока её не трогали, она не уходит в облако
+    const b = makeBoard(I18n.t('My first tier list'));
+    b.subtitle = I18n.t('Paste an image with Ctrl+V or drop files');
+    b.starter = true;
     s.boards.push(b);
     s.activeId = b.id;
     s.tags = [
-      { id: U.uid('g_'), name: I18n.t('песни'), color: TAG_COLORS[7] },
-      { id: U.uid('g_'), name: I18n.t('фильмы'), color: TAG_COLORS[0] },
-      { id: U.uid('g_'), name: I18n.t('игры'), color: TAG_COLORS[5] },
+      { id: U.uid('g_'), name: I18n.t('songs'), color: TAG_COLORS[7] },
+      { id: U.uid('g_'), name: I18n.t('movies'), color: TAG_COLORS[0] },
+      { id: U.uid('g_'), name: I18n.t('games'), color: TAG_COLORS[5] },
     ];
     return s;
   }
 
-  // Статистика битв: рейтинг - конечное число, счётчики - целые неотрицательные
   const COUNTERS = ['wins', 'losses', 'draws', 'battles', 'picks', 'cups'];
-  // Карточка из чужого файла или облака: только http(s)-ссылки, картинки с правильным id и числа в статистике
+
   function cleanItem(it) {
     it.links = (Array.isArray(it.links) ? it.links : []).filter(l => l && U.safeUrl(l.url));
     it.rating = Number.isFinite(it.rating) ? Math.round(it.rating) : 1000;
     COUNTERS.forEach(k => { it[k] = Number.isInteger(it[k]) && it[k] > 0 ? it[k] : 0; });
     if (!U.validImgId(it.image)) it.image = null;
     if (it.imageUrl && !U.safeUrl(it.imageUrl)) it.imageUrl = null;
+    if (!U.validDate(it.date)) it.date = '';
     return it;
   }
 
-  // План раскладки по итогам битвы: { counts: { idТира: сколько карточек }, rest: куда остальные ('pool' или id тира) }.
-  // Из чужого файла или облака берём только целые числа и существующие тиры
+  const HIDE_KEYS = ['note', 'tags', 'image', 'date', 'links'];
+  function cleanHide(h) {
+    const out = {};
+    if (h && typeof h === 'object') HIDE_KEYS.forEach(k => { if (h[k] === true) out[k] = true; });
+    return out;
+  }
+
   function cleanPlan(p, tiers) {
     if (!p || typeof p !== 'object' || !p.counts || typeof p.counts !== 'object') return null;
     const counts = {};
@@ -103,7 +106,6 @@ const Store = (() => {
     return { counts, rest: p.rest === 'pool' || tiers.some(t => t.id === p.rest) ? p.rest : null };
   }
 
-  // Достраиваем отсутствующие поля (миграция / импорт)
   function normalize(s) {
     const d = defaultState();
     s = Object.assign({}, { v: 1, tags: [], savedFilters: [], settings: d.settings }, s);
@@ -120,9 +122,11 @@ const Store = (() => {
       nb.tiers.forEach(t => { t.items = t.items.filter(id => nb.items[id]); });
       for (const id in nb.items) nb.items[id] = cleanItem(makeItem(Object.assign({}, nb.items[id], { id })));
       nb.battlePlan = cleanPlan(nb.battlePlan, nb.tiers);
+      nb.pinned = !!b.pinned;
+      nb.hide = cleanHide(b.hide);
       if (!U.validImgId(nb.cover)) nb.cover = null;
       if (!U.validImgId(nb.bg.image)) nb.bg.image = null;
-      // карточки, потерявшие место, - в неразобранное
+
       const placed = new Set(nb.pool);
       nb.tiers.forEach(t => t.items.forEach(id => placed.add(id)));
       for (const id in nb.items) if (!placed.has(id)) nb.pool.push(id);
@@ -133,7 +137,6 @@ const Store = (() => {
     return s;
   }
 
-  /* ---------- ядро ---------- */
   async function load() {
     let s = null;
     try { s = await DB.get('kv', 'state'); } catch (e) { console.error(e); }
@@ -168,8 +171,6 @@ const Store = (() => {
     return r;
   }
 
-  // Никнейм не участвует в отмене: Ctrl+Z правки доски его не откатывает
-  // Отмена откатывает доски, теги и свои палитры, но не настройки (тему, никнейм и т. п.)
   function restore(json) {
     const settings = state.settings;
     state = JSON.parse(json);
@@ -206,7 +207,6 @@ const Store = (() => {
     emit('replace'); save();
   }
 
-  /* ---------- выборки ---------- */
   const board = (id) => state && (state.boards.find(b => b.id === (id || state.activeId)) || state.boards[0]);
   const tag = id => state.tags.find(t => t.id === id);
   const tagByName = name => state.tags.find(t => U.norm(t.name) === U.norm(name));
@@ -227,7 +227,6 @@ const Store = (() => {
     return t ? t.items : b.pool;
   }
 
-  // Порядок карточек на доске (тиры сверху вниз, затем неразобранное)
   function orderedIds(b) {
     const out = [];
     b.tiers.forEach(t => out.push(...t.items));
@@ -235,7 +234,6 @@ const Store = (() => {
     return out;
   }
 
-  // Все картинки, на которые ссылается состояние (по умолчанию текущее)
   function referencedImages(s = state) {
     const set = new Set();
     for (const b of (s && s.boards) || []) {
@@ -247,8 +245,6 @@ const Store = (() => {
     return set;
   }
 
-  /* ---------- доски ---------- */
-  // custom (расширенные настройки): { tiers: [названия сверху вниз], captions, labelStyle, cardSize }
   function createBoard(title, tpl, palette, custom = null) {
     return update(s => {
       const labels = custom && Array.isArray(custom.tiers) ? custom.tiers.map(x => String(x).slice(0, 40)).filter(Boolean).slice(0, 20) : [];
@@ -257,6 +253,9 @@ const Store = (() => {
         if (['always', 'hover', 'none'].includes(custom.captions)) b.captions = custom.captions;
         if (['soft', 'solid', 'line'].includes(custom.labelStyle)) b.labelStyle = custom.labelStyle;
         if (Number.isFinite(custom.cardSize)) b.cardSize = U.clamp(Math.round(custom.cardSize), 56, 180);
+
+        if (Array.isArray(custom.colors)) custom.colors.forEach((c, i) => { if (b.tiers[i] && /^#[\da-f]{6}$/i.test(c)) b.tiers[i].color = c; });
+        b.hide = cleanHide(custom.hide);
       }
       s.boards.unshift(b);
       s.activeId = b.id;
@@ -277,7 +276,7 @@ const Store = (() => {
   function deleteBoard(id) {
     update(s => {
       s.boards = s.boards.filter(b => b.id !== id);
-      if (!s.boards.length) s.boards.push(makeBoard(I18n.t('Новый тирлист')));
+      if (!s.boards.length) s.boards.push(makeBoard(I18n.t('New tier list')));
       if (!s.boards.find(b => b.id === s.activeId)) s.activeId = s.boards[0].id;
     }, { board: false });
   }
@@ -285,9 +284,9 @@ const Store = (() => {
   function cloneBoard(b, title) {
     const c = JSON.parse(JSON.stringify(b));
     c.id = U.uid('b_');
-    c.title = title || (b.title + I18n.t(' (копия)'));
+    c.title = title || (b.title + I18n.t(' (copy)'));
     c.createdAt = c.updatedAt = Date.now();
-    // новые id тиров/карточек, чтобы копии были независимы
+
     const map = {};
     const items = {};
     for (const id in c.items) { const nid = U.uid('i_'); map[id] = nid; items[nid] = Object.assign(c.items[id], { id: nid }); }
@@ -313,6 +312,33 @@ const Store = (() => {
     }, { board: false });
   }
 
+  const boardOrder = (s = state) => [...s.boards.filter(b => b.pinned), ...s.boards.filter(b => !b.pinned)];
+
+  function placeBoard(id, to) {
+    update(s => {
+      const order = boardOrder(s);
+      const from = order.findIndex(b => b.id === id);
+      if (from < 0) return;
+      const [b] = order.splice(from, 1);
+      const pinnedLeft = order.filter(x => x.pinned).length;
+      if (to < pinnedLeft) b.pinned = true; else if (to > pinnedLeft) b.pinned = false;
+      order.splice(U.clamp(to, 0, order.length), 0, b);
+      s.boards = order;
+    }, { board: false });
+  }
+  function setBoardPinned(id, on) {
+    update(s => {
+      const b = s.boards.find(x => x.id === id);
+      if (!b || b.pinned === on) return;
+      b.pinned = on;
+      s.boards = boardOrder(s);
+    }, { board: false });
+  }
+
+  function patchBoard(id, patch) {
+    update(s => { const b = s.boards.find(x => x.id === id); if (b) Object.assign(b, patch); }, { board: false });
+  }
+
   function moveBoard(id, dir) {
     update(s => {
       const i = s.boards.findIndex(b => b.id === id);
@@ -322,7 +348,6 @@ const Store = (() => {
     }, { board: false });
   }
 
-  /* ---------- карточки ---------- */
   function addItems(items, zone = 'pool', index = null) {
     return update(() => {
       const b = board();
@@ -353,6 +378,43 @@ const Store = (() => {
     }, { undo: undoKey });
   }
 
+  function moveItems(ids, zone, beforeId = null) {
+    update(() => {
+      const b = board();
+      const move = ids.filter(id => b.items[id]);
+      for (const id of move) { const loc = locate(b, id); if (loc) loc.list.splice(loc.index, 1); }
+      const target = zoneList(b, zone);
+      const at = beforeId && !move.includes(beforeId) ? target.indexOf(beforeId) : -1;
+      if (at < 0) target.push(...move); else target.splice(at, 0, ...move);
+    });
+  }
+
+  function tagItems(ids, tagId, on) {
+    update(() => {
+      const b = board();
+      for (const id of ids) {
+        const it = b.items[id];
+        if (!it) continue;
+        const has = it.tags.includes(tagId);
+        if (on && !has) it.tags.push(tagId);
+        if (!on && has) it.tags = it.tags.filter(x => x !== tagId);
+      }
+    });
+  }
+
+  function sortByDate(zone = null, desc = false) {
+    update(() => {
+      const b = board();
+      const lists = zone ? [zoneList(b, zone)] : [...b.tiers.map(t => t.items), b.pool];
+      lists.forEach(list => {
+        const withDate = list.filter(id => b.items[id] && b.items[id].date);
+        const without = list.filter(id => !(b.items[id] && b.items[id].date));
+        withDate.sort((x, y) => { const a = b.items[x].date.padEnd(10, '0'), c = b.items[y].date.padEnd(10, '0'); return desc ? (a < c ? 1 : a > c ? -1 : 0) : (a < c ? -1 : a > c ? 1 : 0); });
+        list.splice(0, list.length, ...withDate, ...without);
+      });
+    });
+  }
+
   function deleteItems(ids) {
     update(() => {
       const b = board();
@@ -369,7 +431,7 @@ const Store = (() => {
       const b = board();
       const src = b.items[id];
       if (!src) return null;
-      const it = makeItem(Object.assign(JSON.parse(JSON.stringify(src)), { id: null, title: src.title + I18n.t(' (копия)'), createdAt: Date.now() }));
+      const it = makeItem(Object.assign(JSON.parse(JSON.stringify(src)), { id: null, title: src.title + I18n.t(' (copy)'), createdAt: Date.now() }));
       b.items[it.id] = it;
       const loc = locate(b, id);
       loc.list.splice(loc.index + 1, 0, it.id);
@@ -377,12 +439,11 @@ const Store = (() => {
     });
   }
 
-  /* ---------- тиры ---------- */
   function addTier(label, afterId) {
     update(() => {
       const b = board();
       const pal = TIER_PALETTES.classic.colors;
-      const t = makeTier(label || I18n.t('Новый'), pal[b.tiers.length % pal.length]);
+      const t = makeTier(label || I18n.t('New'), pal[b.tiers.length % pal.length]);
       const i = afterId ? b.tiers.findIndex(x => x.id === afterId) : -1;
       if (i >= 0) b.tiers.splice(i + 1, 0, t); else b.tiers.push(t);
     });
@@ -398,7 +459,6 @@ const Store = (() => {
     if (i >= 0 && j >= 0 && j < ts.length) moveTierTo(id, j);
   }
 
-  // Поставить тир на место index (считая без него самого) - перетаскивание за плашку
   function moveTierTo(id, index) {
     update(() => {
       const ts = board().tiers;
@@ -429,7 +489,6 @@ const Store = (() => {
     });
   }
 
-  // Встроенные палитры и свои (свои лежат в настройках и синхронизируются; ключ 'u:<id>')
   const HEX = U.HEX;
   function palettes() {
     const out = Object.assign({}, TIER_PALETTES);
@@ -459,7 +518,6 @@ const Store = (() => {
     update(() => { board().tiers.forEach((t, i) => { t.color = pal[i % pal.length]; }); });
   }
 
-  /* ---------- теги ---------- */
   function ensureTag(name) {
     name = String(name || '').trim().replace(/^#/, '');
     if (!name) return null;
@@ -483,9 +541,6 @@ const Store = (() => {
     updateItem(itemId, it => ({ tags: it.tags.includes(tagId) ? it.tags.filter(x => x !== tagId) : [...it.tags, tagId] }));
   }
 
-  /* ---------- битва (Elo) ---------- */
-  // score: 1 - победил A, 0 - победил B, 0.5 - ничья.
-  // Царь горы (раунды): pick - выбранному +1 к выборам (кубок за турнир начисляет сама битва)
   function recordBattle(aId, bId, score, { pick = false } = {}) {
     update(() => {
       const b = board();
@@ -515,7 +570,6 @@ const Store = (() => {
     });
   }
 
-  // Сколько карточек в каждый из k тиров, всего n. mode: 'equal' | 'pyramid' (мало сверху) | 'bell' (больше в середине)
   function tierCounts(n, k, mode = 'equal') {
     if (!k) return [];
     let weights;
@@ -530,8 +584,6 @@ const Store = (() => {
     return counts;
   }
 
-  /* ---------- раскладка по итогам битвы ---------- */
-  // План доски для n участников: сохранённый или «пирамида» (остальные - в нижний тир)
   function battlePlan(b, n) {
     const p = b.battlePlan;
     const last = b.tiers.length ? b.tiers[b.tiers.length - 1].id : 'pool';
@@ -539,7 +591,7 @@ const Store = (() => {
     const c = tierCounts(n, b.tiers.length, 'pyramid');
     return { saved: false, tiers: b.tiers.map((t, i) => ({ id: t.id, n: c[i] })), rest: last };
   }
-  // Куда попадает карточка с каждого места 0..n-1: тиры плана сверху вниз, после них - «остальные»
+
   function planZones(b, n) {
     const plan = battlePlan(b, n);
     const zones = [];
@@ -547,15 +599,13 @@ const Store = (() => {
     while (zones.length < n) zones.push(plan.rest);
     return zones;
   }
-  // Где сейчас лежат карточки: чтобы вернуть доску как было
+
   function placesOf(ids) {
     const b = board(), o = {};
     ids.forEach(id => { const loc = locate(b, id); if (loc) o[id] = { zone: loc.zone, index: loc.index }; });
     return o;
   }
-  // Разложить участников битвы: order - найденные места по порядку, они идут в тиры по плану (в начало тира);
-  // null в order - место ещё разыгрывается, карточки этого места пока остаются, где были.
-  // finished - игра закончена: остальные участники продолжают план по рейтингу. Иначе они возвращаются туда, где были (origin)
+
   function applyBattleLayout({ ids, order, origin = {}, finished = false }) {
     update(() => {
       const b = board();
@@ -570,7 +620,7 @@ const Store = (() => {
       const placed = new Set(seq);
       b.tiers.forEach(t => { t.items = t.items.filter(id => !set.has(id)); });
       b.pool = b.pool.filter(id => !set.has(id));
-      // ещё не найденные - на прежние места (по возрастанию номера, чтобы порядок сохранился)
+
       live.filter(id => !placed.has(id)).sort((x, y) => ((origin[x] || {}).index || 0) - ((origin[y] || {}).index || 0)).forEach(id => {
         const o = origin[id];
         const list = zoneList(b, o ? o.zone : 'pool');
@@ -583,7 +633,6 @@ const Store = (() => {
     }, { undo: 'battle' });
   }
 
-  // Разложить карточки по тирам по рейтингу. mode: 'equal' | 'pyramid' | 'bell'
   function distribute(ids, mode = 'equal') {
     update(() => {
       const b = board();
@@ -597,8 +646,6 @@ const Store = (() => {
     });
   }
 
-  /* ---------- объединение досок ---------- */
-  // opts: { sources:[boardId], target:'new'|'current', title, tierMode:'label'|'index', dup:'keep'|'best'|'avg' }
   function mergeBoards(opts) {
     return update(s => {
       const sources = opts.sources.map(id => s.boards.find(b => b.id === id)).filter(Boolean);
@@ -607,12 +654,12 @@ const Store = (() => {
         dest = board();
         if (!sources.includes(dest)) sources.unshift(dest);
       } else {
-        dest = makeBoard(opts.title || I18n.t('Объединённый тирлист'));
+        dest = makeBoard(opts.title || I18n.t('Merged tier list'));
         const first = sources[0];
         dest.tiers = first.tiers.map(t => makeTier(t.label, t.color));
         ['emoji', 'icon', 'accent', 'cover', 'coverPos', 'coverHeight', 'captions', 'cardSize'].forEach(k => { dest[k] = first[k]; });
         dest.bg = Object.assign({}, first.bg);
-        dest.subtitle = I18n.t('Объединено: ') + sources.map(b => b.title).join(' + ');
+        dest.subtitle = I18n.t('Merged: ') + sources.map(b => b.title).join(' + ');
       }
       const destTiers = dest.tiers.map(t => ({ id: t.id, label: t.label, color: t.color }));
       const tierIndexFor = (srcBoard, t, ti) => {
@@ -626,7 +673,7 @@ const Store = (() => {
         return destTiers.length - 1;
       };
 
-      const entries = []; // {item, pos, from}
+      const entries = [];
       for (const src of sources) {
         src.tiers.forEach((t, ti) => {
           const pos = tierIndexFor(src, t, ti);
@@ -690,7 +737,6 @@ const Store = (() => {
     });
   }
 
-  /* ---------- слияние состояний (синхронизация) ---------- */
   function mergeStates(a, b) {
     const out = JSON.parse(JSON.stringify(a));
     const byId = new Map(out.boards.map(x => [x.id, x]));
@@ -705,8 +751,6 @@ const Store = (() => {
     return dropStarters(out);
   }
 
-  // Настройки, которые едут между устройствами: свои палитры объединяются, никнейм - более свежий
-  // Настройки, которые едут между устройствами (setSyncedSetting ставит им метку <имя>At): берётся более свежая
   const SYNCED = ['nickname'];
   function mergeSyncedSettings(dst, src) {
     if (!dst || !src) return;
@@ -718,22 +762,19 @@ const Store = (() => {
     }
   }
 
-  /* ---------- стартовая доска ---------- */
-  // Пустая доска «Мой первый тирлист» создаётся на каждом устройстве сама. Её не синхронизируем,
-  // иначе после входа в Google у пользователя копится по одной такой доске с каждого устройства.
-  let starterTitles = null; // название стартовой доски на всех языках (из таблицы переводов)
+  let starterTitles = null;
   function isStarter(b) {
     if (!b) return false;
     if (b.starter) return true;
-    // доски из старых версий без флага: стартовая, только если её совсем не трогали
-    if (!starterTitles) starterTitles = I18n.variants('Мой первый тирлист');
+
+    if (!starterTitles) starterTitles = I18n.variants('My first tier list');
     if (Object.keys(b.items || {}).length || !starterTitles.includes(b.title)) return false;
     if (b.cover || (b.bg && b.bg.image) || (b.description || '').trim()) return false;
     const labels = (b.tiers || []).map(x => x.label).join(',');
     return labels === '' || labels === 'S,A,B,C,D,F';
   }
   const hasRealBoards = s => !!(s && Array.isArray(s.boards) && s.boards.some(b => !isStarter(b)));
-  // Убрать стартовые доски, если есть хоть одна настоящая
+
   function dropStarters(s) {
     if (!hasRealBoards(s)) return s;
     s.boards = s.boards.filter(b => !isStarter(b));
@@ -741,8 +782,6 @@ const Store = (() => {
     return s;
   }
 
-  // Сопоставить теги другого состояния со здешними: по id (keepIds) или по названию; недостающие добавить.
-  // Возвращает функцию, которая переводит теги карточки на здешние.
   function tagMapper(s, other, keepIds) {
     const map = {};
     for (const t of other.tags || []) {
@@ -755,9 +794,6 @@ const Store = (() => {
     return it => { it.tags = (it.tags || []).map(id => map[id]).filter(Boolean); return it; };
   }
 
-  /* ---------- добавить новое из другого состояния (облака) ----------
-     Ничего здешнего не меняет и не удаляет. Добавляет доски, которых тут нет,
-     а в общие доски добавляет карточки, которых тут нет (в тир с тем же id или названием). */
   function addNewFrom(other) {
     let boards = 0, cards = 0;
     if (!other || !Array.isArray(other.boards) || !other.boards.length) return { boards, cards };
@@ -794,7 +830,6 @@ const Store = (() => {
     return { boards, cards };
   }
 
-  // Добавить доски из другого состояния (импорт) как новые, с сопоставлением тегов по имени
   function importBoards(other, boardIds) {
     other = normalize(JSON.parse(JSON.stringify(other)));
     return update(s => {
@@ -812,11 +847,10 @@ const Store = (() => {
     }, { board: false });
   }
 
-  /* ---------- сохранённые фильтры и настройки ---------- */
   function saveFilter(name, q) { update(s => { s.savedFilters.push({ id: U.uid('f_'), name, q }); }, { board: false }); }
   function deleteFilter(id) { update(s => { s.savedFilters = s.savedFilters.filter(f => f.id !== id); }, { board: false }); }
   function setSetting(k, v) { state.settings[k] = v; emit('settings'); save(); }
-  // Настройка, которая едет на другие устройства вместе с тирлистами (никнейм и т. п.)
+
   function setSyncedSetting(k, v) { update(s => { s.settings[k] = v; s.settings[k + 'At'] = Date.now(); }, { board: false, undo: false, reason: 'settings' }); }
 
   return {
@@ -826,8 +860,8 @@ const Store = (() => {
     isStarter, dropStarters, hasRealBoards, addNewFrom,
     canUndo: () => undoStack.length > 0, canRedo: () => redoStack.length > 0,
     board, tag, tagByName, locate, zoneList, orderedIds, referencedImages, makeItem,
-    createBoard, setActive, updateBoard, deleteBoard, duplicateBoard, moveBoard, cloneBoard,
-    addItems, moveItem, updateItem, deleteItems, duplicateItem,
+    createBoard, setActive, updateBoard, deleteBoard, duplicateBoard, moveBoard, cloneBoard, boardOrder, placeBoard, setBoardPinned, patchBoard,
+    addItems, moveItem, moveItems, tagItems, sortByDate, HIDE_KEYS, updateItem, deleteItems, duplicateItem,
     addTier, updateTier, moveTier, moveTierTo, clearTier, deleteTier, applyPalette,
     ensureTag, updateTag, deleteTag, toggleItemTag,
     recordBattle, restoreStats, resetRatings, distribute,
@@ -835,3 +869,4 @@ const Store = (() => {
     saveFilter, deleteFilter, setSetting, setSyncedSetting, palettes, savePalette, deletePalette,
   };
 })();
+

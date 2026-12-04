@@ -1,17 +1,15 @@
 'use strict';
-/* Игра с другом: комнаты с кодом на сервере бота. Сервер только пересылает сообщения между двумя игроками;
-   партию ведёт тот, кто создал комнату (его приложение проверяет каждый ход). */
+
 const Online = (() => {
   const SERVER = 'https://easytierlister.bothost.tech';
   const NAME_MAX = 24;
   const IMG_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/;
 
-  // В мини-приложении Telegram сервер тот же, что отдал страницу
   function base() {
     try {
       const o = localStorage.getItem('etl-online-url');
       if (o && /^https?:\/\/[^/]+$/.test(o)) return o;
-    } catch (e) { /* ignore */ }
+    } catch (e) {  }
     if (typeof Sync !== 'undefined' && Sync.Tg.available) return location.origin;
     return SERVER;
   }
@@ -24,10 +22,10 @@ const Online = (() => {
       r = await fetch(base() + '/api/room/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
     } catch (e) {
       if (e.name === 'AbortError') throw e;
-      const err = new Error(I18n.tr('Нет связи с сервером игры')); err.code = 'offline'; throw err;
+      const err = new Error(I18n.tr('No connection to the game server')); err.code = 'offline'; throw err;
     }
     let j = null;
-    try { j = await r.json(); } catch (e) { /* ignore */ }
+    try { j = await r.json(); } catch (e) {  }
     if (!r.ok) {
       const err = new Error((j && j.error) || ('HTTP ' + r.status));
       err.status = r.status; err.code = (j && j.code) || '';
@@ -36,24 +34,21 @@ const Online = (() => {
     return j || {};
   }
 
-  // Понятный текст ошибки комнаты
   function errorText(e) {
     const map = {
-      not_found: 'Комната не найдена. Проверьте код', full: 'В этой комнате уже играют двое', rate: 'Слишком много попыток, подождите несколько минут',
-      busy: 'Сервер игры сейчас занят, попробуйте позже', too_big: 'Колода получилась слишком большой', offline: 'Нет связи с сервером игры',
+      not_found: 'Room not found. Check the code', full: 'Two players are already in this room', rate: 'Too many attempts, wait a few minutes',
+      busy: 'The game server is busy, try again later', too_big: 'The deck is too large', offline: 'No connection to the game server',
     };
-    return I18n.tr(map[e && e.code] || (e && e.message) || 'Ошибка');
+    return I18n.tr(map[e && e.code] || (e && e.message) || 'Error');
   }
 
-  // Соединение с комнатой: длинные запросы за событиями и отправка сообщений сопернику.
-  // onEvent(msg) - сообщение от соперника или служебное ({t:'joined'|'left'|'closed'}); onPeer({name, online})
   function connect({ code, token }, onEvent, onPeer) {
     let after = 0, alive = true, ctrl = null, fails = 0;
-    // окно закрыли или перезагрузили: сообщаем серверу (простой запрос без предварительного - успевает уйти)
+
     const bye = () => {
       if (!alive) return;
       alive = false;
-      try { fetch(base() + '/api/room/leave', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ code, token }) }); } catch (e) { /* ignore */ }
+      try { fetch(base() + '/api/room/leave', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ code, token }) }); } catch (e) {  }
     };
     window.addEventListener('pagehide', bye);
     (async () => {
@@ -91,7 +86,6 @@ const Online = (() => {
     };
   }
 
-  // Уменьшенная картинка карты (обрезка по центру) в data:URL; '' - если не вышло (чужой сайт без CORS и т. п.)
   async function thumb(src, w = 180, hh = 252, q = 0.72) {
     if (!src) return '';
     try {
@@ -102,7 +96,7 @@ const Online = (() => {
       return c.toDataURL('image/jpeg', q);
     } catch (e) { return ''; }
   }
-  // Колода для соперника: состав карт, названия и уменьшенные картинки, рубашка - обложка доски
+
   async function packDeck(b, cards) {
     const faces = {};
     const ids = [...new Set(cards.map(c => c.id))];
@@ -116,7 +110,6 @@ const Online = (() => {
     return { cards: cards.map(c => [c.id, c.rank, c.suit]), faces, back };
   }
 
-  // Проверить колоду, присланную соперником: в ней только карты, тексты и картинки data:image
   function parseDeck(d) {
     if (!d || !Array.isArray(d.cards) || d.cards.length < 4 || d.cards.length > 52) return null;
     const cards = [];
@@ -143,3 +136,4 @@ const Online = (() => {
 
   return { call, connect, packDeck, parseDeck, cleanName, errorText, NAME_MAX };
 })();
+

@@ -1,7 +1,3 @@
-/* =========================================================================
-   EasyTierLister - визуальный язык: графит, плоские поверхности,
-   цвет только там, где он что-то значит.
-   ========================================================================= */
 :root {
   --bg: #111113;
   --bg-rgb: 17, 17, 19;
@@ -28,7 +24,7 @@
   --shadow: 0 16px 48px rgba(0, 0, 0, .5);
   --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
   --display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
-  /* на Windows иконки рисует системный шрифт, на телефонах и Mac - свой (css/icons.woff2, те же коды) */
+
   --icons: "Segoe Fluent Icons", "Segoe MDL2 Assets", "ETL Icons";
   --card: 96px;
   --label-w: 96px;
@@ -81,14 +77,12 @@ kbd, code {
   background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; white-space: nowrap;
 }
 
-/* тонкие скроллбары */
 * { scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 4px; border: 1px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-thumb:hover { background: var(--line-3); }
 ::-webkit-scrollbar-track { background: transparent; }
 
-/* ============ кнопки ============ */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   height: 40px; padding: 0 18px; border-radius: 12px; border: 1px solid var(--line);
@@ -121,7 +115,6 @@ kbd, code {
 .link-btn { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 0 4px; font-weight: 600; }
 .link-btn:hover { color: var(--text); }
 
-/* сегментные вкладки */
 .segment { position: relative; display: inline-flex; gap: 2px; padding: 4px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); }
 .segment button {
   border: 0; background: transparent; color: var(--muted); font-weight: 600; font-size: 14px; padding: 8px 18px; border-radius: 10px; cursor: pointer;
@@ -131,7 +124,6 @@ kbd, code {
 .segment.small { padding: 3px; border-radius: 12px; }
 .segment.small button { font-size: 13px; padding: 6px 12px; border-radius: 9px; }
 
-/* поля */
 .input {
   width: 100%; height: 40px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line);
   background: var(--surface-2); color: var(--text); font: inherit; outline: none; transition: border-color .12s, box-shadow .12s;
@@ -152,15 +144,17 @@ input[type="checkbox"]:checked, input[type="radio"]:checked { background: var(--
 input[type="checkbox"]:checked::after { content: "\E73E"; font-family: var(--icons); font-size: 12px; color: var(--primary-fg); }
 input[type="radio"]:checked::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--primary-fg); }
 
-/* ============ каркас ============ */
 @font-face { font-family: "ETL Icons"; src: url("icons.woff2") format("woff2"); font-display: block; unicode-range: U+E700-EDFF; }
 #app { display: flex; height: 100vh; height: 100dvh; }
-/* в Telegram высоту окна сообщает сам Telegram */
+
 html.in-telegram #app { height: var(--tg-viewport-stable-height, 100dvh); }
 #sidebar {
   width: 264px; flex: none; display: flex; flex-direction: column; gap: 12px; padding: 18px 14px 14px;
   background: var(--bg); border-right: 1px solid var(--line); z-index: 20; transition: margin .2s;
+  overflow-y: auto;
 }
+#sidebar > * { flex-shrink: 0; }
+#sidebar > #board-list { flex-shrink: 1; min-height: 120px; }
 body.sidebar-hidden #sidebar { margin-left: -264px; }
 #btn-expand { position: absolute; top: 16px; left: 12px; z-index: 9; display: none; }
 body.sidebar-hidden #btn-expand { display: inline-flex; }
@@ -221,11 +215,10 @@ body.sidebar-hidden #btn-expand { display: inline-flex; }
 #board-scroll { position: relative; flex: 1; overflow-y: auto; padding: 0 var(--pad-x) 40px; }
 #sidebar-backdrop { display: none; }
 
-/* нижняя панель действий */
 #action-bar {
   position: relative; flex: none; display: flex; align-items: center; gap: 12px; min-height: 88px; padding: 16px var(--pad-x);
   background: var(--surface); border-top: 1px solid var(--line);
-  /* на iPhone панель не должна уходить под полоску «домой» */
+
   padding-bottom: calc(16px + max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)));
 }
 .ab-label { color: var(--muted); font-size: 14px; white-space: nowrap; }
@@ -233,7 +226,6 @@ body.sidebar-hidden #btn-expand { display: inline-flex; }
 .ab-value { font-family: var(--display); font-size: 30px; font-weight: 700; line-height: 1.1; }
 .ab-value span { font-family: var(--font); font-size: 16px; font-weight: 400; color: var(--muted); }
 
-/* ============ шапка (hero) ============ */
 .board-header { position: relative; }
 .cover-card {
   position: relative; margin-top: 24px; border-radius: 18px; border: 1px solid var(--line); background-size: cover; overflow: hidden;
@@ -261,6 +253,10 @@ body.sidebar-hidden #btn-expand { display: inline-flex; }
 .board-desc { margin: 12px 0 0; color: var(--faint); max-width: 900px; white-space: pre-wrap; }
 [contenteditable]:hover { background: var(--surface-2); }
 [contenteditable]:focus { background: var(--surface-2); box-shadow: 0 0 0 1px var(--line-3); }
+.board-title:hover, .board-title:focus, .board-subtitle:hover, .board-subtitle:focus {
+  background: none; box-shadow: none; text-decoration: underline dashed var(--line-3); text-decoration-thickness: 2px; text-underline-offset: .14em;
+}
+.board-title:focus, .board-subtitle:focus { text-decoration-style: solid; text-decoration-color: var(--muted); }
 [contenteditable]:empty::before { content: attr(data-ph); color: var(--faint); }
 .hero-side { display: flex; flex-direction: column; align-items: flex-end; gap: 12px; flex: none; }
 .hero-actions { display: flex; gap: 4px; }
@@ -280,10 +276,9 @@ body.sidebar-hidden #btn-expand { display: inline-flex; }
 .banner > .ic { color: var(--warn); }
 .banner > span:not(.ic) { flex: 1; }
 
-/* ============ фильтр ============ */
 #toolbar {
-  position: sticky; top: 0; z-index: 7; display: flex; align-items: center; gap: 10px; padding: 12px 0; margin: 0;
-  background: rgba(var(--bg-rgb), .9); backdrop-filter: blur(12px);
+  position: sticky; top: 8px; z-index: 7; display: flex; align-items: center; gap: 10px; padding: 8px; margin: 4px -8px 8px;
+  border-radius: 16px; border: 1px solid var(--line); background: rgba(var(--bg-rgb), .92); backdrop-filter: blur(12px);
 }
 .filter-wrap { position: relative; flex: 1 1 420px; max-width: 760px; display: flex; align-items: center; }
 .filter-icon { position: absolute; left: 15px; color: var(--faint); font-size: 14px; pointer-events: none; }
@@ -324,7 +319,6 @@ body.sidebar-hidden #btn-expand { display: inline-flex; }
 .chip-x { padding: 0 10px; opacity: .6; }
 .chip-x:hover { opacity: 1; color: var(--danger); }
 
-/* ============ тиры ============ */
 #tiers { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
 .card-box { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; }
 .tier {
@@ -363,7 +357,7 @@ body.tier-dragging, body.tier-dragging * { cursor: grabbing !important; user-sel
 .zoom-val { min-width: 72px !important; font-variant-numeric: tabular-nums; }
 .nick-input { width: 200px; max-width: 100%; }
 .tier:hover .tier-tools { opacity: 1; }
-/* ручка перетаскивания тира: три горизонтальные полосы */
+
 .tier-grip {
   width: 28px; height: 30px; flex: none; border-radius: 6px; cursor: grab; touch-action: none; color: var(--muted);
   background: linear-gradient(currentColor 0 0) center calc(50% - 5px) / 14px 2px no-repeat,
@@ -372,15 +366,15 @@ body.tier-dragging, body.tier-dragging * { cursor: grabbing !important; user-sel
 }
 .tier-grip:hover, .tier-grip:focus-visible { color: var(--text); background-color: var(--hover); outline: none; }
 .tier-tools .tier-grip { opacity: .9; }
-@media (hover: none) { .tier-tools { opacity: 1; } } /* на телефоне наведения нет: ручка видна всегда */
-/* новая доска: расширенные настройки */
+@media (hover: none) { .tier-tools { opacity: 1; } }
+
 .nb-adv-toggle { align-self: flex-start; margin-top: 4px; }
 .nb-adv { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); }
 .nb-tiers { display: flex; flex-direction: column; gap: 6px; }
 .nb-tier { display: flex; align-items: center; gap: 8px; }
 .nb-tier .input { flex: 1; min-width: 0; height: 36px; }
 .nb-tier.dragging { position: relative; z-index: 2; opacity: .96; box-shadow: 0 10px 26px rgba(0, 0, 0, .35); border-radius: 10px; background: var(--surface-2); }
-.nb-dot { width: 14px; height: 14px; border-radius: 50%; flex: none; }
+.nb-dot { width: 20px; height: 20px; border-radius: 50%; flex: none; }
 .nb-adv .segment { align-self: flex-start; flex-wrap: wrap; }
 .add-tier {
   height: 52px; border-radius: 18px; border: 1px dashed var(--line-2); background: transparent; color: var(--muted); cursor: pointer; font-weight: 600;
@@ -395,7 +389,6 @@ body.tier-dragging, body.tier-dragging * { cursor: grabbing !important; user-sel
 }
 .drop-indicator.on { opacity: 1; }
 
-/* ============ карточки ============ */
 .card {
   position: relative; width: var(--card); height: var(--card); flex: none; border-radius: 12px; overflow: hidden; cursor: grab;
   background: var(--surface-2); box-shadow: 0 0 0 1px var(--line); transition: transform .16s cubic-bezier(.2,.8,.2,1), box-shadow .16s, opacity .2s, filter .2s;
@@ -404,6 +397,39 @@ body.tier-dragging, body.tier-dragging * { cursor: grabbing !important; user-sel
 .card:hover { transform: translateY(-2px); box-shadow: 0 0 0 1px var(--line-3), 0 10px 24px rgba(0, 0, 0, .35); z-index: 2; }
 .card:focus-visible { box-shadow: 0 0 0 2px var(--text); }
 .card.dragging { opacity: .25; }
+.card { -webkit-touch-callout: none; -webkit-user-select: none; }
+.card.drag-also { opacity: .4; }
+.card.lift-ready { transform: scale(1.05); box-shadow: 0 0 0 2px var(--text), 0 12px 28px rgba(0, 0, 0, .45); }
+
+.card.selected { box-shadow: 0 0 0 2px var(--text), 0 0 0 5px color-mix(in srgb, var(--bg) 70%, transparent); }
+.card.selected::after {
+  content: "\E73E"; font-family: var(--icons); position: absolute; right: 5px; bottom: 5px; width: 20px; height: 20px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 11px; background: var(--text); color: var(--bg); z-index: 3; pointer-events: none;
+}
+
+.card-ghost {
+  position: fixed; left: 0; top: 0; z-index: 1000; margin: 0; pointer-events: none; transition: none; will-change: transform;
+  box-shadow: 0 0 0 1px var(--line-3), 0 18px 40px rgba(0, 0, 0, .5); opacity: .97;
+}
+.card-ghost.landing { box-shadow: 0 0 0 1px var(--line); }
+.ghost-count {
+  position: absolute; top: 4px; right: 4px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; z-index: 4;
+  display: grid; place-items: center; background: var(--text); color: var(--bg); font-weight: 700; font-size: 12px;
+}
+#pool-items:has(> .card) > .pool-empty { display: none; }
+
+.sel-bar {
+  position: absolute; left: 50%; bottom: 104px; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 6px;
+  padding: 6px 6px 6px 14px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line-2, var(--line));
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .4); width: max-content; max-width: calc(100% - 24px); flex-wrap: wrap; justify-content: center;
+}
+.sel-bar.hidden { display: none; }
+.sel-count { margin-inline-end: 6px; white-space: nowrap; }
+body.has-selection #toast-root { bottom: 164px; }
+.sel-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.sel-tag { cursor: pointer; opacity: .55; border: 1px dashed transparent; }
+.sel-tag.on { opacity: 1; }
+.sel-tag.some { opacity: .85; border-color: var(--c); }
 .card img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
 .card.img-broken img { display: none; }
 .card.text-only {
@@ -433,7 +459,6 @@ body.tier-dragging, body.tier-dragging * { cursor: grabbing !important; user-sel
 .card.f-hit { box-shadow: 0 0 0 2px var(--accent); }
 body.is-dragging .card:hover { transform: none; }
 
-/* ============ неразобранное ============ */
 #pool-wrap { margin-top: 24px; padding: 20px; }
 .pool-head { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; margin-bottom: 14px; }
 .pool-head > div:first-child { flex: 1; min-width: 240px; }
@@ -445,7 +470,6 @@ body.is-dragging .card:hover { transform: none; }
 .pool-empty { width: 100%; align-self: center; text-align: center; color: var(--faint); padding: 18px; }
 .pool-empty b { color: var(--muted); }
 
-/* ============ бейджи и теги ============ */
 .pill-badge {
   display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 11px; font-size: 11px; font-weight: 700;
   letter-spacing: .04em; text-transform: uppercase; background: color-mix(in srgb, var(--c) 14%, transparent); color: var(--c);
@@ -462,7 +486,6 @@ body.is-dragging .card:hover { transform: none; }
 .badge.err { background: var(--danger-soft); color: var(--danger); }
 .badge.busy { background: var(--muted-soft); color: var(--text); }
 
-/* ============ подсказка у карточки ============ */
 .tip {
   position: fixed; z-index: 200; max-width: 340px; padding: 14px 16px; border-radius: 14px; pointer-events: none;
   background: var(--surface-2); border: 1px solid var(--line-2); box-shadow: var(--shadow); animation: fadeIn .12s;
@@ -477,7 +500,6 @@ body.is-dragging .card:hover { transform: none; }
 .tip-links .ic { display: block; }
 .tip-hint { margin-top: 10px; font-size: 11.5px; color: var(--faint); }
 
-/* ============ модальные окна ============ */
 .overlay {
   position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 24px;
   background: rgba(8, 8, 10, .66); backdrop-filter: blur(2px); animation: ovIn .18s ease-out both;
@@ -515,7 +537,6 @@ body.is-dragging .card:hover { transform: none; }
 .help-table td:first-child { width: 42%; }
 .help-table td:last-child { color: var(--muted); }
 
-/* меню */
 .menu {
   position: fixed; z-index: 150; min-width: 240px; padding: 4px; border-radius: 10px; background: var(--surface-2);
   border: 1px solid var(--line); box-shadow: var(--shadow); animation: menuIn .14s cubic-bezier(.2,.8,.2,1) both; transform-origin: top left;
@@ -539,7 +560,6 @@ body.is-dragging .card:hover { transform: none; }
 .sw.custom { position: relative; display: grid; place-items: center; background: var(--hover); font-size: 11px; overflow: hidden; color: var(--muted); }
 .sw.custom input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
 
-/* тосты */
 #toast-root { position: fixed; bottom: 104px; left: 50%; transform: translateX(-50%); z-index: 300; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
 .toast {
   display: flex; align-items: center; gap: 14px; padding: 12px 18px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line-2);
@@ -547,9 +567,11 @@ body.is-dragging .card:hover { transform: none; }
 }
 .toast.show { opacity: 1; transform: none; }
 .toast.error { border-color: rgba(248, 113, 113, .5); }
+.toast.progress { gap: 10px; }
+.toast .spin { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 2px solid var(--line-3); border-top-color: var(--text); animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 .toast-act { border: 0; background: transparent; color: var(--text); font-weight: 700; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 
-/* ============ окно карточки ============ */
 .item-modal .modal-body { padding-top: 24px; }
 .im-grid { display: grid; grid-template-columns: 300px 1fr; gap: 24px; }
 .im-left { display: flex; flex-direction: column; gap: 12px; }
@@ -589,7 +611,6 @@ body.is-dragging .card:hover { transform: none; }
 .link-ic { width: 22px; flex: none; display: inline-flex; align-items: center; justify-content: center; line-height: 1; color: var(--muted); }
 .link-add { display: grid; grid-template-columns: 2fr 1fr auto; gap: 6px; }
 
-/* ============ оформление, новая доска ============ */
 .design-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
 .design-grid section { display: flex; flex-direction: column; gap: 10px; }
 .design-grid h3 { margin: 8px 0 0; font-family: var(--display); font-size: 16px; font-weight: 600; }
@@ -621,7 +642,6 @@ body.is-dragging .card:hover { transform: none; }
 .tpl.on { box-shadow: 0 0 0 2px var(--text); }
 .tpl b { font-weight: 600; }
 
-/* ============ объединение, хранилище, теги ============ */
 .merge-list { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow: auto; }
 .merge-row { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); cursor: pointer; }
 .radio-group { display: flex; flex-direction: column; gap: 6px; }
@@ -637,7 +657,54 @@ body.is-dragging .card:hover { transform: none; }
 .tag-rows { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
 .tag-row { display: flex; align-items: center; gap: 10px; }
 
-/* ============ выбор хранилища ============ */
+#action-bar .view-seg { flex: none; height: 52px; }
+#action-bar.slim { min-height: 0; padding-top: 8px; padding-bottom: calc(8px + max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px))); justify-content: center; }
+#action-bar.slim .view-seg { height: 40px; }
+#action-bar .view-seg button { padding: 0 22px; font-size: 15px; font-weight: 600; }
+
+.show-list { display: flex; flex-direction: column; gap: 2px; padding: 2px 4px 4px; min-width: 220px; }
+.show-row { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 8px; cursor: pointer; }
+.show-row:hover { background: var(--hover); }
+.nb-fields { display: flex; flex-wrap: wrap; gap: 2px 8px; }
+.nb-dot { position: relative; cursor: pointer; }
+.nb-dot input[type="color"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.nb-dot:hover { box-shadow: 0 0 0 2px var(--line-3); }
+
+.card .cap-date { display: block; font-size: 10.5px; font-weight: 600; opacity: .8; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+.date-input { max-width: 220px; }
+.date-input.bad { border-color: var(--danger); }
+
+.scope-btn { flex: none; white-space: nowrap; }
+#toolbar { flex-wrap: wrap; }
+#toolbar .filter-wrap { min-width: 240px; }
+@media (max-width: 1100px) { .scope-btn > span:not(.ic) { display: none; } }
+.scope-btn.on { background: var(--primary-bg); color: var(--primary-fg); border-color: transparent; }
+#global-results { display: none; flex-direction: column; gap: 12px; margin: 4px 0 16px; }
+#view-board.search-all #global-results { display: flex; }
+#view-board.search-all #tiers, #view-board.search-all #pool-wrap, #view-board.search-all #filter-info { display: none; }
+.gr-empty { padding: 28px 8px; text-align: center; }
+.gr-board { padding: 12px 14px 14px; }
+.gr-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 4px 4px 10px; border: 0; background: none; color: var(--text); cursor: pointer; font-size: 16px; text-align: start; }
+.gr-head:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.gr-cards { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.gr-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 5px; width: 120px; padding: 6px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--surface-2); color: var(--text); cursor: pointer; text-align: start;
+}
+.gr-card:hover { border-color: var(--line-3); }
+.gr-thumb { width: 100%; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: var(--surface); display: block; }
+.gr-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gr-thumb.empty { background: hsl(var(--hue) 45% 32%); }
+.gr-title { font-size: 12.5px; font-weight: 600; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.gr-card .pill-badge { font-size: 11px; }
+.dl-path { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: end; }
+.stack-ctl { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+
+input[type="color"].tag-color { width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 2px solid var(--line-2); overflow: hidden; flex: none; }
+input[type="color"].tag-color::-webkit-color-swatch-wrapper { padding: 0; }
+input[type="color"].tag-color::-webkit-color-swatch { border: none; border-radius: 50%; }
+input[type="color"].tag-color:hover { border-color: var(--line-3); }
+
 .setup-modal { width: min(820px, 100%); }
 .opt-list { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
 .opt-row {
@@ -665,7 +732,6 @@ body.is-dragging .card:hover { transform: none; }
 .g-steps span { color: var(--muted); font-size: 13px; }
 a.btn { text-decoration: none; }
 
-/* ============ битва ============ */
 #view-battle { padding-top: 4px; }
 .battle-top { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
 .field-inline { display: flex; align-items: center; gap: 10px; }
@@ -673,16 +739,15 @@ a.btn { text-decoration: none; }
 .battle-progress { flex: 1; display: flex; align-items: center; gap: 14px; min-width: 260px; }
 .bar { flex: 1; height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
 .bar > div { height: 100%; border-radius: 4px; background: var(--text); transition: width .3s; }
-/* Битва занимает ровно свободную высоту окна: арена и панель справа растягиваются, картинки забирают остаток,
-   длинный список справа прокручивается внутри панели и страницу не удлиняет */
+
 #board-scroll:has(> #view-battle:not(.hidden)) { display: flex; flex-direction: column; padding-bottom: 20px; }
-#board-scroll:has(> #view-battle:not(.hidden)) > * { flex-shrink: 0; } /* шапка доски не сжимается под битвой */
+#board-scroll:has(> #view-battle:not(.hidden)) > * { flex-shrink: 0; }
 #view-battle:not(.hidden) { flex: 1 0 auto; display: flex; flex-direction: column; }
 .battle-layout { flex: 1 1 auto; display: grid; grid-template-columns: minmax(0, 1fr) clamp(260px, 21vw, 400px); gap: clamp(14px, 1.4vw, 28px); align-items: stretch; }
 .arena-wrap { display: flex; flex-direction: column; min-width: 0; }
 .arena { flex: 1 1 auto; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: clamp(12px, 1.4vw, 28px); align-items: stretch; }
 .battle-modes { flex-wrap: wrap; }
-/* вариант режима (менять доску или нет) и план раскладки */
+
 .battle-variant { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .plan-btn { gap: 4px; font-variant-numeric: tabular-nums; }
 .plan-btn b { font-weight: 700; }
@@ -701,7 +766,7 @@ a.btn { text-decoration: none; }
 .plan-rest { justify-content: space-between; margin-top: 4px; }
 .plan-rest .select { width: auto; min-width: 160px; }
 .plan-warn { color: var(--warn); margin-top: 6px; }
-/* места по группам в «Царе горы (раунды)» с раскладкой */
+
 .place-groups { display: flex; flex-direction: column; gap: 4px; }
 .pg-row { display: flex; align-items: flex-start; gap: 10px; padding: 8px; border-radius: 10px; }
 .pg-row.open { background: var(--hover); }
@@ -711,7 +776,7 @@ a.btn { text-decoration: none; }
 .pg-card img, .pg-card .th-empty { width: 24px; height: 24px; border-radius: 6px; object-fit: cover; flex: none; }
 .pg-more { padding-left: 32px; }
 .pg-open { flex: none; min-width: 26px; text-align: center; color: var(--faint); font-weight: 700; padding-top: 4px; }
-/* Невысокое окно (ноутбук с крупным масштабом Windows): компактнее шапка, в карточках битвы - главное */
+
 @media (max-height: 820px) {
   #board-header { min-height: 0; padding-top: 10px; padding-bottom: 8px; }
   .board-title { font-size: clamp(28px, 5vh, 40px); }
@@ -732,7 +797,7 @@ a.btn { text-decoration: none; }
 .fighter.picked { border-color: var(--green); box-shadow: 0 0 0 3px var(--green-soft); }
 .f-img { flex: 1 1 auto; height: auto; min-height: clamp(150px, 26vh, 300px); background: #0b0b0c; display: grid; place-items: center; overflow: hidden; }
 .f-img { position: relative; }
-/* картинка не задаёт высоту карточки (квадратная растянула бы её на весь экран), а заполняет отведённое место */
+
 .f-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .f-img.empty { background: color-mix(in srgb, hsl(var(--hue) 70% 62%) 15%, var(--surface-2)); font-family: var(--display); font-size: 24px; font-weight: 700; padding: 24px; text-align: center; }
 .f-info { padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 8px; }
@@ -752,7 +817,7 @@ a.btn { text-decoration: none; }
 .vs.picked .vs-word { color: var(--text); }
 .battle-keys { margin-top: 14px; color: var(--faint); font-size: 12.5px; text-align: center; }
 .battle-keys kbd { margin: 0 2px; }
-.battle-side { padding: 18px; height: 0; min-height: 100%; overflow: auto; } /* высота - по арене, а не по длине списка */
+.battle-side { padding: 18px; height: 0; min-height: 100%; overflow: auto; }
 .side-head { margin-bottom: 12px; }
 .side-title { font-family: var(--display); font-weight: 600; font-size: 17px; }
 .rank-list { margin: 0; padding: 0; list-style: none; counter-reset: rk; display: flex; flex-direction: column; gap: 2px; }
@@ -766,14 +831,12 @@ a.btn { text-decoration: none; }
 .choose-check { margin-top: 6px; }
 .policy-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .policy-row .select { width: auto; min-width: 220px; }
-/* ============ дурак ============ */
-/* --dk-w - ширина обычной карты; на столе её считает durak.js по размеру окна, остальное - доли от неё */
+
 .dk { --dk-w: 96px; display: flex; flex-direction: column; gap: 12px; container-type: inline-size; }
 .dk-suit-ic { width: 1em; height: 1em; display: block; color: var(--suit); flex: none; }
 .segment button:disabled { opacity: .35; cursor: not-allowed; }
 .segment button:disabled:hover { color: var(--muted); }
 
-/* подготовка */
 .dk-setup { max-width: 980px; padding: clamp(16px, 2.4vw, 28px); display: flex; flex-direction: column; gap: 14px; align-items: flex-start; }
 .dk-setup:not(.dk-room) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px 32px; align-items: center; }
 .dk-setup > .dk-friend:only-child { grid-column: 1 / -1; }
@@ -799,13 +862,12 @@ a.btn { text-decoration: none; }
 .dk-map-i b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 140px; }
 .dk-map-i i { width: 9px; height: 9px; border-radius: 3px; flex: none; }
 .dk-map-i span { color: var(--muted); font-weight: 600; }
-/* узко (и окно, и место под настройку): превью колоды сверху, настройки на всю ширину */
+
 @container (max-width: 860px) {
   .dk-setup:not(.dk-room) { grid-template-columns: minmax(0, 1fr); }
   .dk-preview { order: -1; }
 }
 
-/* игра с другом */
 .dk-opts > .dk-friend { justify-self: stretch; }
 .dk-friend { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; }
 .dk-friend-col { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 14px; background: var(--surface-2); min-width: 0; }
@@ -821,7 +883,6 @@ a.btn { text-decoration: none; }
   .dk-code { font-size: 34px; }
 }
 
-/* карта: все размеры - от её ширины --cw */
 .suit-red { --suit: #EF4444; } .suit-black { --suit: var(--text); } .suit-blue { --suit: #3B82F6; } .suit-green { --suit: #22C55E; }
 .dk-card {
   --cw: var(--dk-w); --rank: max(11px, calc(var(--cw) * .17)); --pip: max(9px, calc(var(--cw) * .13)); --corner-at: max(3px, calc(var(--cw) * .05));
@@ -857,7 +918,6 @@ button.dk-card { cursor: pointer; }
 .dk-back.has-cover::after, .dk-back.mini::after { display: none; }
 .dk-back.mini { --cw: calc(var(--dk-w) * .5); border-width: 2px; border-radius: max(5px, calc(var(--cw) * .12)); }
 
-/* стол: соперник сверху, колода и сброс слева, ваша рука снизу; всё помещается в окно */
 .dk-game { height: var(--dk-h); gap: 8px; }
 .dk-top { position: relative; display: flex; justify-content: center; min-height: calc(var(--dk-w) * .7 + 34px); }
 .dk-top > .btn { position: absolute; right: 0; top: 0; }
@@ -894,14 +954,14 @@ button.dk-card { cursor: pointer; }
 .dk-pair { position: relative; }
 .dk-pair .dk-cover { position: absolute; left: calc(var(--t) * .22); top: calc(var(--t) * .24); transform: rotate(8deg); box-shadow: 0 8px 22px rgba(0, 0, 0, .45); }
 .dk-pair.target > .dk-card:first-child { box-shadow: 0 0 0 3px var(--accent); }
-/* кто-то берёт: метка у кнопок и тёплая обводка карт на столе */
+
 .dk-take, .dk-mark, .dk-timer { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .dk-take .ic, .dk-mark .ic, .dk-timer .ic { vertical-align: 0; }
 .dk-take { gap: 8px; padding: 7px 16px; background: var(--warn); color: #1a1405; font-weight: 700; font-size: 14px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, .35); animation: dkPop .28s cubic-bezier(.2, .9, .3, 1.3); }
 @keyframes dkPop { from { opacity: 0; scale: .7; } }
 .dk-table.taking .dk-pair > .dk-card { box-shadow: 0 0 0 2px var(--warn), 0 8px 22px rgba(0, 0, 0, .45); }
-/* копия карты, которая улетает в отбой или к сопернику */
+
 .dk-ghost { position: fixed; z-index: 1000; margin: 0; pointer-events: none; transform: none; }
 .dk-result { position: absolute; inset: 0; z-index: 5; display: grid; place-content: center; justify-items: center; gap: 18px; padding: 16px; text-align: center;
   border-radius: inherit; background: color-mix(in srgb, var(--bg) 72%, transparent); backdrop-filter: blur(6px); animation: fadeIn .2s ease-out; }
@@ -917,22 +977,22 @@ button.dk-card { cursor: pointer; }
 .dk-hand .dk-card + .dk-card { margin-left: calc(var(--step, calc(var(--dk-w) + 10px)) - var(--cw)); }
 .dk-hand.turn .dk-card:not(.dim):hover, .dk-hand.turn .dk-card:not(.dim):focus-visible { --lift: calc(var(--dk-w) * .16); z-index: 2; box-shadow: 0 14px 30px rgba(0, 0, 0, .45); }
 .dk-hand .dk-card.dim { filter: brightness(.55) saturate(.6); }
-/* перетаскивание: карта под пальцем, место на столе подсвечено */
+
 .dk-hand .dk-card { touch-action: none; }
 .dk-hand .dk-card.dragging { z-index: 20; transition: none; pointer-events: none; box-shadow: 0 22px 44px rgba(0, 0, 0, .55); --lift: 0px; }
 .dk-felt.drop { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .dk-pair.drop > .dk-card:first-child { box-shadow: 0 0 0 3px var(--accent); }
-/* «Бито» жмут оба: метки, кто уже нажал */
+
 .dk-mark { padding: 6px 14px; background: var(--surface-2); color: var(--muted); font-weight: 600; font-size: 14px; }
 .dk-mark.ok { background: var(--green-soft); color: var(--green); }
-/* минута на ход */
+
 .dk-timer { gap: 5px; padding: 4px 10px; background: var(--surface-2); color: var(--text); font-weight: 700; font-size: 13px; }
 .dk-timer .ic { color: var(--muted); }
 .dk-timer.low { background: var(--danger-soft); color: var(--danger); animation: pulse 1s infinite; }
 .dk-timer.low .ic { color: var(--danger); }
 .dk-card.shake { animation: dkShake .32s; }
 @keyframes dkShake { 20% { translate: -5px 0; } 45% { translate: 5px 0; } 70% { translate: -3px 0; } }
-/* узкий стол: колода и отбой - полоской сверху, пары - на всю ширину */
+
 .dk.narrow .dk-felt { display: grid; grid-template: "deck side" auto "table table" minmax(0, 1fr) / 1fr 1fr; gap: 8px; }
 .dk.narrow .dk-deck { grid-area: deck; width: auto; }
 .dk.narrow .dk-side { grid-area: side; width: auto; }
@@ -946,7 +1006,6 @@ button.dk-card { cursor: pointer; }
 .dk.narrow .dk-top { justify-content: space-between; align-items: flex-start; gap: 8px; }
 .dk.narrow .dk-top > .btn { position: static; flex: none; }
 
-/* царь горы */
 .king-badge { position: absolute; top: 10px; left: 10px; z-index: 1; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; box-shadow: 0 4px 14px rgba(0, 0, 0, .35); border-radius: 10px; background: var(--primary-bg); color: var(--primary-fg); font-size: 12.5px; font-weight: 700; }
 .king-badge .ic { vertical-align: 0; }
 .king-done { padding: 40px 20px; gap: 10px; }
@@ -959,7 +1018,6 @@ button.dk-card { cursor: pointer; }
 
 .fatal { position: fixed; inset: 20px; z-index: 999; padding: 20px; border-radius: 14px; background: var(--danger); color: #fff; height: max-content; }
 
-/* ============ адаптив ============ */
 @media (max-width: 1100px) {
   :root { --pad-x: 28px; }
   .battle-layout { grid-template-columns: minmax(0, 1fr); }
@@ -979,7 +1037,7 @@ button.dk-card { cursor: pointer; }
   .im-grid, .design-grid { grid-template-columns: 1fr; }
   .arena { grid-template-columns: 1fr 1fr; gap: 10px; }
   .f-img { height: clamp(120px, 26vh, 240px); }
-  .battle-keys { display: none; } /* на телефоне клавиатуры нет */
+  .battle-keys { display: none; }
   .vs { grid-column: 1 / -1; grid-row: 2; flex-direction: row; }
   .tier-label { font-size: 18px; }
   .link-add { grid-template-columns: 1fr; }
@@ -989,7 +1047,6 @@ button.dk-card { cursor: pointer; }
   .ab-value { font-size: 24px; }
 }
 
-/* ============ плавность ============ */
 .segment.slide { display: inline-grid; grid-template-columns: repeat(var(--seg-n, 2), 1fr); }
 .segment.slide::before {
   content: ""; position: absolute; top: 4px; bottom: 4px; left: 4px; border-radius: 10px; background: var(--hover);
@@ -1008,7 +1065,6 @@ button.dk-card { cursor: pointer; }
 .toast { transition: opacity .25s, transform .3s cubic-bezier(.2,.8,.2,1); }
 .ab-num { font: inherit; }
 
-/* значки досок вместо эмодзи */
 .emoji-chip .ic { font-size: 16px; vertical-align: 0; }
 .bl-thumb .ic { font-size: 17px; color: var(--muted); vertical-align: 0; }
 .board-link.active .bl-thumb .ic { color: var(--text); }
@@ -1025,7 +1081,6 @@ button.dk-card { cursor: pointer; }
 .icon-pick .ic { vertical-align: 0; }
 .link-ic .ic { display: block; }
 
-/* переключатель */
 .switch {
   position: relative; width: 46px; height: 26px; flex: none; border-radius: 13px; border: 1px solid var(--line-3); background: var(--surface-2);
   cursor: pointer; padding: 0; transition: background-color .2s, border-color .2s;
@@ -1037,7 +1092,6 @@ button.dk-card { cursor: pointer; }
 .switch.on { background: var(--primary-bg); border-color: transparent; }
 .switch.on i { transform: translateX(20px); background: var(--primary-fg); }
 
-/* настройки */
 .modal.settings-modal { width: min(780px, 100%); }
 .settings { display: flex; flex-direction: column; gap: 20px; }
 .set-group-title { font-size: 12px; font-weight: 600; color: var(--faint); padding: 0 4px 8px; text-transform: uppercase; letter-spacing: .06em; }
@@ -1058,13 +1112,12 @@ button.dk-card { cursor: pointer; }
 @media (max-width: 640px) {
   .set-row { flex-wrap: wrap; }
   .set-ctl { width: 100%; justify-content: flex-start; }
-  /* переключатели на всю ширину, длинные подписи переносятся, а не вылезают за край */
+
   .set-ctl .segment { width: 100%; }
   .set-ctl .segment button { white-space: normal; padding: 7px 6px; line-height: 1.2; min-width: 0; }
   .set-ctl .select { width: 100%; }
 }
 
-/* ============ узкие телефоны: окна на весь экран ============ */
 @media (max-width: 600px) {
   .overlay.ov-full { padding: 0; align-items: stretch; }
   .overlay.ov-full .modal {
@@ -1082,13 +1135,11 @@ button.dk-card { cursor: pointer; }
   .battle-progress { min-width: 0; width: 100%; }
 }
 
-/* без аппаратного ускорения: убираем самое тяжёлое для процессора */
 :root[data-gpu="off"] *, :root[data-gpu="off"] *::before { backdrop-filter: none !important; }
 :root[data-gpu="off"] .card:hover { box-shadow: 0 0 0 1px var(--line-3); }
 :root[data-gpu="off"] .overlay { background: rgba(8, 8, 10, .78); }
 :root[data-gpu="off"] #bg-img { filter: none !important; }
 
-/* уровни анимаций */
 :root[data-motion="reduced"] *, :root[data-motion="reduced"] *::before, :root[data-motion="reduced"] *::after {
   animation-duration: .08s !important; transition-duration: .08s !important;
 }
@@ -1096,18 +1147,16 @@ button.dk-card { cursor: pointer; }
   animation: none !important; transition: none !important; scroll-behavior: auto !important;
 }
 
-/* шрифты для китайского и японского */
 :root:lang(zh) { --font: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif; --display: "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif; }
 :root:lang(ja) { --font: "Segoe UI Variable Text", "Segoe UI", "Yu Gothic UI", "Meiryo UI", system-ui, sans-serif; --display: "Segoe UI Variable Display", "Segoe UI", "Yu Gothic UI", "Meiryo UI", system-ui, sans-serif; }
 
-/* политика конфиденциальности */
 .privacy-modal .privacy-sec { margin-top: 16px; }
 .privacy-modal h3 { font-size: 15px; font-weight: 650; margin: 0 0 4px; color: var(--text); }
 .privacy-modal .privacy-sec p { margin: 0; line-height: 1.6; color: var(--muted); user-select: text; }
 .privacy-modal a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; word-break: break-all; }
 
-/* полное удаление данных */
 .wipe-modal .wipe-opt { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
 .wipe-modal .wipe-opt input { margin-top: 3px; accent-color: #E5484D; }
 .wipe-modal .wipe-opt > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .wipe-modal .wipe-opt.locked { cursor: default; opacity: .8; }
+

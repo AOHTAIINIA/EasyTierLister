@@ -1,18 +1,5 @@
 'use strict';
-/*
-  Умный фильтр.
-  Синтаксис (можно комбинировать, пробел = И):
-    слово            - поиск в названии, заметке, тегах, ссылках (с поправкой на опечатки)
-    "точная фраза"   - фраза целиком
-    -слово / !слово  - исключить
-    #тег  tag:тег    - есть тег (по началу названия), #"тег с пробелами"
-    tier:S  тир:S,A  - в тире (tier:none - неразобранные)
-    has:link|note|image|tag|battle   no:...   (есть:ссылка, нет:заметка)
-    site:youtube     - ссылка на сайт/сервис
-    rating>1100  wins>=3  losses<2  battles=0   (рейтинг, победы, поражения, битвы)
-    title:слово  note:слово  - искать только в названии / заметке
-    A | B   или  A OR B  /  A ИЛИ B  - любое из условий
-*/
+
 const Filter = (() => {
   const KEY_ALIASES = {
     tier: 'tier', 'тир': 'tier', t: 'tier', 'место': 'tier',
@@ -26,6 +13,7 @@ const Filter = (() => {
     battles: 'battles', 'битвы': 'battles', 'боев': 'battles',
     title: 'title', 'название': 'title', name: 'title', 'имя': 'title',
     note: 'note', 'заметка': 'note', 'описание': 'note', 'почему': 'note',
+    year: 'year', 'год': 'year', date: 'year', 'дата': 'year',
   };
   const HAS_ALIASES = {
     link: 'link', links: 'link', 'ссылка': 'link', 'ссылки': 'link', url: 'link',
@@ -33,8 +21,9 @@ const Filter = (() => {
     image: 'image', img: 'image', 'картинка': 'image', 'фото': 'image', 'обложка': 'image', pic: 'image',
     tag: 'tag', tags: 'tag', 'тег': 'tag', 'теги': 'tag',
     battle: 'battle', 'битва': 'battle', 'рейтинг': 'battle',
+    date: 'date', year: 'date', 'дата': 'date', 'год': 'date',
   };
-  const NUM_KEYS = new Set(['rating', 'wins', 'losses', 'battles']);
+  const NUM_KEYS = new Set(['rating', 'wins', 'losses', 'battles', 'year']);
   const POOL_WORDS = new Set(['none', 'pool', 'нет', 'неразобрано', 'неразобранное', 'без', '-']);
 
   function tokenize(q) {
@@ -63,7 +52,7 @@ const Filter = (() => {
     if (!raw) return null;
     if (tk.quoted) return { type: 'text', v: U.norm(raw), neg, exact: true };
     if (raw[0] === '#' && raw.length > 1) return { type: 'tag', v: U.norm(raw.slice(1)), neg };
-    const m = /^([a-zа-яё]+)(:|>=|<=|>|<|=)(.*)$/i.exec(raw);
+    const m = /^([a-z\u0430-\u044f\u0451]+)(:|>=|<=|>|<|=)(.*)$/i.exec(raw);
     if (m) {
       const key = KEY_ALIASES[U.norm(m[1])];
       const op = m[2], val = m[3];
@@ -88,7 +77,7 @@ const Filter = (() => {
     const groups = [[]];
     for (const tk of tokens) {
       if (!tk.quoted && (tk.raw === '|' || tk.raw === 'OR' || tk.raw === 'ИЛИ' || tk.raw === 'или' || tk.raw === 'or')) { groups.push([]); continue; }
-      // поддержка "a|b" без пробелов
+
       if (!tk.quoted && tk.raw.includes('|') && tk.raw.length > 1) {
         const parts = tk.raw.split('|');
         parts.forEach((p, i) => { if (i > 0) groups.push([]); const t = parseTerm({ raw: p, quoted: false }); if (t) groups[groups.length - 1].push(t); });
@@ -112,7 +101,6 @@ const Filter = (() => {
     return false;
   }
 
-  // Контекст для элемента: подготовленные строки (кэшируем на время одного прогона)
   function prep(item, ctx) {
     const tagNames = item.tags.map(id => { const t = ctx.tagsById[id]; return t ? U.norm(t.name) : ''; }).filter(Boolean);
     const title = U.norm(item.title);
@@ -143,12 +131,13 @@ const Filter = (() => {
           case 'link': return item.links.length > 0;
           case 'note': return !!item.note.trim();
           case 'image': return !!(item.image || item.imageUrl);
+          case 'date': return !!item.date;
           case 'tag': return item.tags.length > 0;
           case 'battle': return item.battles > 0;
           default: return false;
         }
       case 'num': {
-        const x = item[t.key] || 0;
+        const x = t.key === 'year' ? U.dateYear(item.date) : item[t.key] || 0;
         switch (t.op) {
           case '>': return x > t.v; case '<': return x < t.v;
           case '>=': return x >= t.v; case '<=': return x <= t.v;
@@ -167,7 +156,6 @@ const Filter = (() => {
     return { tagsById, tierOf };
   }
 
-  // Возвращает Set подходящих id (или null, если фильтр пуст)
   function run(q, board) {
     const parsed = typeof q === 'string' ? parse(q) : q;
     if (parsed.empty) return null;
@@ -182,7 +170,6 @@ const Filter = (() => {
     return out;
   }
 
-  // Подсказки для последнего набираемого токена
   function suggest(q, board) {
     const m = /(\S*)$/.exec(q);
     const last = m ? m[1] : '';
@@ -192,28 +179,28 @@ const Filter = (() => {
     const withPrefix = (prefix, val) => neg + prefix + (/\s/.test(val) ? '"' + val + '"' : val);
     const tags = Store.get().tags;
 
-    if (body.startsWith('#') || /^(tag|тег):/i.test(body)) {
+    if (body.startsWith('#') || /^(tag|\u0442\u0435\u0433):/i.test(body)) {
       const prefix = body.startsWith('#') ? '#' : body.slice(0, body.indexOf(':') + 1);
       const v = U.norm(body.slice(prefix.length).replace(/"/g, ''));
       const counts = {};
       Object.values(board.items).forEach(it => it.tags.forEach(t => { counts[t] = (counts[t] || 0) + 1; }));
       tags.filter(t => U.norm(t.name).startsWith(v)).sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0)).slice(0, 8)
-        .forEach(t => out.push({ insert: withPrefix(prefix, t.name), label: '#' + t.name, hint: (counts[t.id] || 0) + ' на доске', color: t.color }));
-    } else if (/^(tier|тир|место):/i.test(body)) {
+        .forEach(t => out.push({ insert: withPrefix(prefix, t.name), label: '#' + t.name, hint: (counts[t.id] || 0) + ' on this board', color: t.color }));
+    } else if (/^(tier|\u0442\u0438\u0440|\u043c\u0435\u0441\u0442\u043e):/i.test(body)) {
       const prefix = body.slice(0, body.indexOf(':') + 1);
-      board.tiers.forEach(t => out.push({ insert: withPrefix(prefix, t.label), label: 'тир ' + t.label, hint: t.items.length + ' шт.', color: t.color }));
-      out.push({ insert: neg + prefix + 'none', label: 'неразобранные', hint: board.pool.length + ' шт.' });
-    } else if (/^(has|no|есть|нет):/i.test(body)) {
+      board.tiers.forEach(t => out.push({ insert: withPrefix(prefix, t.label), label: 'tier ' + t.label, hint: t.items.length + ' pcs', color: t.color }));
+      out.push({ insert: neg + prefix + 'none', label: 'unsorted|many', hint: board.pool.length + ' pcs' });
+    } else if (/^(has|no|\u0435\u0441\u0442\u044c|\u043d\u0435\u0442):/i.test(body)) {
       const prefix = body.slice(0, body.indexOf(':') + 1);
-      [['link', 'есть ссылка'], ['note', 'есть описание'], ['image', 'есть картинка'], ['tag', 'есть теги'], ['battle', 'участвовал в битве']]
+      [['link', 'has link'], ['note', 'has description'], ['image', 'has image'], ['tag', 'has tags'], ['battle', 'was in a battle']]
         .forEach(([k, l]) => out.push({ insert: neg + prefix + k, label: prefix + k, hint: l }));
-    } else if (/^(site|сайт):/i.test(body)) {
+    } else if (/^(site|\u0441\u0430\u0439\u0442):/i.test(body)) {
       const prefix = body.slice(0, body.indexOf(':') + 1);
       const hosts = {};
       Object.values(board.items).forEach(it => it.links.forEach(l => { const s = U.linkInfo(l.url).host; if (s) hosts[s] = (hosts[s] || 0) + 1; }));
-      Object.entries(hosts).sort((a, b) => b[1] - a[1]).slice(0, 8).forEach(([hst, n]) => out.push({ insert: neg + prefix + hst.split('.')[0], label: hst, hint: n + ' ссылок' }));
+      Object.entries(hosts).sort((a, b) => b[1] - a[1]).slice(0, 8).forEach(([hst, n]) => out.push({ insert: neg + prefix + hst.split('.')[0], label: hst, hint: n + ' links' }));
     } else if (!q.trim()) {
-      [['#', 'по тегу'], ['tier:', 'по тиру'], ['has:link', 'со ссылкой'], ['no:note', 'без описания'], ['rating>1100', 'по рейтингу битв'], ['site:', 'по сайту'], ['"', 'точная фраза']]
+      [['#', 'by tag'], ['tier:', 'by tier'], ['has:link', 'with a link'], ['no:note', 'without description'], ['rating>1100', 'by battle rating'], ['site:', 'by site'], ['"', 'exact phrase']]
         .forEach(([ins, hint]) => out.push({ insert: ins, label: ins, hint, partial: true }));
     }
     return { token: last, items: out };
@@ -221,3 +208,4 @@ const Filter = (() => {
 
   return { parse, run, suggest, tokenize };
 })();
+

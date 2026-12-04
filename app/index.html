@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru" data-theme="dark">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -31,24 +31,24 @@
           </g>
         </svg>
         <span class="brand-name">EasyTierLister</span>
-        <button id="btn-collapse" class="icon-btn" title="Свернуть панель"><span class="ic">&#xE89F;</span></button>
+        <button id="btn-collapse" class="icon-btn" title="Collapse panel"><span class="ic">&#xE89F;</span></button>
       </div>
-      <button class="btn primary block" id="btn-new-board"><span class="ic">&#xE710;</span> Новая доска</button>
-      <div class="side-label">Доски</div>
+      <button class="btn primary block" id="btn-new-board"><span class="ic">&#xE710;</span> New board</button>
+      <div class="side-label">Boards</div>
       <nav id="board-list"></nav>
       <div id="account"></div>
       <div class="side-bottom">
-        <button class="side-btn" id="btn-merge"><span class="ic">&#xE8AB;</span> Объединить доски</button>
-        <button class="side-btn" id="btn-tags"><span class="ic">&#xE8EC;</span> Теги</button>
-        <button class="side-btn" id="btn-storage"><span class="ic">&#xE753;</span> Хранилище <i id="sync-dot" class="dot local"></i></button>
-        <button class="side-btn" id="btn-settings"><span class="ic">&#xE713;</span> Настройки</button>
+        <button class="side-btn" id="btn-merge"><span class="ic">&#xE8AB;</span> Merge boards</button>
+        <button class="side-btn" id="btn-tags"><span class="ic">&#xE8EC;</span> Tags</button>
+        <button class="side-btn" id="btn-storage"><span class="ic">&#xE753;</span> Storage <i id="sync-dot" class="dot local"></i></button>
+        <button class="side-btn" id="btn-settings"><span class="ic">&#xE713;</span> Settings</button>
       </div>
     </aside>
     <div id="sidebar-backdrop"></div>
 
     <main id="main">
       <div id="board-bg"><div id="bg-img"></div><div id="bg-shade"></div></div>
-      <button id="btn-expand" class="icon-btn" title="Показать панель досок"><span class="ic">&#xE8A0;</span></button>
+      <button id="btn-expand" class="icon-btn" title="Show boards panel"><span class="ic">&#xE8A0;</span></button>
 
       <div id="board-scroll">
         <div id="sync-banner" class="banner hidden"></div>
@@ -59,16 +59,16 @@
             <div class="filter-wrap">
               <span class="filter-icon ic">&#xE721;</span>
               <input id="filter" autocomplete="off" spellcheck="false"
-                     placeholder='Фильтр: текст, #тег, tier:S, has:link, rating>1100, "фраза", -исключить, A | B'>
-              <button id="filter-clear" class="icon-btn sm hidden" title="Очистить"><span class="ic">&#xE711;</span></button>
-              <button id="filter-help" class="icon-btn sm" title="Синтаксис фильтра"><span class="ic">&#xE897;</span></button>
+                     placeholder='Filter: text, #tag, tier:S, has:link, rating>1100, "phrase", -exclude, A | B'>
+              <button id="filter-clear" class="icon-btn sm hidden" title="Clear"><span class="ic">&#xE711;</span></button>
+              <button id="filter-help" class="icon-btn sm" title="Filter syntax"><span class="ic">&#xE897;</span></button>
               <div id="filter-suggest" class="suggest hidden"></div>
             </div>
             <div class="segment small" id="filter-mode">
-              <button data-mode="dim">Затемнять</button>
-              <button data-mode="hide">Скрывать</button>
+              <button data-mode="dim">Dim</button>
+              <button data-mode="hide">Hide|mode</button>
             </div>
-            <button id="filter-save" class="btn icon" title="Сохранить фильтр как чип"><span class="ic">&#xE734;</span></button>
+            <button id="filter-save" class="btn icon" title="Save filter as a chip"><span class="ic">&#xE734;</span></button>
           </div>
           <div id="filter-chips"></div>
           <div id="filter-info"></div>
@@ -78,11 +78,11 @@
           <section id="pool-wrap" class="card-box">
             <div class="pool-head">
               <div>
-                <div class="section-title">Неразобранное <span id="pool-count" class="count"></span></div>
-                <div class="muted small">Ctrl+V вставляет картинку или ссылки. Ещё можно перетащить файлы или вписать название.</div>
+                <div class="section-title">Unsorted|section <span id="pool-count" class="count"></span></div>
+                <div class="muted small">Ctrl+V pastes an image or links. You can also drop files or type a name.</div>
               </div>
               <input id="quick-add" class="input" autocomplete="off"
-                     placeholder="Название, «Название #тег» или ссылка, затем Enter">
+                     placeholder="Name, “Name #tag” or a link, then Enter">
             </div>
             <div id="pool-items" class="pool-items dropzone" data-zone="pool"></div>
           </section>
@@ -114,3 +114,4 @@
   <script src="js/app.js"></script>
 </body>
 </html>
+

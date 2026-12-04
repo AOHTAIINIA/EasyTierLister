@@ -1,25 +1,23 @@
 'use strict';
-/* Картинки: сжатие, хранение в IndexedDB, кэш object URL. */
+
 const Img = (() => {
-  const urls = new Map();   // id -> objectURL
-  const blobs = new Map();  // id -> Blob
+  const urls = new Map();
+  const blobs = new Map();
   const pending = new Map();
 
-  // Загрузить картинку. cors - чтобы потом читать пиксели (чужие сайты без Referer); timeout - не ждать медленный сайт
   function load(src, { cors = false, timeout = 0 } = {}) {
     return new Promise((res, rej) => {
       const im = new Image();
       if (cors && !src.startsWith('blob:')) { im.crossOrigin = 'anonymous'; im.referrerPolicy = 'no-referrer'; }
       const timer = timeout ? setTimeout(() => rej(new Error('timeout')), timeout) : null;
       im.onload = () => { clearTimeout(timer); res(im); };
-      im.onerror = () => { clearTimeout(timer); rej(new Error('Не удалось прочитать картинку')); };
+      im.onerror = () => { clearTimeout(timer); rej(new Error('Could not read the image')); };
       im.src = src;
     });
   }
 
-  // Уменьшаем до maxSize по большей стороне и перекодируем в WebP (или JPEG)
   async function compress(blob, maxSize = 560, quality = 0.86) {
-    if (blob.type === 'image/gif' && blob.size < 4 * 1048576) return blob; // анимированные GIF сохраняем как есть
+    if (blob.type === 'image/gif' && blob.size < 4 * 1048576) return blob;
     if (blob.type === 'image/svg+xml') return blob;
     let src, w, hgt, tmpUrl = null;
     try {
@@ -41,7 +39,7 @@ const Img = (() => {
     if (tmpUrl) URL.revokeObjectURL(tmpUrl);
     let out = await new Promise(r => c.toBlob(r, 'image/webp', quality));
     if (!out || out.type !== 'image/webp') out = await new Promise(r => c.toBlob(r, 'image/jpeg', quality));
-    // если исходник уже меньше - оставляем его
+
     if (!out) return blob;
     return (out.size < blob.size || scale < 1) ? out : blob;
   }
@@ -88,9 +86,8 @@ const Img = (() => {
   const urlSync = id => (id && urls.get(id)) || null;
   const has = id => urls.has(id);
 
-  // Подставить картинку в <img>: локальная по id или удалённая по url
   function attach(imgEl, id, remoteUrl) {
-    remoteUrl = U.safeUrl(remoteUrl); // чужая картинка - только по http(s)
+    remoteUrl = U.safeUrl(remoteUrl);
     const u = urlSync(id);
     if (u) { imgEl.src = u; return; }
     if (id) {
@@ -103,12 +100,10 @@ const Img = (() => {
     }
   }
 
-  // Адрес картинки карточки (своя - blob:, чужая - только http(s)) или '', если картинки нет
   async function srcFor(it) {
     return (it && ((it.image && await url(it.image)) || U.safeUrl(it.imageUrl))) || '';
   }
 
-  // Нарисовать картинку в прямоугольник с обрезкой, как background-size: cover (posY - позиция по высоте, 0..1)
   function drawCover(g, im, x, y, w, hh, posY = 0.5) {
     const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height;
     const s = Math.max(w / iw, hh / ih);
@@ -116,7 +111,6 @@ const Img = (() => {
     g.drawImage(im, (iw - sw) / 2, (ih - sh) * posY, sw, sh, x, y, w, hh);
   }
 
-  // <img> для карточки (своя картинка или ссылка) или null, если картинки нет
   function forItem(it, props) {
     if (!it || !(it.image || it.imageUrl)) return null;
     const img = U.h('img', Object.assign({ alt: '', draggable: 'false' }, props));
@@ -124,9 +118,8 @@ const Img = (() => {
     return img;
   }
 
-  // Попробовать скачать удалённую картинку локально (работает, если сайт разрешает CORS)
   async function tryLocalize(remoteUrl, opts) {
-    const src = U.safeUrl(remoteUrl); // скачиваем только http(s)-адрес, который вставил сам пользователь
+    const src = U.safeUrl(remoteUrl);
     if (!src) return null;
     try {
       const r = await fetch(src, { mode: 'cors', referrerPolicy: 'no-referrer' });
@@ -155,3 +148,4 @@ const Img = (() => {
 
   return { compress, save, putRaw, preloadAll, getBlob, url, urlSync, has, attach, forItem, srcFor, drawCover, load, tryLocalize, remove, gc, extOf, typeOfExt };
 })();
+

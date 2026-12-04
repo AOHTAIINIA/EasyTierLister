@@ -1,6 +1,4 @@
-﻿# Мини-сервер для приложения (нужен только для прямого подключения Google Drive API).
-# Ничего устанавливать не нужно: используется встроенный в Windows .NET HttpListener.
-param([int]$Port = 8765)
+﻿param([int]$Port = 8765)
 
 $root = $PSScriptRoot
 $prefix = "http://localhost:$Port/"
@@ -13,11 +11,11 @@ $mime = @{
 $listener = New-Object System.Net.HttpListener
 $listener.Prefixes.Add($prefix)
 try { $listener.Start() } catch {
-  Write-Host "Не удалось запустить сервер на порту $Port. Возможно, он уже запущен, откройте $prefix" -ForegroundColor Yellow
+  Write-Host "Could not start the server on port $Port. It may already be running, open $prefix" -ForegroundColor Yellow
   Start-Process $prefix
   exit 1
 }
-Write-Host "EasyTierLister: $prefix  (закройте это окно, чтобы остановить сервер)" -ForegroundColor Green
+Write-Host "EasyTierLister: $prefix  (close this window to stop the server)" -ForegroundColor Green
 Start-Process $prefix
 
 try {
@@ -48,3 +46,4 @@ try {
 } finally {
   $listener.Stop()
 }
+

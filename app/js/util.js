@@ -1,10 +1,11 @@
 'use strict';
-/* Общие утилиты: создание DOM, id, нормализация строк, ссылки. */
+
 const U = (() => {
   const PROP_KEYS = new Set(['checked', 'disabled', 'selected', 'textContent', 'innerHTML', 'htmlFor', 'multiple', 'indeterminate']);
-  // Тексты интерфейса переводятся здесь (см. i18n.js). Пользовательские данные передавайте через textContent - они не переводятся.
+
   const TR_ATTRS = new Set(['placeholder', 'title', 'data-ph', 'aria-label']);
   const tr = s => (typeof I18n !== 'undefined' ? I18n.tr(String(s)) : String(s));
+  const remember = (el, k, v) => { if (/\p{L}/u.test(String(v))) (el.__srcAttr || (el.__srcAttr = {}))[k] = String(v); };
 
   function h(tag, props, ...kids) {
     const el = document.createElement(tag);
@@ -25,7 +26,8 @@ const U = (() => {
         else if (k === 'value') deferredValue = v;
         else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
         else if (PROP_KEYS.has(k)) el[k] = v;
-        else el.setAttribute(k, v === true ? '' : (TR_ATTRS.has(k) ? tr(v) : v));
+        else if (TR_ATTRS.has(k)) { el.setAttribute(k, tr(v)); remember(el, k, v); }
+        else el.setAttribute(k, v === true ? '' : v);
       }
     }
     append(el, kids);
@@ -38,25 +40,66 @@ const U = (() => {
       if (k == null || k === false || k === true) continue;
       if (Array.isArray(k)) append(el, k);
       else if (k instanceof Node) el.appendChild(k);
-      else el.appendChild(document.createTextNode(tr(k)));
+      else {
+
+        const s = String(k), n = document.createTextNode(tr(s));
+        if (/\p{L}/u.test(s)) n.__src = s;
+        el.appendChild(n);
+      }
     }
   }
 
+  const DATE_RE = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/;
+  const pad2 = n => String(n).padStart(2, '0');
+  function mkDate(y, mo, d) {
+    y = +y; mo = mo == null ? 0 : +mo; d = d == null ? 0 : +d;
+    if (!(y >= 1 && y <= 9999) || mo < 0 || mo > 12 || d < 0 || d > 31 || (d && !mo)) return null;
+    return String(y).padStart(4, '0') + (mo ? '-' + pad2(mo) + (d ? '-' + pad2(d) : '') : '');
+  }
+
+  function parseDate(s) {
+    s = String(s || '').trim();
+    if (!s) return '';
+    let m;
+    if ((m = /^(\d{4})(?:[-./](\d{1,2})(?:[-./](\d{1,2}))?)?$/.exec(s))) return mkDate(m[1], m[2], m[3]);
+    if ((m = /^(\d{1,2})[-./](\d{4})$/.exec(s))) return mkDate(m[2], m[1]);
+    if ((m = /^(\d{1,2})[-./](\d{1,2})[-./](\d{4})$/.exec(s))) return mkDate(m[3], m[2], m[1]);
+    return null;
+  }
+  const validDate = s => typeof s === 'string' && DATE_RE.test(s) && mkDate(...DATE_RE.exec(s).slice(1)) === s;
+  function roman(n) {
+    if (!(n > 0 && n < 4000)) return String(n);
+    const R = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+    let out = '';
+    for (const [v, r] of R) while (n >= v) { out += r; n -= v; }
+    return out;
+  }
+
+  function fmtDate(iso, fmt = 'year', romanNum = false) {
+    const m = DATE_RE.exec(iso || '');
+    if (!m) return '';
+    const y = +m[1], mo = m[2] ? +m[2] : 0, d = m[3] ? +m[3] : 0;
+    const n = (v, two) => (romanNum ? roman(v) : two ? pad2(v) : String(v));
+    if (fmt === 'full' && d) return `${n(d, true)}.${n(mo, true)}.${n(y)}`;
+    if ((fmt === 'full' || fmt === 'month') && mo) return `${n(mo, true)}.${n(y)}`;
+    return n(y);
+  }
+  const dateYear = iso => { const m = DATE_RE.exec(iso || ''); return m ? +m[1] : 0; };
+
   const uid = (p = '') => p + Date.now().toString(36).slice(-5) + Math.random().toString(36).slice(2, 9);
-  // Безопасность данных из чужих файлов и облака:
-  // ссылка - только http(s) (никаких javascript:, file: и т. п.)
+
   const safeUrl = u => (typeof u === 'string' && /^https?:\/\//i.test(u.trim()) ? u.trim() : null);
-  // id картинки - только вида img_… (из него собирается имя файла на диске)
+
   const validImgId = id => typeof id === 'string' && /^img_[A-Za-z0-9_-]{1,64}$/.test(id);
   const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const pickRandom = a => a[Math.floor(Math.random() * a.length)];
-  // Уровень анимаций: full | reduced | off (если не задан - full)
+
   const motion = () => document.documentElement.dataset.motion || 'full';
-  // Enter/пробел на кнопке, ссылке или списке - это нажатие на них, а не горячая клавиша
+
   const isActivation = e => (e.key === 'Enter' || e.key === ' ') && !!(e.target && e.target.closest && e.target.closest('button, a, select, summary, [role=button]'));
-  // Знак приложения (тот же, что в боковой панели)
+
   const logoMark = () => { const l = document.querySelector('.brand .logo-mark'); return l ? l.cloneNode(true) : null; };
-  const norm = s => String(s == null ? '' : s).toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
+  const norm = s => String(s == null ? '' : s).toLowerCase().replace(/\u0451/g, '\u0435').replace(/\s+/g, ' ').trim();
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   function debounce(fn, ms) {
@@ -67,20 +110,19 @@ const U = (() => {
     return d;
   }
 
-  // Иконки сервисов - глифы Segoe Fluent Icons (рисовать через U.ic)
   const GL = { music: '', video: '', film: '', game: '', book: '', globe: '', people: '', link: '' };
-  // Сервис определяется по имени сайта целиком (сам сайт или его поддомен)
+
   const SERVICES = [
     [/^music\.youtube\.com$/, 'YouTube Music', GL.music],
     [/(^|\.)(youtube\.com|youtu\.be)$/, 'YouTube', GL.video],
     [/(^|\.)spotify\.com$/, 'Spotify', GL.music],
-    [/^music\.yandex\.(ru|com|by|kz|uz)$/, 'Яндекс Музыка', GL.music],
+    [/^music\.yandex\.(ru|com|by|kz|uz)$/, 'Yandex Music', GL.music],
     [/^(music|itunes)\.apple\.com$/, 'Apple Music', GL.music],
     [/(^|\.)soundcloud\.com$/, 'SoundCloud', GL.music],
     [/(^|\.)deezer\.com$/, 'Deezer', GL.music],
     [/(^|\.)bandcamp\.com$/, 'Bandcamp', GL.music],
     [/(^|\.)vk\.(com|ru)$/, 'VK', GL.people],
-    [/(^|\.)kinopoisk\.ru$/, 'Кинопоиск', GL.film],
+    [/(^|\.)kinopoisk\.ru$/, 'Kinopoisk', GL.film],
     [/(^|\.)imdb\.com$/, 'IMDb', GL.film],
     [/(^|\.)letterboxd\.com$/, 'Letterboxd', GL.film],
     [/(^|\.)themoviedb\.org$/, 'TMDB', GL.film],
@@ -88,18 +130,17 @@ const U = (() => {
     [/(^|\.)(steampowered|steamcommunity)\.com$/, 'Steam', GL.game],
     [/(^|\.)twitch\.tv$/, 'Twitch', GL.video],
     [/(^|\.)vimeo\.com$/, 'Vimeo', GL.video],
-    [/(^|\.)wikipedia\.org$/, 'Википедия', GL.globe],
-    [/(^|\.)(goodreads\.com|livelib\.ru)$/, 'Книги', GL.book],
+    [/(^|\.)wikipedia\.org$/, 'Wikipedia', GL.globe],
+    [/(^|\.)(goodreads\.com|livelib\.ru)$/, 'Books', GL.book],
   ];
 
   function linkInfo(url) {
     let host = '';
-    try { host = new URL(url).hostname.replace(/^www\./, ''); } catch (e) { /* not a url */ }
+    try { host = new URL(url).hostname.replace(/^www\./, ''); } catch (e) {  }
     const s = SERVICES.find(([re]) => re.test(host));
     return { host, service: s ? s[1] : (host || 'link'), icon: s ? s[2] : GL.link };
   }
 
-  // Значки досок (вместо эмодзи) - глифы Segoe Fluent Icons
   const BOARD_ICONS = {
     star: '', starFill: '', music: '', note: '', headphones: '', play: '', video: '',
     film: '', game: '', tv: '', book: '', library: '', heart: '', heartFill: '',
@@ -148,10 +189,9 @@ const U = (() => {
   }
 
   async function download(name, blob) {
-    // В Telegram на телефоне обычное скачивание не срабатывает: открываем меню «Поделиться»
-    // (отправить в чат, сохранить в «Файлы»). Если меню недоступно, скачиваем как обычно.
+
     if (document.documentElement.classList.contains('in-telegram') && navigator.canShare) {
-      // Android делится не любыми файлами: JSON отдаём как текстовый .txt (импорт его тоже примет)
+
       const variants = [new File([blob], name, { type: blob.type || 'application/octet-stream' })];
       if (/json/.test(blob.type)) variants.push(new File([blob], name.replace(/\.json$/i, '') + '.txt', { type: 'text/plain' }));
       const file = variants.find(f => { try { return navigator.canShare({ files: [f] }); } catch (e) { return false; } });
@@ -159,10 +199,21 @@ const U = (() => {
         const share = () => navigator.share({ files: [file], title: name });
         try { await share(); return; } catch (e) {
           if (e && e.name === 'AbortError') return;
-          // пока файл готовился, разрешение «по нажатию» истекло: нужно новое нажатие
-          if (e && e.name === 'NotAllowedError') { UI.gesture('Файл готов', 'Поделиться', () => share().catch(() => {})); return; }
+
+          if (e && e.name === 'NotAllowedError') { UI.gesture('The file is ready', 'Share', () => share().catch(() => {})); return; }
         }
       }
+    }
+
+    if (typeof Sync !== 'undefined' && Sync.Native.available) {
+      try {
+        const data = (await blobToDataURL(blob)).split(',')[1] || '';
+        const path = await Sync.Native.call('saveDownload', { name, data });
+        if (path) {
+          UI.toast(I18n.tr('Saved: ') + path.split(/[\\/]/).pop(), { action: { label: I18n.tr('Show|now'), fn: () => Sync.Native.call('showDownload', { path }).catch(() => {}) } });
+          return;
+        }
+      } catch (e) {  }
     }
     const a = h('a', { href: URL.createObjectURL(blob), download: name });
     document.body.appendChild(a);
@@ -191,7 +242,7 @@ const U = (() => {
   const curLang = () => (typeof I18n !== 'undefined' ? I18n.lang : 'ru');
 
   function fmtBytes(n) {
-    const u = ['ru', 'uk', 'kk'].includes(curLang()) ? ['Б', 'КБ', 'МБ', 'ГБ'] : ['B', 'KB', 'MB', 'GB'];
+    const u = ['ru', 'uk', 'kk'].includes(curLang()) ? ['\u0411', '\u041a\u0411', '\u041c\u0411', '\u0413\u0411'] : ['B', 'KB', 'MB', 'GB'];
     if (n < 1024) return n + ' ' + u[0];
     if (n < 1048576) return (n / 1024).toFixed(1) + ' ' + u[1];
     if (n < 1073741824) return (n / 1048576).toFixed(1) + ' ' + u[2];
@@ -217,20 +268,18 @@ const U = (() => {
     return x % 360;
   }
 
-  // Цвет #rrggbb: проверка и разбор в [r, g, b]
   const HEX = /^#[\da-f]{6}$/i;
   const hexToRgb = hex => { const m = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})/i.exec(hex || ''); return m ? [m[1], m[2], m[3]].map(x => parseInt(x, 16)) : null; };
   const rgbToHex = c => '#' + c.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
-  // Относительная яркость цвета [r, g, b] (WCAG) и контраст двух яркостей
+
   const luminance = rgb => {
     const [r, g, b] = rgb.map(x => { const v = x / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   };
   const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-  // Тёмный или светлый оттенок того же цвета: текст «в тон» плашке, а не чисто чёрный или белый
+
   const ink = (rgb, dark) => rgb.map(v => (dark ? v * 0.2 : v + (255 - v) * 0.88));
-  // Цвет текста для плашек тиров доски. Если тёмный (или светлый) оттенок читается на всех тирах - он у всех.
-  // Иначе у каждого свой, но в тон его цвету, поэтому переход от тира к тиру плавный, без скачка чёрный/белый
+
   function inkFor(colors) {
     const rgbs = colors.map(hexToRgb);
     const contrast = (rgb, dark) => ratio(luminance(rgb), luminance(ink(rgb, dark)));
@@ -244,9 +293,8 @@ const U = (() => {
     });
   }
 
-  // Скопировать текст в буфер обмена (запасной способ - для старых WebView и Telegram)
   async function copyText(text) {
-    try { await navigator.clipboard.writeText(text); return; } catch (e) { /* ниже - запасной способ */ }
+    try { await navigator.clipboard.writeText(text); return; } catch (e) {  }
     const ta = document.createElement('textarea');
     ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
     document.body.appendChild(ta); ta.select();
@@ -255,17 +303,15 @@ const U = (() => {
     if (!ok) throw new Error('copy');
   }
 
-  // Открыт ли сейчас системный выбор цвета у поля внутри root (перерисовка root его бы закрыла)
   const pickingColor = root => { const a = document.activeElement; return !!(a && a.type === 'color' && root.contains(a)); };
 
-  // Иконки шрифта Segoe Fluent Icons / Segoe MDL2 Assets
   const G = {
     add: '', close: '', more: '', settings: '', search: '', del: '', edit: '',
     link: '', tag: '', cloud: '', sync: '', help: '', back: '', fwd: '',
     up: '', down: '', pic: '', theme: '', undo: '', copy: '', download: '',
     upload: '', folder: '', check: '', star: '', starFill: '', menu: '', color: '',
     bolt: '', filter: '', merge: '', pane: '', paneOpen: '', trophy: '', list: '',
-    globe: '', speed: '', info: '', person: '', restart: '', keyboard: '', lock: '', motion: '',
+    globe: '', pin: '', unpin: '', calendar: '', sort: '', eye: '', pin: '', unpin: '', calendar: '', sort: '', eye: '', pin: '', unpin: '', calendar: '', sort: '', eye: '', speed: '', info: '', person: '', restart: '', keyboard: '', lock: '', motion: '',
   };
   const ic = (glyph, cls = '') => h('span', { class: 'ic' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true' }, glyph);
 
@@ -273,7 +319,9 @@ const U = (() => {
 
   return {
     h, append, uid, safeUrl, validImgId, shuffle, pickRandom, motion, isActivation, logoMark, norm, clamp, debounce, linkInfo, youtubeId, isUrl, isImageUrl, titleFromUrl,
+    parseDate, validDate, fmtDate, dateYear, roman,
     levenshtein, download, pickFiles, blobToDataURL, dataURLToBlob, fmtBytes, fmtTime, plural, hashHue,
     HEX, hexToRgb, inkFor, pickingColor, copyText, isTyping, G, ic, BOARD_ICONS, boardIcon, boardIconKey,
   };
 })();
+

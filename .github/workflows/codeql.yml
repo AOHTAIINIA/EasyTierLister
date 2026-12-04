@@ -1,5 +1,3 @@
-# Security check: GitHub CodeQL scans the code on every change and once a week.
-# Results: the Security tab of the repository, "Code scanning".
 name: CodeQL
 
 on:

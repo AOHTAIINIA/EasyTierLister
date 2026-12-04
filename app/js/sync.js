@@ -1,19 +1,11 @@
 'use strict';
-/*
-  Синхронизация и резервные копии.
-  1) Экспорт/импорт одного файла .tierlist.json (состояние + картинки в base64).
-  2) Папка на диске (File System Access API, Chrome/Edge). Если выбрать папку внутри
-     Google Drive / OneDrive / Яндекс Диска / Dropbox для компьютера - облако синхронизирует её само.
-  3) Google Drive напрямую через API (нужен свой OAuth Client ID и запуск через start-server.bat).
-  Схема хранения у провайдеров: tierlists-state.json + отдельный файл на каждую картинку.
-*/
+
 const Sync = (() => {
   const STATE_FILE = 'tierlists-state.json';
   const listeners = new Set();
   const onStatus = fn => { listeners.add(fn); return () => listeners.delete(fn); };
   const emit = () => listeners.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
 
-  /* ================= Экспорт / импорт ================= */
   async function makeBundle(boardIds) {
     const s = JSON.parse(JSON.stringify(Store.get()));
     if (boardIds) {
@@ -51,25 +43,24 @@ const Sync = (() => {
     const [file] = await U.pickFiles('.json,application/json,.txt,text/plain', false);
     if (!file) return;
     let bundle;
-    try { bundle = JSON.parse(await file.text()); } catch (e) { UI.toast('Файл не похож на экспорт тирлистов', { type: 'error' }); return; }
-    if (!bundle || !bundle.state || !Array.isArray(bundle.state.boards)) { UI.toast('В файле нет досок', { type: 'error' }); return; }
+    try { bundle = JSON.parse(await file.text()); } catch (e) { UI.toast('This file does not look like a tier list export', { type: 'error' }); return; }
+    if (!bundle || !bundle.state || !Array.isArray(bundle.state.boards)) { UI.toast('The file has no boards', { type: 'error' }); return; }
     const n = bundle.state.boards.length;
-    const how = await UI.choose(`В файле ${n} ${U.plural(n, 'доска', 'доски', 'досок')}. Как импортировать?`, [
-      { label: 'Добавить как новые доски', value: 'add', hint: 'Текущие доски останутся, теги сопоставятся по названию' },
-      { label: 'Заменить всё', value: 'replace', hint: 'Все текущие данные будут заменены содержимым файла', cls: 'danger' },
-    ], { title: 'Импорт' });
+    const how = await UI.choose(`The file has ${n} ${U.plural(n, 'board', 'boards', 'boards')}. How should it be imported?`, [
+      { label: 'Add as new boards', value: 'add', hint: 'Current boards stay; tags are matched by name' },
+      { label: 'Replace everything', value: 'replace', hint: 'All current data will be replaced with the file contents', cls: 'danger' },
+    ], { title: 'Import' });
     if (!how) return;
     await storeBundleImages(bundle);
-    if (how === 'add') { Store.importBoards(bundle.state); UI.toast('Импортировано досок: ' + n); }
-    else { Store.replaceState(bundle.state); UI.toast('Данные заменены из файла'); }
+    if (how === 'add') { Store.importBoards(bundle.state); UI.toast('Boards imported: ' + n); }
+    else { Store.replaceState(bundle.state); UI.toast('Data replaced from file'); }
   }
 
-  /* ================= Провайдеры ================= */
   function makeProvider(key, name, backend) {
     const p = { key, name, status: 'off', message: '', lastSync: 0, busy: false, again: false, conflict: false, running: null };
-    // копируем дескрипторы, чтобы геттеры (label, supported…) оставались живыми
+
     Object.defineProperties(p, Object.getOwnPropertyDescriptors(backend));
-    // во время полного удаления в хранилище ничего не пишем: одна проверка на все пути записи
+
     for (const m of ['writeState', 'writeImage']) {
       const fn = p[m];
       if (typeof fn === 'function') p[m] = function (...a) { return wiping ? Promise.reject(new Error('wiping')) : fn.apply(this, a); };
@@ -77,14 +68,12 @@ const Sync = (() => {
     return p;
   }
 
-  // Выполнить fn для каждого элемента, не больше n одновременно
   async function pool(items, n, fn) {
     let i = 0;
     await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) await fn(items[i++]); }));
   }
 
-  /* ---------- Папка (File System Access API) ---------- */
-  const Folder = makeProvider('folder', 'Папка', {
+  const Folder = makeProvider('folder', 'Folder', {
     supported: typeof window.showDirectoryPicker === 'function',
     handle: null, imgIndex: null,
     async init() {
@@ -158,9 +147,8 @@ const Sync = (() => {
     },
   });
 
-  /* ---------- Папка на диске через приложение EasyTierLister.exe (мост WebView2) ---------- */
   const Native = (() => {
-    // мост к EasyTierLister.exe есть только на его внутреннем адресе
+
     const wv = location.hostname === 'app.tierlist.example' && window.chrome && window.chrome.webview;
     let seq = 0;
     const pending = new Map();
@@ -171,11 +159,11 @@ const Sync = (() => {
         const p = m && pending.get(m.id);
         if (!p) return;
         pending.delete(m.id);
-        if (m.ok) p.res(m.result); else p.rej(new Error(m.error || 'Ошибка приложения'));
+        if (m.ok) p.res(m.result); else p.rej(new Error(m.error || 'App error'));
       });
     }
     const call = (cmd, args) => new Promise((res, rej) => {
-      if (!wv) return rej(new Error('Доступно только в EasyTierLister.exe'));
+      if (!wv) return rej(new Error('Available only in EasyTierLister.exe'));
       const id = ++seq;
       pending.set(id, { res, rej });
       wv.postMessage(JSON.stringify({ id, cmd, args: args || {} }));
@@ -183,11 +171,10 @@ const Sync = (() => {
     return { available: !!wv, call };
   })();
 
-  /* ---------- Telegram Mini App: вход в Google и ключи доступа через наш сервер ---------- */
   const Tg = (() => {
     const w = window.Telegram && window.Telegram.WebApp;
     const available = !!(w && w.initData);
-    let session = '', sessionExp = 0; // sessionExp - когда сессия истечёт (говорит сервер)
+    let session = '', sessionExp = 0;
     let sessionP = null;
     const sleep = ms => new Promise(r => setTimeout(r, ms));
     const post = (path, body, auth) => fetch('/api/' + path, {
@@ -200,8 +187,8 @@ const Sync = (() => {
         sessionP = (async () => {
           const r = await post('session', { initData: w.initData });
           const j = await r.json().catch(() => ({}));
-          // данные запуска Telegram живут сутки: дальше поможет только открыть мини-приложение заново
-          if (r.status === 401) throw new Error(I18n.tr('Откройте мини-приложение заново'));
+
+          if (r.status === 401) throw new Error(I18n.tr('Please reopen the Mini App'));
           if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
           session = j.session; sessionExp = j.exp * 1000;
           return session;
@@ -209,13 +196,13 @@ const Sync = (() => {
       }
       return sessionP;
     }
-    // приложение открыто долго: продлеваем сессию за час до срока
+
     async function renewIfOld() {
       if (!session || Date.now() < sessionExp - 3600 * 1000) return;
       try {
         const r = await post('session/renew', {}, session);
         if (r.ok) { const j = await r.json(); session = j.session; sessionExp = j.exp * 1000; }
-      } catch (e) { /* не вышло - сработает обычный путь через initData */ }
+      } catch (e) {  }
     }
 
     async function api(path, body) {
@@ -229,26 +216,24 @@ const Sync = (() => {
       return j;
     }
 
-    // Ссылку на вход получаем заранее: Telegram открывает браузер только прямо в ответ на нажатие
-    let login = null; // { url, exp } - ссылка на вход и когда она истечёт (говорит сервер)
+    let login = null;
     const loginFresh = () => !!login && Date.now() < login.exp * 1000 - 60 * 1000;
     async function prepareLogin() {
       if (loginFresh()) return;
       try { login = await api('google/login'); } catch (e) { login = null; }
     }
 
-    // Вход завершён в браузере: ждём код со страницы Google, без него привязка не включится
     async function confirmCode() {
-      let msg = 'Введите код со страницы, которая открылась после входа в Google';
+      let msg = 'Enter the code from the page that opened after you signed in to Google';
       for (let i = 0; i < 5; i++) {
-        const code = await UI.prompt(msg, '', { title: 'Код подтверждения', ok: 'Подтвердить', placeholder: '123 456' });
-        if (code == null) throw new Error(I18n.tr('Вход отменён'));
+        const code = await UI.prompt(msg, '', { title: 'Confirmation code', ok: 'Confirm', placeholder: '123 456' });
+        if (code == null) throw new Error(I18n.tr('Sign-in cancelled'));
         try { return await api('google/confirm', { code }); } catch (e) {
-          if (/wrong code/.test(e.message)) { msg = 'Неверный код. Проверьте и введите ещё раз'; continue; }
-          throw new Error(I18n.tr(/expired|attempts/.test(e.message) ? 'Код устарел. Войдите через Google ещё раз' : e.message));
+          if (/wrong code/.test(e.message)) { msg = 'Wrong code. Check it and try again'; continue; }
+          throw new Error(I18n.tr(/expired|attempts/.test(e.message) ? 'The code has expired. Sign in with Google again' : e.message));
         }
       }
-      throw new Error(I18n.tr('Код устарел. Войдите через Google ещё раз'));
+      throw new Error(I18n.tr('The code has expired. Sign in with Google again'));
     }
 
     async function call(cmd, args) {
@@ -256,11 +241,11 @@ const Sync = (() => {
         case 'googleStatus': { const st = await api('me'); if (!st.signedIn && st.configured) prepareLogin(); return st; }
         case 'googleToken': { const t = await api('google/token', { force: !!(args && args.force) }); return t.token ? t : null; }
         case 'googleSignOut': return api('google/signout');
+        case 'spotifyMeta': return api('meta/spotify', { url: args && args.url });
         case 'googleSignIn': {
-          // Google не пускает вход внутри встроенных браузеров - открываем обычный.
-          // Telegram открывает браузер только сразу по нажатию: если ссылки ещё нет, просим нажать ещё раз
+
           if (loginFresh()) w.openLink(login.url);
-          else { const l = await api('google/login'); UI.gesture('Вход через Google готов', 'Открыть', () => w.openLink(l.url)); }
+          else { const l = await api('google/login'); UI.gesture('Google sign-in is ready', 'Open', () => w.openLink(l.url)); }
           login = null;
           const t0 = Date.now();
           while (Date.now() - t0 < 10 * 60 * 1000) {
@@ -269,7 +254,7 @@ const Sync = (() => {
             if (st && st.signedIn) return st;
             if (st && st.pending) return confirmCode();
           }
-          throw new Error(I18n.tr('Вход не завершён за 10 минут. Попробуйте ещё раз.'));
+          throw new Error(I18n.tr('Sign-in was not finished within 10 minutes. Please try again.'));
         }
         default: throw new Error('Unsupported in Telegram: ' + cmd);
       }
@@ -280,10 +265,10 @@ const Sync = (() => {
         w.ready();
         w.expand();
         if (w.disableVerticalSwipes) w.disableVerticalSwipes();
-      } catch (e) { /* старые клиенты Telegram */ }
+      } catch (e) {  }
       document.documentElement.classList.add('in-telegram');
     }
-    // Окрасить шапку, фон и нижнюю полосу Telegram в цвета текущей темы, чтобы не было чужих полос
+
     function paint() {
       if (!available) return;
       const css = getComputedStyle(document.documentElement);
@@ -292,17 +277,16 @@ const Sync = (() => {
         if (bg && w.setHeaderColor) w.setHeaderColor(bg);
         if (bg && w.setBackgroundColor) w.setBackgroundColor(bg);
         if (bar && w.setBottomBarColor) w.setBottomBarColor(bar);
-      } catch (e) { /* старые клиенты Telegram */ }
+      } catch (e) {  }
     }
     return { available, call, webApp: w, paint, prepareLogin };
   })();
 
-  // Кто выдаёт ключи Google: оболочка exe или наш сервер для Telegram
   const GAuth = Native.available ? Native : (Tg.available ? Tg : null);
 
   const join = (...p) => p.filter(Boolean).join('\\').replace(/\\{2,}/g, '\\');
 
-  const Disk = makeProvider('native', 'Папка', {
+  const Disk = makeProvider('native', 'Folder', {
     supported: Native.available, path: '', imgIndex: null,
     async init() {
       if (!this.supported) return;
@@ -311,13 +295,13 @@ const Sync = (() => {
       if (this.path) {
         try { this.status = (await Native.call('exists', { path: this.path })) ? 'ok' : 'error'; }
         catch (e) { this.status = 'error'; }
-        if (this.status === 'error') this.message = 'Папка недоступна: ' + this.path;
+        if (this.status === 'error') this.message = 'Folder unavailable: ' + this.path;
       }
       emit();
     },
     get label() { return this.path; },
     get handle() { return !!this.path; },
-    // Подключить папку: создаётся при необходимости, затем первая синхронизация
+
     async connectPath(path) {
       await Native.call('ensureDir', { path });
       await Native.call('ensureDir', { path: join(path, 'images') });
@@ -359,15 +343,14 @@ const Sync = (() => {
     openInExplorer() { if (this.path) Native.call('openFolder', { path: this.path }).catch(() => {}); },
   });
 
-  /* ---------- Google Drive API ---------- */
   const API = 'https://www.googleapis.com/drive/v3/files';
   const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
   const FOLDER_NAME = 'EasyTierLister';
-  const GDrive = makeProvider('gdrive', 'Google Диск', {
+  const GDrive = makeProvider('gdrive', 'Google Drive', {
     clientId: '', token: null, tokenP: null, tokenExp: 0, tokenClient: null, folderId: null, stateId: null, imgIndex: null, auto: true,
     email: '', configured: false, stateCache: null,
     get signedIn() { return this.status !== 'off' && this.status !== 'needs-login'; },
-    // В EasyTierLister.exe вход делает само приложение (браузер + постоянный ключ), в браузере - Google Identity Services
+
     get native() { return !!GAuth; },
     get supported() { return !!GAuth || /^https?:$/.test(location.protocol); },
     async init() {
@@ -397,7 +380,7 @@ const Sync = (() => {
       this.configured = !!st.configured;
       emit();
     },
-    get label() { return this.email || (this.status === 'ok' ? 'папка «' + FOLDER_NAME + '»' : ''); },
+    get label() { return this.email || (this.status === 'ok' ? 'folder “' + FOLDER_NAME + '»' : ''); },
     async setClientId(id) { this.clientId = id.trim(); await DB.put('kv', 'gdrive:clientId', this.clientId); this.tokenClient = null; emit(); },
     async setAuto(v) { this.auto = v; await DB.put('kv', 'gdrive:auto', v); emit(); },
     loadGis() {
@@ -406,7 +389,7 @@ const Sync = (() => {
         const s = document.createElement('script');
         s.src = 'https://accounts.google.com/gsi/client';
         s.onload = () => res();
-        s.onerror = () => rej(new Error('Не удалось загрузить Google Identity Services (нет интернета?)'));
+        s.onerror = () => rej(new Error('Could not load Google Identity Services (no internet?)'));
         document.head.appendChild(s);
       });
     },
@@ -419,7 +402,7 @@ const Sync = (() => {
         this.status = 'ok'; this.message = ''; emit();
         return runSync(this, { interactive: true, first: !(await DB.get('kv', 'gdrive:base')) });
       }
-      if (!this.clientId) throw new Error('Укажите OAuth Client ID');
+      if (!this.clientId) throw new Error('Enter an OAuth Client ID');
       await this.loadGis();
       await new Promise((res, rej) => {
         this.tokenClient = google.accounts.oauth2.initTokenClient({
@@ -431,7 +414,7 @@ const Sync = (() => {
             this.tokenExp = Date.now() + (r.expires_in - 60) * 1000;
             res();
           },
-          error_callback: e => rej(new Error(e.message || e.type || 'Вход отменён')),
+          error_callback: e => rej(new Error(e.message || e.type || 'Sign-in cancelled')),
         });
         this.tokenClient.requestAccessToken({ prompt: '' });
       });
@@ -439,11 +422,11 @@ const Sync = (() => {
       this.status = 'ok'; emit();
       return runSync(this, { interactive: true, first: !(await DB.get('kv', 'gdrive:base')) });
     },
-    // Локально выходим всегда; ошибку выхода на сервере/у Google сообщаем вызывающему
+
     async disconnect() {
       let err = null;
       if (this.native) { try { await GAuth.call('googleSignOut'); } catch (e) { err = e; } }
-      else if (this.token && window.google) try { google.accounts.oauth2.revoke(this.token, () => {}); } catch (e) { /* ignore */ }
+      else if (this.token && window.google) try { google.accounts.oauth2.revoke(this.token, () => {}); } catch (e) {  }
       this.token = null; this.email = ''; this.status = 'off';
       await this.resetRemote({ base: true });
       await DB.put('kv', 'gdrive:connected', false);
@@ -456,12 +439,12 @@ const Sync = (() => {
       if (Date.now() > this.tokenExp) { this.status = 'needs-login'; emit(); return false; }
       return true;
     },
-    // Забыть всё, что известно о папке на Диске; base - заодно и точку последней синхронизации
+
     async resetRemote({ base = false } = {}) {
       this.folderId = this.stateId = null; this.imgIndex = null; this.stateCache = null;
       if (base) await DB.put('kv', 'gdrive:base', null);
     },
-    // Ключ доступа. Параллельные запросы (картинки идут по 4) ждут один и тот же запрос ключа
+
     ensureToken(force) {
       if (!this.native) return Promise.resolve();
       if (!force && this.token && Date.now() < this.tokenExp) return Promise.resolve();
@@ -470,9 +453,9 @@ const Sync = (() => {
     },
     async fetchToken(force) {
       const t = await GAuth.call('googleToken', { force: !!force });
-      if (!t) { this.token = null; this.status = 'needs-login'; emit(); throw new Error('Войдите в Google снова'); }
+      if (!t) { this.token = null; this.status = 'needs-login'; emit(); throw new Error('Sign in to Google again'); }
       this.token = t.token; this.tokenExp = t.exp;
-      // на другом устройстве вошли в другой аккаунт: папка и файлы прошлого Диска здесь больше не годятся
+
       if (t.email && this.email && t.email !== this.email) await this.resetRemote({ base: true });
       if (t.email) this.email = t.email;
     },
@@ -481,24 +464,23 @@ const Sync = (() => {
       const used = this.token;
       const r = await fetch(url, Object.assign({}, opts, { headers: Object.assign({ Authorization: 'Bearer ' + used }, opts.headers || {}) }));
       if (r.status === 401 && this.native && !retried) {
-        // ключ уже не годится (доступ отозвали или сменили пароль): просим новый и пробуем ещё раз.
-        // Если другой запрос уже получил новый ключ - просто повторяем с ним
+
         if (this.token === used) await this.ensureToken(true);
         return this.req(url, opts, true);
       }
       if (r.status === 401) {
         this.token = null;
         if (!this.native) { this.status = 'needs-login'; emit(); }
-        throw new Error('Сессия Google истекла, синхронизируйте ещё раз');
+        throw new Error('The Google session expired, sync again');
       }
       if (r.status === 403) {
         const txt = await r.text();
-        // вход есть, но без разрешения на Диск (галочка на странице Google не отмечена) - нужно войти заново
+
         if (/insufficient[^"]*scope|ACCESS_TOKEN_SCOPE_INSUFFICIENT|insufficientPermissions/i.test(txt)) {
           this.token = null;
-          if (this.native) { try { await GAuth.call('googleSignOut'); } catch (e) { /* ignore */ } }
+          if (this.native) { try { await GAuth.call('googleSignOut'); } catch (e) {  } }
           this.status = 'needs-login'; emit();
-          throw new Error(I18n.tr('Google не дал доступ к Диску. Войдите ещё раз и на странице Google отметьте все галочки, включая доступ к файлам Google Диска.'));
+          throw new Error(I18n.tr('Google did not grant access to Drive. Sign in again and tick every checkbox on the Google page, including access to Google Drive files.'));
         }
         throw new Error('Google Drive: 403 ' + txt.slice(0, 200));
       }
@@ -526,7 +508,7 @@ const Sync = (() => {
     },
     async ensureFolder() {
       if (this.folderId) return this.folderId;
-      // в запросе Google Drive строка в кавычках: экранируем \ и '
+
       const q = FOLDER_NAME.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
       const f = await this.list(`name='${q}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
       this.folderId = f.length ? f[0].id : (await this.create(FOLDER_NAME, 'application/vnd.google-apps.folder')).id;
@@ -537,7 +519,7 @@ const Sync = (() => {
       const f = await this.list(`'${folder}' in parents and name='${STATE_FILE}' and trashed=false`);
       if (!f.length) { this.stateId = null; this.stateCache = null; return null; }
       this.stateId = f[0].id;
-      // файл не менялся с прошлого чтения: не скачиваем его заново (проверка каждые 90 секунд)
+
       const c = this.stateCache;
       if (!(c && c.id === f[0].id && c.mod === f[0].modifiedTime)) {
         this.stateCache = { id: f[0].id, mod: f[0].modifiedTime, json: await (await this.req(API + '/' + this.stateId + '?alt=media')).text() };
@@ -553,12 +535,12 @@ const Sync = (() => {
     async listImages() {
       const folder = await this.ensureFolder();
       const files = await this.list(`'${folder}' in parents and name contains 'img_' and trashed=false`);
-      // пустой файл остаётся от оборванной загрузки старых версий: удаляем его, картинка загрузится заново
+
       files.filter(f => f.size === '0').forEach(f => this.req(API + '/' + f.id, { method: 'DELETE' }).catch(() => {}));
       this.imgIndex = new Map(files.filter(f => f.size !== '0').map(f => [f.name.replace(/\.[^.]+$/, ''), f]));
       return this.imgIndex;
     },
-    // Один запрос (файл и его имя вместе): при обрыве не остаётся пустого файла
+
     async writeImage(id, blob) {
       const folder = await this.ensureFolder();
       const type = blob.type || 'application/octet-stream';
@@ -578,17 +560,12 @@ const Sync = (() => {
     },
   });
 
-  // В приложении .exe папкой управляет само приложение; в браузере - File System Access API
   const providers = Native.available ? [Disk, GDrive] : Tg.available ? [GDrive] : [Folder, GDrive];
 
-  /* ================= Алгоритм синхронизации =================
-     base - отметка updatedAt на момент последней успешной синхронизации.
-     Удалённое изменилось, локальное нет → загрузить. Локальное изменилось, удалённое нет → выгрузить.
-     Изменились оба → конфликт (спросить или показать баннер). */
   async function push(p) {
-    // Снимок берётся сразу: правки, сделанные пока идёт загрузка, уйдут следующей синхронизацией
+
     const s = Store.get();
-    // стартовую доску, которую ещё не трогали, в облако не отправляем
+
     const out = Object.assign({}, s, { boards: s.boards.filter(b => !Store.isStarter(b)) });
     if (!out.boards.find(b => b.id === out.activeId)) out.activeId = out.boards[0] ? out.boards[0].id : null;
     const json = JSON.stringify(out), stamp = s.updatedAt, refs = Store.referencedImages(out);
@@ -601,7 +578,6 @@ const Sync = (() => {
     await setBase(p, stamp);
   }
 
-  // Скачать картинки, на которые ссылается состояние из облака
   async function fetchImages(p, remote) {
     await p.listImages();
     await pool([...Store.referencedImages(remote)].filter(id => !Img.has(id)), 4, async id => {
@@ -609,12 +585,11 @@ const Sync = (() => {
     });
   }
 
-  // Добавить из облака то, чего тут нет (здешнее не меняется). quiet - не сообщать, если добавлять нечего
   async function addFromRemote(p, remote, quiet) {
     await fetchImages(p, remote);
     const r = Store.addNewFrom(remote);
-    if (!r.boards && !r.cards) { if (!quiet) UI.toast('В облаке нет ничего нового'); }
-    else UI.toast(`Из облака добавлено: досок ${r.boards}, карточек ${r.cards}`);
+    if (!r.boards && !r.cards) { if (!quiet) UI.toast('Nothing new in the cloud'); }
+    else UI.toast(`Added from the cloud: ${r.boards} boards, ${r.cards} cards`);
   }
 
   function fail(p, e, toast) {
@@ -624,7 +599,6 @@ const Sync = (() => {
     if (toast) UI.toast(p.name + ': ' + e.message, { type: 'error' });
   }
 
-  // Отметить провайдер занятым; вернуть функцию «закончили». wipe() ждёт p.running
   function begin(p) {
     let done;
     p.busy = true;
@@ -649,14 +623,14 @@ const Sync = (() => {
     if (wiping) return 'wiping';
     if (!p.ready()) return 'not-ready';
     if (p.busy) { p.again = true; return 'busy'; }
-    p.message = 'Синхронизация…';
+    p.message = 'Syncing…';
     const end = begin(p);
     try {
       const remote = await p.readState();
       const local = Store.get();
       const base = await DB.get('kv', p.key + ':base');
       let result;
-      // первая синхронизация устройства: пустую сторону просто заполняем; дальше решает сравнение с base
+
       const fresh = first || base == null;
       if (!remote) { await push(p); result = 'pushed'; }
       else if (remote.updatedAt === local.updatedAt) { await setBase(p, local.updatedAt); result = 'same'; }
@@ -666,8 +640,8 @@ const Sync = (() => {
         const remoteChanged = first || remote.updatedAt !== base;
         const localChanged = first || local.updatedAt !== base;
         if (!remoteChanged) { await push(p); result = 'pushed'; }
-        else if (!localChanged) { await pull(p, remote); result = 'pulled'; UI.toast(p.name + ': загружены изменения с другого устройства'); }
-        else if (p.policy) result = await applyChoice(p, remote, p.policy, true); // выбрано раз и навсегда - не спрашиваем
+        else if (!localChanged) { await pull(p, remote); result = 'pulled'; UI.toast(p.name + ': changes from another device loaded'); }
+        else if (p.policy) result = await applyChoice(p, remote, p.policy, true);
         else if (!interactive) { p.conflict = true; p.status = 'conflict'; result = 'conflict'; }
         else result = await resolveConflict(p, remote, first);
       }
@@ -683,12 +657,11 @@ const Sync = (() => {
     }
   }
 
-  // Способы решить расхождение (их же можно запомнить в настройках хранилища)
   const POLICIES = [
-    ['add', 'Добавить новое из облака'],
-    ['merge', 'Объединить'],
-    ['pull', 'Загрузить из облака'],
-    ['push', 'Оставить мои'],
+    ['add', 'Add new from the cloud'],
+    ['merge', 'Merge'],
+    ['pull', 'Load from the cloud'],
+    ['push', 'Keep mine'],
   ];
 
   async function setPolicy(p, v) {
@@ -701,14 +674,14 @@ const Sync = (() => {
     const rb = (remote.boards || []).length;
     const res = await UI.choose(
       first
-        ? `В «${p.name}» уже есть данные (${rb} ${U.plural(rb, 'доска', 'доски', 'досок')}, изменены ${U.fmtTime(remote.updatedAt)}). Что сделать?`
-        : `Данные изменились и здесь, и в «${p.name}» (там: ${U.fmtTime(remote.updatedAt)}). Как поступить?`,
+        ? `“${p.name}” already has data (${rb} ${U.plural(rb, 'board', 'boards', 'boards')}, changed ${U.fmtTime(remote.updatedAt)}). What should we do?`
+        : `Data changed both here and in “${p.name}” (there: ${U.fmtTime(remote.updatedAt)}). What should we do?`,
       [
-        { label: 'Добавить новое из облака', value: 'add', hint: ADD_NEW_HINT },
-        { label: 'Объединить', value: 'merge', hint: 'У каждой доски возьмётся более свежая версия, доски с обеих сторон останутся' },
-        { label: 'Загрузить из облака', value: 'pull', hint: 'Локальные данные будут заменены (можно отменить Ctrl+Z)' },
-        { label: 'Оставить мои', value: 'push', hint: 'Перезаписать данные в облаке текущими', cls: 'danger' },
-      ], { title: 'Синхронизация', check: { label: 'Запомнить выбор и больше не спрашивать', checked: true } });
+        { label: 'Add new from the cloud', value: 'add', hint: ADD_NEW_HINT },
+        { label: 'Merge', value: 'merge', hint: 'Each board takes its newest version, boards from both sides are kept' },
+        { label: 'Load from the cloud', value: 'pull', hint: 'Local data will be replaced (undo with Ctrl+Z)' },
+        { label: 'Keep mine', value: 'push', hint: 'Overwrite the cloud data with the current data', cls: 'danger' },
+      ], { title: 'Sync', check: { label: 'Remember my choice and don’t ask again', checked: true } });
     if (!res) { p.conflict = true; p.status = 'conflict'; return 'conflict'; }
     if (res.checked) await setPolicy(p, res.value);
     return applyChoice(p, remote, res.value);
@@ -725,16 +698,15 @@ const Sync = (() => {
     return 'pushed';
   }
 
-  const ADD_NEW_HINT = 'Здесь всё останется, из облака добавятся доски и карточки, которых тут нет. Правки общих досок в облаке заменятся здешними';
+  const ADD_NEW_HINT = 'Everything here stays, and boards and cards that are only in the cloud get added. Cloud edits to shared boards are replaced with the ones from here';
 
-  // Кнопка «Добавить новое из облака»: здешнее не трогаем, добавляем то, чего тут нет, и сразу выгружаем результат
   async function addNew(p) {
-    if (!p.ready()) { UI.toast(p.name + ': ' + I18n.tr('не подключено'), { type: 'error' }); return 'not-ready'; }
+    if (!p.ready()) { UI.toast(p.name + ': ' + I18n.tr('not connected'), { type: 'error' }); return 'not-ready'; }
     if (p.busy) return 'busy';
     const end = begin(p);
     try {
       const remote = await p.readState();
-      if (!remote || !Store.hasRealBoards(remote)) { UI.toast('В облаке пока пусто'); return 'empty'; }
+      if (!remote || !Store.hasRealBoards(remote)) { UI.toast('The cloud is empty for now'); return 'empty'; }
       await addFromRemote(p, remote);
       await push(p);
       p.conflict = false; p.status = 'ok'; p.message = '';
@@ -745,10 +717,8 @@ const Sync = (() => {
     } finally { end(); }
   }
 
-  /* ================= Полное удаление данных ================= */
   let wiping = false;
 
-  // Удалить папку «EasyTierLister» на Google Диске вместе со всем содержимым
   async function wipeDrive() {
     const G = GDrive;
     const folders = await G.list(`name='${FOLDER_NAME}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
@@ -756,33 +726,31 @@ const Sync = (() => {
     await G.resetRemote();
   }
 
-  // opts: { drive, google, folder } - что удалить кроме данных внутри приложения (они удаляются всегда)
   async function wipe(opts = {}) {
     wiping = true;
-    // дождаться синхронизации, которая уже шла: её запись в хранилище теперь отклоняется
+
     await Promise.all(providers.map(p => p.running));
     const errors = [];
     const step = async (name, fn) => { try { await fn(); } catch (e) { console.error(e); errors.push(I18n.tr(name) + ': ' + e.message); } };
     if (opts.drive) {
-      if (GDrive.ready()) await step('Google Диск', wipeDrive);
-      else errors.push(I18n.tr('Google Диск') + ': ' + I18n.tr('Войдите в Google снова'));
+      if (GDrive.ready()) await step('Google Drive', wipeDrive);
+      else errors.push(I18n.tr('Google Drive') + ': ' + I18n.tr('Sign in to Google again'));
     }
     if (opts.folder) {
-      if (Native.available && Disk.path) await step('Папка', () => Native.call('removeAppFiles', { path: Disk.path }));
+      if (Native.available && Disk.path) await step('Folder', () => Native.call('removeAppFiles', { path: Disk.path }));
       else if (!Native.available && Folder.handle && Folder.handle.removeEntry) {
-        await step('Папка', async () => {
+        await step('Folder', async () => {
           try { await Folder.handle.removeEntry(STATE_FILE); } catch (e) { if (e.name !== 'NotFoundError') throw e; }
           try { await Folder.handle.removeEntry('images', { recursive: true }); } catch (e) { if (e.name !== 'NotFoundError') throw e; }
         });
       }
     }
     if (opts.google && GDrive.status !== 'off') await step('Google', () => GDrive.disconnect());
-    await step('Данные', async () => { try { Store.flush(); } catch (e) { /* ignore */ } await DB.destroy(); });
-    try { localStorage.clear(); sessionStorage.clear(); } catch (e) { /* ignore */ }
+    await step('Data', async () => { try { Store.flush(); } catch (e) {  } await DB.destroy(); });
+    try { localStorage.clear(); sessionStorage.clear(); } catch (e) {  }
     return errors;
   }
 
-  /* ================= Автосинхронизация ================= */
   const schedulers = new Map();
   function scheduleFor(p) {
     if (!schedulers.has(p.key)) schedulers.set(p.key, U.debounce(() => runSync(p), p.key === 'folder' ? 1500 : 6000));
@@ -830,3 +798,4 @@ const Sync = (() => {
     sync: (p, interactive = true) => runSync(p, { interactive }), addNew, wipe, ADD_NEW_HINT, POLICIES, setPolicy,
   };
 })();
+

@@ -1,8 +1,4 @@
-﻿// EasyTierLister - оболочка в одном .exe.
-// Внутри: веб-интерфейс (app/*) и библиотеки WebView2. При запуске всё распаковывается
-// в %LOCALAPPDATA%\TierListApp и открывается в окне на движке WebView2 (уже есть в Windows 10/11).
-// Компилируется встроенным в Windows csc.exe (.NET Framework 4.x, C# 5) - см. build.ps1.
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -14,6 +10,7 @@ using System.Security.Cryptography;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
@@ -31,11 +28,11 @@ namespace TierListApp
         public static string ScriptPath;
         public static int ShotDelay = 2500;
         public static string ShotLang;
-        public static Size ShotSize = new Size(1480, 940); // окно для снимков в тестах
-        public static string ShotUrl;           // --url (только вместе с --shot): открыть другую страницу для самопроверки
-        public static bool Gpu = true;          // аппаратное ускорение (settings.json → "gpu")
-        public static bool GpuArg;              // --gpu on|off задан явно (тесты)
-        public static int WaitPid;              // --wait-pid: дождаться закрытия старого окна при перезапуске
+        public static Size ShotSize = new Size(1480, 940);
+        public static string ShotUrl;
+        public static bool Gpu = true;
+        public static bool GpuArg;
+        public static int WaitPid;
         public static string SettingsPath { get { return Path.Combine(Root, "settings.json"); } }
         public static bool En { get { return System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "ru"; } }
 
@@ -60,7 +57,7 @@ namespace TierListApp
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static int Run(string[] args)
         {
-            ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; // TLS 1.2 для запросов к Google
+            ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
             Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TierListApp");
             DataDir = Path.Combine(Root, "WebView2");
             for (int i = 0; i < args.Length; i++)
@@ -72,7 +69,7 @@ namespace TierListApp
                 else if (args[i] == "--lang" && i + 1 < args.Length) ShotLang = args[++i];
                 else if (args[i] == "--size" && i + 1 < args.Length)
                 {
-                    // размер окна для снимков в тестах: --size 1280x720
+
                     string[] wh = args[++i].Split('x');
                     int w, h;
                     if (wh.Length == 2 && int.TryParse(wh[0], out w) && int.TryParse(wh[1], out h) && w >= 320 && h >= 240) ShotSize = new Size(w, h);
@@ -82,12 +79,12 @@ namespace TierListApp
                 else if (args[i] == "--wait-pid" && i + 1 < args.Length) int.TryParse(args[++i], out WaitPid);
             }
 
-            if (ShotPath != null) Root = DataDir; // тесты не трогают настоящие данные и вход Google
+            if (ShotPath != null) Root = DataDir;
             if (!GpuArg) Gpu = ReadSettings().Gpu;
 
             if (WaitPid > 0)
             {
-                try { Process.GetProcessById(WaitPid).WaitForExit(15000); } catch (Exception) { /* уже закрыт */ }
+                try { Process.GetProcessById(WaitPid).WaitForExit(15000); } catch (Exception) {  }
             }
 
             bool created;
@@ -102,7 +99,6 @@ namespace TierListApp
                 }
             }
 
-            // в режиме теста распаковываем во временную папку, чтобы не мешать открытому приложению
             WebDir = Path.Combine(ShotPath != null ? Path.Combine(DataDir, "_web") : Root, "web");
             string binDir = Path.Combine(ShotPath != null ? DataDir : Root, "bin");
             ExtractResources(WebDir, binDir);
@@ -132,7 +128,7 @@ namespace TierListApp
                     byte[] data = ReadAll(s);
                     if (File.Exists(target) && SameBytes(target, data)) continue;
                     try { File.WriteAllBytes(target, data); }
-                    catch (IOException) { /* файл занят - оставляем прежний */ }
+                    catch (IOException) {  }
                 }
             }
         }
@@ -167,7 +163,7 @@ namespace TierListApp
 
         public static MainForm ActiveForm2;
 
-        public class Settings { public bool Gpu = true; }
+        public class Settings { public bool Gpu = true; public string DownloadDir = null; }
 
         public static Settings ReadSettings()
         {
@@ -179,9 +175,10 @@ namespace TierListApp
                     Dictionary<string, object> d = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(SettingsPath, Encoding.UTF8));
                     object v;
                     if (d != null && d.TryGetValue("gpu", out v) && v is bool) s.Gpu = (bool)v;
+                    if (d != null && d.TryGetValue("downloadDir", out v) && v is string && Path.IsPathRooted((string)v)) s.DownloadDir = (string)v;
                 }
             }
-            catch (Exception) { /* повреждённый файл - значения по умолчанию */ }
+            catch (Exception) {  }
             return s;
         }
 
@@ -189,12 +186,11 @@ namespace TierListApp
         {
             Dictionary<string, object> d = new Dictionary<string, object>();
             d["gpu"] = s.Gpu;
+            if (!string.IsNullOrEmpty(s.DownloadDir)) d["downloadDir"] = s.DownloadDir;
             Directory.CreateDirectory(Root);
             File.WriteAllText(SettingsPath, new JavaScriptSerializer().Serialize(d), new UTF8Encoding(false));
         }
 
-        // Полное удаление: после закрытия окна удаляется папка данных (WebView2, настройки, ключ Google),
-        // а по желанию и сам exe. Пока приложение открыто, эти файлы заняты, поэтому удаляет отдельный процесс.
         public static void WipeAndExit(bool deleteExe)
         {
             Func<string, string> q = s => "'" + s.Replace("'", "''") + "'";
@@ -216,7 +212,6 @@ namespace TierListApp
             CloseMain();
         }
 
-        // Закрыть главное окно из потока моста (или выйти, если окна уже нет)
         private static void CloseMain()
         {
             MainForm f = ActiveForm2;
@@ -279,9 +274,9 @@ namespace TierListApp
             int on = 1;
             try
             {
-                DwmSetWindowAttribute(Handle, 20, ref on, 4);   // тёмный заголовок окна
+                DwmSetWindowAttribute(Handle, 20, ref on, 4);
                 int round = 2;
-                DwmSetWindowAttribute(Handle, 33, ref round, 4); // скруглённые углы Windows 11
+                DwmSetWindowAttribute(Handle, 33, ref round, 4);
             }
             catch (Exception) { }
         }
@@ -290,7 +285,7 @@ namespace TierListApp
         {
             try
             {
-                // Аппаратное ускорение: по умолчанию включено; выключается в настройках приложения
+
                 Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions opts = new Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions();
                 if (!Program.Gpu) opts.AdditionalBrowserArguments = "--disable-gpu --disable-gpu-compositing";
                 Exception last = null;
@@ -306,7 +301,7 @@ namespace TierListApp
                     }
                     catch (Exception ex2)
                     {
-                        // после перезапуска старый процесс браузера может ещё закрываться
+
                         last = ex2;
                     }
                     if (web.CoreWebView2 != null) break;
@@ -333,18 +328,18 @@ namespace TierListApp
 
             Microsoft.Web.WebView2.Core.CoreWebView2 core = web.CoreWebView2;
             Program.ActiveForm2 = this;
-            // Интерфейс лежит локально - дисковый кэш не нужен и мешает обновлениям (данные IndexedDB не трогаются)
+
             try { await core.Profile.ClearBrowsingDataAsync(Microsoft.Web.WebView2.Core.CoreWebView2BrowsingDataKinds.DiskCache); }
             catch (Exception) { }
             core.SetVirtualHostNameToFolderMapping(Program.Host, Program.WebDir,
                 Microsoft.Web.WebView2.Core.CoreWebView2HostResourceAccessKind.Allow);
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.AreDevToolsEnabled = true;
-            core.Settings.IsZoomControlEnabled = false; // масштабом управляет интерфейс (настройка «Масштаб»)
+            core.Settings.IsZoomControlEnabled = false;
 
             core.NewWindowRequested += delegate (object s, Microsoft.Web.WebView2.Core.CoreWebView2NewWindowRequestedEventArgs a)
             {
-                // новые окна не открываем внутри приложения: всё уходит в обычный браузер
+
                 a.Handled = true;
                 Program.OpenExternal(a.Uri);
             };
@@ -367,7 +362,6 @@ namespace TierListApp
             else core.Navigate("https://" + Program.Host + "/index.html" + (query.Count > 0 ? "?" + string.Join("&", query) : ""));
         }
 
-        // Мост для интерфейса: работа с папкой хранилища на диске
         private async void OnWebMessage(object sender, Microsoft.Web.WebView2.Core.CoreWebView2WebMessageReceivedEventArgs e)
         {
             if (!e.Source.StartsWith("https://" + Program.Host + "/", StringComparison.OrdinalIgnoreCase)) return;
@@ -405,14 +399,12 @@ namespace TierListApp
             if (web != null) web.ZoomFactor = Math.Max(0.5, Math.Min(2.0, z));
         }
 
-        // Вернуть окно на передний план после входа в браузере
         public void BringToFront2()
         {
             if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
             TopMost = true; Activate(); TopMost = false;
         }
 
-        // Режим самопроверки: --shot out.png [--script test.js] [--data dir]
         private async void OnShotNavigationCompleted(object sender, Microsoft.Web.WebView2.Core.CoreWebView2NavigationCompletedEventArgs e)
         {
             if (shotDone) return;
@@ -468,26 +460,24 @@ namespace TierListApp
         private static string PathArg(Dictionary<string, object> a)
         {
             string p = Str(a, "path");
-            if (string.IsNullOrEmpty(p) || !Path.IsPathRooted(p)) throw new ArgumentException("Нужен полный путь");
+            if (string.IsNullOrEmpty(p) || !Path.IsPathRooted(p)) throw new ArgumentException("A full path is required");
             return Path.GetFullPath(p);
         }
 
-        // Файлы, с которыми интерфейсу можно работать: состояние и картинки в папке images.
-        // Даже если в интерфейс попадёт чужой код, читать и писать другие файлы через мост он не сможет.
         private static readonly System.Text.RegularExpressions.Regex ImageName =
             new System.Text.RegularExpressions.Regex(@"^img_[A-Za-z0-9_-]{1,64}\.(webp|jpg|jpeg|png|gif|svg|avif|bin)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
         private static string StateFileArg(Dictionary<string, object> a)
         {
             string p = PathArg(a);
-            if (!string.Equals(Path.GetFileName(p), "tierlists-state.json", StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("Недопустимый файл");
+            if (!string.Equals(Path.GetFileName(p), "tierlists-state.json", StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("Invalid file");
             return p;
         }
 
         private static string ImagesDirArg(Dictionary<string, object> a)
         {
             string p = PathArg(a);
-            if (!string.Equals(Path.GetFileName(p.TrimEnd('\\')), "images", StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("Недопустимая папка");
+            if (!string.Equals(Path.GetFileName(p.TrimEnd('\\')), "images", StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("Invalid folder");
             return p;
         }
 
@@ -495,7 +485,7 @@ namespace TierListApp
         {
             string p = PathArg(a);
             string dir = Path.GetFileName(Path.GetDirectoryName(p) ?? "");
-            if (!string.Equals(dir, "images", StringComparison.OrdinalIgnoreCase) || !ImageName.IsMatch(Path.GetFileName(p))) throw new ArgumentException("Недопустимый файл");
+            if (!string.Equals(dir, "images", StringComparison.OrdinalIgnoreCase) || !ImageName.IsMatch(Path.GetFileName(p))) throw new ArgumentException("Invalid file");
             return p;
         }
 
@@ -548,8 +538,51 @@ namespace TierListApp
                     WriteAtomic(p, Convert.FromBase64String(Str(a, "data") ?? ""));
                     return true;
                 }
+
+                case "pickDownloadDir":
+                {
+                    Program.Settings st = Program.ReadSettings();
+                    string picked = FolderPicker.Pick(owner, st.DownloadDir, Str(a, "title") ?? "Where to save images and files");
+                    if (string.IsNullOrEmpty(picked)) return st.DownloadDir;
+                    st.DownloadDir = picked;
+                    Program.WriteSettings(st);
+                    return picked;
+                }
+                case "clearDownloadDir":
+                {
+                    Program.Settings st = Program.ReadSettings();
+                    st.DownloadDir = null;
+                    Program.WriteSettings(st);
+                    return true;
+                }
+                case "saveDownload":
+                {
+                    string dir = Program.ReadSettings().DownloadDir;
+                    if (string.IsNullOrEmpty(dir)) return null;
+                    Directory.CreateDirectory(dir);
+                    string name = Path.GetFileName(Str(a, "name") ?? "");
+                    foreach (char ch in Path.GetInvalidFileNameChars()) name = name.Replace(ch, '_');
+                    name = name.Trim().TrimStart('.');
+                    if (name.Length == 0) name = "EasyTierLister";
+                    if (name.Length > 120) name = name.Substring(0, 120);
+                    string stem = Path.GetFileNameWithoutExtension(name), ext = Path.GetExtension(name);
+                    string target = Path.Combine(dir, name);
+                    for (int i = 2; File.Exists(target); i++) target = Path.Combine(dir, stem + " (" + i + ")" + ext);
+                    File.WriteAllBytes(target, Convert.FromBase64String(Str(a, "data") ?? ""));
+                    return target;
+                }
+                case "showDownload":
+                {
+
+                    string dir = Program.ReadSettings().DownloadDir;
+                    string p = PathArg(a);
+                    if (!string.IsNullOrEmpty(dir) && File.Exists(p) && p.StartsWith(Path.GetFullPath(dir).TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
+                        Process.Start("explorer.exe", "/select,\"" + p + "\"");
+                    else if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir)) Process.Start("explorer.exe", "\"" + dir + "\"");
+                    return true;
+                }
                 case "pickFolder":
-                    return FolderPicker.Pick(owner, Str(a, "initial"), Str(a, "title") ?? "Выберите папку для тирлистов");
+                    return FolderPicker.Pick(owner, Str(a, "initial"), Str(a, "title") ?? "Choose a folder for your tier lists");
                 case "openFolder":
                 {
                     string p = PathArg(a);
@@ -562,6 +595,7 @@ namespace TierListApp
                     r["gpu"] = Program.Gpu;
                     r["gpuSaved"] = Program.ReadSettings().Gpu;
                     r["dataDir"] = Program.Root;
+                    r["downloadDir"] = Program.ReadSettings().DownloadDir;
                     return r;
                 }
                 case "setNative":
@@ -582,6 +616,8 @@ namespace TierListApp
                     if (f != null && a.TryGetValue("value", out v) && v != null) f.SetZoom(Convert.ToDouble(v, System.Globalization.CultureInfo.InvariantCulture));
                     return true;
                 }
+                case "spotifyMeta":
+                    return LinkMeta.Spotify(Str(a, "url"));
                 case "googleStatus":
                     return GoogleAuth.Status();
                 case "googleConfig":
@@ -590,13 +626,13 @@ namespace TierListApp
                 case "googleSignIn":
                     return GoogleAuth.SignIn(owner as MainForm, Str(a, "lang"));
                 case "googleToken":
-                    // force: Диск ответил 401, ключ из памяти уже не годится
+
                     return GoogleAuth.GetToken(Flag(a, "force"));
                 case "googleSignOut":
                     return GoogleAuth.SignOut();
                 case "removeAppFiles":
                 {
-                    // удалить из папки синхронизации только файлы приложения
+
                     string p = PathArg(a);
                     if (!Directory.Exists(p)) return true;
                     foreach (string n in new[] { "tierlists-state.json", "tierlists-state.json.tmp" })
@@ -612,12 +648,12 @@ namespace TierListApp
                 case "wipeAndExit":
                 {
                     bool exe = Flag(a, "exe");
-                    if (Program.ShotPath != null) return "test"; // в тестах ничего не удаляем
+                    if (Program.ShotPath != null) return "test";
                     Program.WipeAndExit(exe);
                     return true;
                 }
                 default:
-                    throw new ArgumentException("Неизвестная команда: " + cmd);
+                    throw new ArgumentException("Unknown command: " + cmd);
             }
         }
 
@@ -649,27 +685,26 @@ namespace TierListApp
             };
             string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
-            // Google Диск для компьютера: виртуальный диск с папкой «Мой диск»
             foreach (DriveInfo d in DriveInfo.GetDrives())
             {
                 try
                 {
                     if (d.DriveType != DriveType.Fixed || !d.IsReady) continue;
-                    add("gdrive", "Google Диск", Path.Combine(d.RootDirectory.FullName, "Мой диск"));
-                    add("gdrive", "Google Диск", Path.Combine(d.RootDirectory.FullName, "My Drive"));
+                    add("gdrive", "Google Drive", Path.Combine(d.RootDirectory.FullName, "Мой диск"));
+                    add("gdrive", "Google Drive", Path.Combine(d.RootDirectory.FullName, "My Drive"));
                 }
                 catch (Exception) { }
             }
-            add("gdrive", "Google Диск", Path.Combine(home, "Google Drive", "My Drive"));
-            add("gdrive", "Google Диск", Path.Combine(home, "Google Drive"));
-            add("gdrive", "Google Диск", Path.Combine(home, "My Drive"));
+            add("gdrive", "Google Drive", Path.Combine(home, "Google Drive", "My Drive"));
+            add("gdrive", "Google Drive", Path.Combine(home, "Google Drive"));
+            add("gdrive", "Google Drive", Path.Combine(home, "My Drive"));
 
             add("onedrive", "OneDrive", Environment.GetEnvironmentVariable("OneDriveConsumer"));
-            add("onedrive", "OneDrive (работа)", Environment.GetEnvironmentVariable("OneDriveCommercial"));
+            add("onedrive", "OneDrive (work)", Environment.GetEnvironmentVariable("OneDriveCommercial"));
             add("onedrive", "OneDrive", Environment.GetEnvironmentVariable("OneDrive"));
 
-            add("yandex", "Яндекс Диск", Path.Combine(home, "YandexDisk"));
-            add("yandex", "Яндекс Диск", Path.Combine(home, "Яндекс.Диск"));
+            add("yandex", "Yandex Disk", Path.Combine(home, "YandexDisk"));
+            add("yandex", "Yandex Disk", Path.Combine(home, "Яндекс.Диск"));
 
             string dropbox = Path.Combine(home, "Dropbox");
             try
@@ -684,13 +719,51 @@ namespace TierListApp
             catch (Exception) { }
             add("dropbox", "Dropbox", dropbox);
             add("icloud", "iCloud Drive", Path.Combine(home, "iCloudDrive"));
-            add("mailru", "Облако Mail", Path.Combine(home, "Облако Mail.Ru"));
+            add("mailru", "Mail.ru Cloud", Path.Combine(home, "Облако Mail.Ru"));
             return list;
         }
     }
 
-    // Вход через Google для десктопа: системный браузер + приём кода на 127.0.0.1 + PKCE.
-    // Ключ обновления хранится зашифрованным (DPAPI, только для текущего пользователя Windows).
+    internal static class LinkMeta
+    {
+        private static readonly Regex SpotifyUrl = new Regex(@"^https://open\.spotify\.com/(?:intl-[a-z]{2}(?:-[a-z]{2})?/)?(track|album|episode|show|playlist|artist)/([A-Za-z0-9]{10,40})", RegexOptions.IgnoreCase);
+
+        public static async Task<object> Spotify(string url)
+        {
+            Match m = SpotifyUrl.Match(url ?? "");
+            if (!m.Success) throw new InvalidOperationException("Not a Spotify link");
+            string page = "https://open.spotify.com/" + m.Groups[1].Value.ToLowerInvariant() + "/" + m.Groups[2].Value;
+            Dictionary<string, object> r = new Dictionary<string, object>();
+            string html;
+            using (WebClient wc = new WebClient())
+            {
+                wc.Encoding = Encoding.UTF8;
+                wc.Headers[HttpRequestHeader.UserAgent] = "Mozilla/5.0 (compatible; EasyTierLister)";
+                wc.Headers[HttpRequestHeader.AcceptLanguage] = "en";
+                try { html = await wc.DownloadStringTaskAsync(page); }
+                catch (WebException ex)
+                {
+
+                    HttpWebResponse resp = ex.Response as HttpWebResponse;
+                    r["status"] = resp != null ? (int)resp.StatusCode : 0;
+                    return r;
+                }
+            }
+            r["status"] = 200;
+            r["title"] = Meta(html, "og:title");
+            r["description"] = Meta(html, "og:description");
+            r["image"] = Meta(html, "og:image");
+            r["date"] = Meta(html, "music:release_date");
+            return r;
+        }
+
+        private static string Meta(string html, string name)
+        {
+            Match m = Regex.Match(html, "<meta[^>]+(?:property|name)=\"" + Regex.Escape(name) + "\"[^>]*?content=\"([^\"]*)\"", RegexOptions.IgnoreCase);
+            return m.Success ? WebUtility.HtmlDecode(m.Groups[1].Value) : "";
+        }
+    }
+
     internal static class GoogleAuth
     {
         private const string Scope = "openid email https://www.googleapis.com/auth/drive.file";
@@ -709,7 +782,6 @@ namespace TierListApp
             return s;
         }
 
-        // Понимает и файл, скачанный из Google Cloud ({"installed":{...}}), и простой {"client_id","client_secret"}
         private static bool ParseConfig(string json, out string id, out string secret)
         {
             id = null; secret = null;
@@ -755,7 +827,7 @@ namespace TierListApp
         public static void SaveConfig(string json)
         {
             string id, secret;
-            if (!ParseConfig(json, out id, out secret)) throw new ArgumentException("В файле нет client_id. Скачайте JSON клиента типа «Desktop app».");
+            if (!ParseConfig(json, out id, out secret)) throw new ArgumentException("The file has no client_id. Download the JSON of a “Desktop app” client.");
             Directory.CreateDirectory(Program.Root);
             File.WriteAllText(ConfigFile, json, Encoding.UTF8);
             clientId = id; clientSecret = secret;
@@ -834,6 +906,12 @@ namespace TierListApp
                 case "ru": return new[] { "Готово!", "Вход выполнен. Можно закрыть вкладку и вернуться в EasyTierLister." };
                 case "uk": return new[] { "Готово!", "Вхід виконано. Можна закрити вкладку й повернутися в EasyTierLister." };
                 case "kk": return new[] { "Дайын!", "Кіру орындалды. Қойындыны жауып, EasyTierLister-ге оралуға болады." };
+                case "pl": return new[] { "Gotowe!", "Zalogowano. Możesz zamknąć tę kartę i wrócić do EasyTierLister." };
+                case "de": return new[] { "Fertig!", "Du bist angemeldet. Du kannst diesen Tab schließen und zu EasyTierLister zurückkehren." };
+                case "et": return new[] { "Valmis!", "Oled sisse logitud. Võid selle vahekaardi sulgeda ja EasyTierListerisse naasta." };
+                case "sr": return new[] { "Готово!", "Пријављен си. Можеш да затвориш ову картицу и вратиш се у EasyTierLister." };
+                case "cs": return new[] { "Hotovo!", "Jsi přihlášen. Můžeš zavřít tuto kartu a vrátit se do EasyTierLister." };
+                case "ko": return new[] { "완료!", "로그인했어요. 이 탭을 닫고 EasyTierLister로 돌아가세요." };
                 default: return new[] { "Done!", "You are signed in. You can close this tab and return to EasyTierLister." };
             }
         }
@@ -849,6 +927,12 @@ namespace TierListApp
                 case "ru": return new[] { "Вход отменён", "Вернитесь в EasyTierLister и попробуйте ещё раз." };
                 case "uk": return new[] { "Вхід скасовано", "Поверніться в EasyTierLister і спробуйте ще раз." };
                 case "kk": return new[] { "Кіру тоқтатылды", "EasyTierLister-ге оралып, қайталап көріңіз." };
+                case "pl": return new[] { "Logowanie anulowane", "Wróć do EasyTierLister i spróbuj ponownie." };
+                case "de": return new[] { "Anmeldung abgebrochen", "Kehre zu EasyTierLister zurück und versuche es noch einmal." };
+                case "et": return new[] { "Sisselogimine katkestatud", "Naase EasyTierListerisse ja proovi uuesti." };
+                case "sr": return new[] { "Пријава је отказана", "Врати се у EasyTierLister и покушај поново." };
+                case "cs": return new[] { "Přihlášení zrušeno", "Vrať se do EasyTierLister a zkus to znovu." };
+                case "ko": return new[] { "로그인이 취소됐어요", "EasyTierLister로 돌아가서 다시 해 보세요." };
                 default: return new[] { "Sign-in cancelled", "Return to EasyTierLister and try again." };
             }
         }
@@ -856,7 +940,7 @@ namespace TierListApp
         public static async Task<object> SignIn(MainForm owner, string lang)
         {
             Load();
-            if (string.IsNullOrEmpty(clientId)) throw new InvalidOperationException("Не задан ключ приложения Google (client_id).");
+            if (string.IsNullOrEmpty(clientId)) throw new InvalidOperationException("The Google app key (client_id) is not set.");
             string verifier = RandomString(48);
             string challenge;
             using (SHA256 sha = SHA256.Create()) challenge = B64Url(sha.ComputeHash(Encoding.ASCII.GetBytes(verifier)));
@@ -877,7 +961,7 @@ namespace TierListApp
                 Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
 
                 DateTime deadline = DateTime.UtcNow.AddMinutes(5);
-                const string TooLong = "Вход не завершён за 5 минут. Попробуйте ещё раз.";
+                const string TooLong = "Sign-in was not completed within 5 minutes. Please try again.";
                 while (code == null && err == null)
                 {
                     TimeSpan left = deadline - DateTime.UtcNow;
@@ -887,12 +971,12 @@ namespace TierListApp
                     using (TcpClient c = accept.Result)
                     {
                         NetworkStream ns = c.GetStream();
-                        string line = await ReadRequestLine(ns);   // браузеры иногда открывают «пустые» соединения - их пропускаем
+                        string line = await ReadRequestLine(ns);
                         if (line == null || !line.StartsWith("GET ")) continue;
                         string path = line.Split(' ')[1];
                         int qi = path.IndexOf('?');
                         Dictionary<string, string> q = ParseQuery(qi < 0 ? "" : path.Substring(qi));
-                        // ответ принимаем только с нашим state: чужой запрос на этот порт не может ни войти, ни отменить вход
+
                         if (q.ContainsKey("state") && q["state"] == state)
                         {
                             if (q.ContainsKey("error")) err = q["error"];
@@ -907,13 +991,13 @@ namespace TierListApp
             }
             finally { listener.Stop(); }
             if (owner != null) owner.BringToFront2();
-            if (err != null) throw new InvalidOperationException(err == "access_denied" ? "Вход отменён." : "Ошибка входа: " + err);
+            if (err != null) throw new InvalidOperationException(err == "access_denied" ? "Sign-in cancelled." : "Sign-in error: " + err);
 
             Dictionary<string, object> tok = await TokenRequest(new Dictionary<string, string> {
                 { "code", code }, { "client_id", clientId }, { "redirect_uri", redirect },
                 { "grant_type", "authorization_code" }, { "code_verifier", verifier } });
-            if (!tok.ContainsKey("refresh_token")) throw new InvalidOperationException("Google не выдал ключ обновления. Попробуйте войти ещё раз.");
-            // Google может выдать вход без доступа к Диску, если на странице согласия не отмечена галочка про файлы Диска
+            if (!tok.ContainsKey("refresh_token")) throw new InvalidOperationException("Google did not return a refresh token. Please sign in again.");
+
             string granted = tok.ContainsKey("scope") && tok["scope"] != null ? tok["scope"].ToString() : "";
             if (granted.IndexOf("drive.file", StringComparison.Ordinal) < 0)
             {
@@ -927,7 +1011,7 @@ namespace TierListApp
             return Status();
         }
 
-        public const string NoDriveMessage = "Google не дал доступ к Диску. Войдите ещё раз и на странице Google отметьте все галочки, включая доступ к файлам Google Диска.";
+        public const string NoDriveMessage = "Google did not grant access to Drive. Sign in again and tick every checkbox on the Google page, including access to Google Drive files.";
 
         private static async Task RevokeQuiet(string token)
         {
@@ -977,7 +1061,6 @@ namespace TierListApp
             return Status();
         }
 
-        // Забыть вход на этом компьютере (ключи в памяти и файл с ключом)
         private static void ClearLocal()
         {
             refreshToken = null; accessToken = null; email = null; accessExp = DateTime.MinValue;
@@ -1039,7 +1122,7 @@ namespace TierListApp
                 try { text = await wc.UploadStringTaskAsync("https://oauth2.googleapis.com/token", body.ToString()); }
                 catch (WebException ex)
                 {
-                    if (ex.Response == null) throw new InvalidOperationException("Нет связи с Google: " + ex.Message);
+                    if (ex.Response == null) throw new InvalidOperationException("No connection to Google: " + ex.Message);
                     using (StreamReader r = new StreamReader(ex.Response.GetResponseStream(), Encoding.UTF8)) failure = r.ReadToEnd();
                 }
             }
@@ -1059,7 +1142,6 @@ namespace TierListApp
         }
     }
 
-    // Современный диалог выбора папки Windows (IFileOpenDialog), с запасным вариантом FolderBrowserDialog
     internal static class FolderPicker
     {
         [ComImport, Guid("DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7")]
@@ -1112,9 +1194,9 @@ namespace TierListApp
             try
             {
                 IFileDialog dlg = (IFileDialog)new FileOpenDialogRCW();
-                dlg.SetOptions(0x20 | 0x40 | 0x800); // PICKFOLDERS | FORCEFILESYSTEM | PATHMUSTEXIST
+                dlg.SetOptions(0x20 | 0x40 | 0x800);
                 dlg.SetTitle(title);
-                dlg.SetOkButtonLabel("Выбрать папку");
+                dlg.SetOkButtonLabel("Choose folder");
                 if (!string.IsNullOrEmpty(initial) && Directory.Exists(initial))
                 {
                     IShellItem start;
@@ -1126,7 +1208,7 @@ namespace TierListApp
                 IShellItem item;
                 dlg.GetResult(out item);
                 string path;
-                item.GetDisplayName(0x80058000, out path); // SIGDN_FILESYSPATH
+                item.GetDisplayName(0x80058000, out path);
                 return path;
             }
             catch (Exception)
@@ -1142,3 +1224,4 @@ namespace TierListApp
         }
     }
 }
+

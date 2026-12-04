@@ -1,12 +1,12 @@
 'use strict';
-/* UI-примитивы: модальные окна, подтверждение, выбор, ввод, меню, тосты, всплывающая подсказка. */
+
 const UI = (() => {
   const { h } = U;
   const stack = [];
   let openMenu = null;
 
   function modal({ title, body, footer, wide, cls, onClose }) {
-    // ov-small: маленькое окно по центру; ov-full: на узком телефоне окно на весь экран
+
     const overlay = h('div', { class: 'overlay ' + (/\bsmall\b/.test(cls || '') ? 'ov-small' : 'ov-full') });
     const box = h('div', { class: 'modal' + (wide ? ' wide' : '') + (cls ? ' ' + cls : ''), role: 'dialog', 'aria-modal': 'true' });
     const m = { overlay, box, onPasteImage: null, onKey: null, closed: false };
@@ -16,7 +16,7 @@ const UI = (() => {
       const i = stack.indexOf(m);
       if (i >= 0) stack.splice(i, 1);
       if (onClose) onClose();
-      // плавное закрытие: сначала анимация, потом удаление из DOM
+
       const motion = U.motion();
       if (motion === 'off') { overlay.remove(); return; }
       overlay.classList.add('closing');
@@ -26,7 +26,7 @@ const UI = (() => {
     if (title != null) {
       box.appendChild(h('div', { class: 'modal-head' },
         h('h2', null, title),
-        h('button', { class: 'icon-btn', title: 'Закрыть (Esc)', onClick: m.close }, '✕')));
+        h('button', { class: 'icon-btn', title: 'Close (Esc)', onClick: m.close }, '✕')));
     }
     m.body = h('div', { class: 'modal-body' }, body);
     box.appendChild(m.body);
@@ -44,8 +44,7 @@ const UI = (() => {
   const top = () => stack[stack.length - 1] || null;
   const closeAll = () => { while (stack.length) stack[stack.length - 1].close(); };
 
-  // cancel: null - окно-уведомление с одной кнопкой
-  function confirm(text, { ok = 'OK', cancel = 'Отмена', danger = false, title = 'Подтверждение' } = {}) {
+  function confirm(text, { ok = 'OK', cancel = 'Cancel', danger = false, title = 'Confirmation' } = {}) {
     return new Promise(res => {
       let done = false;
       const fin = v => { if (done) return; done = true; m.close(); res(v); };
@@ -60,9 +59,7 @@ const UI = (() => {
     });
   }
 
-  // options: [{label, value, cls, hint}]; check: {label, checked} - галочка под вариантами,
-  // тогда результат - { value, checked } (или null, если окно закрыли)
-  function choose(text, options, { title = 'Выберите действие', check = null } = {}) {
+  function choose(text, options, { title = 'Choose an action', check = null } = {}) {
     return new Promise(res => {
       let done = false;
       const box = check ? h('input', { type: 'checkbox', checked: !!check.checked }) : null;
@@ -78,7 +75,7 @@ const UI = (() => {
     });
   }
 
-  function prompt(text, value = '', { title = 'Ввод', ok = 'OK', placeholder = '' } = {}) {
+  function prompt(text, value = '', { title = 'Input', ok = 'OK', placeholder = '' } = {}) {
     return new Promise(res => {
       let done = false;
       const inp = h('input', { class: 'input', value, placeholder });
@@ -87,14 +84,13 @@ const UI = (() => {
       const m = modal({
         title, cls: 'small',
         body: [text ? h('p', { class: 'confirm-text' }, text) : null, inp],
-        footer: [h('button', { class: 'btn', onClick: () => fin(null) }, 'Отмена'), h('button', { class: 'btn primary', onClick: () => fin(inp.value) }, ok)],
+        footer: [h('button', { class: 'btn', onClick: () => fin(null) }, 'Cancel'), h('button', { class: 'btn primary', onClick: () => fin(inp.value) }, ok)],
         onClose: () => { if (!done) { done = true; res(null); } },
       });
       setTimeout(() => { inp.focus(); inp.select(); }, 0);
     });
   }
 
-  // items: [{label, icon, onClick, danger, disabled} | 'sep' | {el: Node}]
   function menu(anchor, items, { align = 'left' } = {}) {
     closeMenu();
     const el = h('div', { class: 'menu', role: 'menu' }, items.map(it => {
@@ -138,11 +134,20 @@ const UI = (() => {
     setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 300); }, action ? Math.max(timeout, 6000) : timeout);
   }
 
-  // Браузер разрешает некоторое (поделиться, открыть ссылку) только сразу по нажатию.
-  // Если подготовка заняла время, просим нажать ещё раз - кнопкой в уведомлении.
+  function progress(msg) {
+    const root = document.getElementById('toast-root');
+    const text = h('span', null, msg);
+    const el = h('div', { class: 'toast progress' }, h('span', { class: 'spin' }), text);
+    root.appendChild(el);
+    requestAnimationFrame(() => el.classList.add('show'));
+    return {
+      set: m => { text.textContent = I18n.tr(m); },
+      done: () => { el.classList.remove('show'); setTimeout(() => el.remove(), 300); },
+    };
+  }
+
   function gesture(msg, label, fn) { toast(msg, { timeout: 15000, action: { label, fn } }); }
 
-  /* всплывающая подсказка у карточки */
   let tipEl = null, tipTimer = null;
   function showTip(anchor, content) {
     clearTimeout(tipTimer);
@@ -162,10 +167,12 @@ const UI = (() => {
 
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
-    if (openMenu) { closeMenu(); e.preventDefault(); return; }
+
+    if (openMenu) { closeMenu(); e.preventDefault(); e.stopImmediatePropagation(); return; }
     const t = top();
-    if (t) { e.preventDefault(); t.close(); }
+    if (t) { e.preventDefault(); e.stopImmediatePropagation(); t.close(); }
   });
 
-  return { modal, top, closeAll, confirm, choose, prompt, menu, closeMenu, toast, gesture, showTip, hideTip, isMenuOpen: () => !!openMenu };
+  return { modal, top, closeAll, confirm, choose, prompt, menu, closeMenu, toast, progress, gesture, showTip, hideTip, isMenuOpen: () => !!openMenu };
 })();
+

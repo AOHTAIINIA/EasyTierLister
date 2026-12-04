@@ -1,7 +1,4 @@
-﻿# Сборка «EasyTierLister.exe»: одного файла со всем приложением внутри.
-# Нужен только встроенный в Windows компилятор C# (.NET Framework 4.x). Ничего ставить не нужно.
-# Запуск:  powershell -ExecutionPolicy Bypass -File launcher\build.ps1
-param([string]$SdkSource = '')
+﻿param([string]$SdkSource = '')
 
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
@@ -11,9 +8,8 @@ $sdk = Join-Path $here 'sdk'
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $fw = Split-Path $csc -Parent
 
-# 1. Библиотеки WebView2 SDK (Microsoft.Web.WebView2 из NuGet)
 New-Item -ItemType Directory -Force $sdk | Out-Null
-# три файла из распакованного пакета Microsoft.Web.WebView2
+
 function Copy-Sdk($pkg) {
   foreach ($f in 'lib\net462\Microsoft.Web.WebView2.Core.dll', 'lib\net462\Microsoft.Web.WebView2.WinForms.dll', 'runtimes\win-x64\native\WebView2Loader.dll') {
     Copy-Item (Join-Path $pkg $f) $sdk -Force
@@ -22,15 +18,15 @@ function Copy-Sdk($pkg) {
 if ($SdkSource) { Copy-Sdk $SdkSource }
 $need = 'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll', 'WebView2Loader.dll'
 if (@($need | Where-Object { -not (Test-Path (Join-Path $sdk $_)) }).Count) {
-  # SDK нет рядом: скачиваем пакет Microsoft.Web.WebView2 с NuGet (один раз)
+
   $ver = '1.0.4314.35'
   $tmp = Join-Path ([IO.Path]::GetTempPath()) "webview2-$ver"
   $zip = "$tmp.zip"
-  Write-Host "Скачиваю WebView2 SDK $ver с nuget.org..."
+  Write-Host "Downloading WebView2 SDK $ver from nuget.org..."
   [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
   Invoke-WebRequest "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/$ver" -OutFile $zip -UseBasicParsing
-  # проверка, что скачан именно официальный пакет (хэш закреплён для этой версии)
-  if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne '90778DEB1B77E36292828B4B5833C9255C27533F40E0DDD55891AE718944EDC4') { Remove-Item $zip -Force; throw 'Хэш пакета WebView2 не совпал, сборка остановлена' }
+
+  if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne '90778DEB1B77E36292828B4B5833C9255C27533F40E0DDD55891AE718944EDC4') { Remove-Item $zip -Force; throw 'WebView2 package hash mismatch, build stopped' }
   if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
   Add-Type -AssemblyName System.IO.Compression.FileSystem
   [IO.Compression.ZipFile]::ExtractToDirectory($zip, $tmp)
@@ -38,9 +34,6 @@ if (@($need | Where-Object { -not (Test-Path (Join-Path $sdk $_)) }).Count) {
   Remove-Item $tmp, $zip -Recurse -Force
 }
 
-# 2. Иконка: чёрная плитка (радиус 18/64) и три полосы тиров
-#    толщиной 6.5 с круглыми концами поверх бледных «дорожек», S полная, A и B короче.
-#    Геометрия в единицах 64×64, та же, что у знака в app/index.html.
 $ico = Join-Path $here 'icon.ico'
 $previewPng = Join-Path $here 'icon-256.png'
 if (-not (Test-Path $ico)) {
@@ -57,9 +50,9 @@ if (-not (Test-Path $ico)) {
     $pen.StartCap = 'Round'; $pen.EndCap = 'Round'
     return $pen
   }
-  $ink = [System.Drawing.Color]::FromArgb(244, 244, 245)          # белые полосы
-  $track = [System.Drawing.Color]::FromArgb(46, 244, 244, 245)    # бледные «дорожки» под полосами
-  $rows = @(@(21, 47), @(32, 38), @(43, 27))                  # y, конец заполненной полосы (начало x=17, дорожка до 47)
+  $ink = [System.Drawing.Color]::FromArgb(244, 244, 245)
+  $track = [System.Drawing.Color]::FromArgb(46, 244, 244, 245)
+  $rows = @(@(21, 47), @(32, 38), @(43, 27))
   $pngs = @()
   foreach ($s in 256, 128, 64, 48, 32, 24, 16) {
     $bmp = New-Object System.Drawing.Bitmap $s, $s
@@ -67,9 +60,9 @@ if (-not (Test-Path $ico)) {
     $g.SmoothingMode = 'AntiAlias'; $g.PixelOffsetMode = 'HighQuality'
     $g.Clear([System.Drawing.Color]::Transparent)
     $k = $s / 64.0
-    # плитка на всю площадь; на мелких размерах чуть толще штрих для чёткости
+
     $tilePath = New-RoundRect 0 0 ($s - 1) ($s - 1) (18 * $k)
-    $g.FillPath((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(17, 17, 19))), $tilePath)   # чёрная плитка
+    $g.FillPath((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(17, 17, 19))), $tilePath)
     $sw = 6.5 * $k; if ($s -le 24) { $sw = [Math]::Max($sw, 2.2) }
     if ($s -ge 32) {
       $tp = New-Pen $track $sw
@@ -97,14 +90,13 @@ if (-not (Test-Path $ico)) {
   [IO.File]::WriteAllBytes($ico, $out.ToArray())
 }
 
-# 3. Ресурсы: веб-интерфейс + управляемые библиотеки + нативный загрузчик
 $rsp = New-Object System.Collections.Generic.List[string]
 $assets = @(Get-ChildItem (Join-Path $appDir 'css'), (Join-Path $appDir 'js') -Recurse -File)
 foreach ($f in $assets) {
   $rel = $f.FullName.Substring($appDir.Length + 1).Replace('\', '/')
   $rsp.Add("/resource:`"$($f.FullName)`",web/$rel")
 }
-# index.html с меткой версии у css/js (?v=хэш), чтобы после обновления никогда не показывалась старая версия из кэша
+
 $sha = [System.Security.Cryptography.SHA256]::Create()
 $all = New-Object System.IO.MemoryStream
 foreach ($f in $assets) { $b = [IO.File]::ReadAllBytes($f.FullName); $all.Write($b, 0, $b.Length) }
@@ -116,7 +108,7 @@ $html = [regex]::Replace($html, '((?:src|href)="(?:css|js)/[^"?]+)"', ('$1?v=' +
 $stamped = Join-Path $objDir 'index.html'
 [IO.File]::WriteAllText($stamped, $html, (New-Object System.Text.UTF8Encoding $false))
 $rsp.Add("/resource:`"$stamped`",web/index.html")
-Write-Host "Версия интерфейса: $ver"
+Write-Host "UI version: $ver"
 $rsp.Add("/resource:`"$(Join-Path $sdk 'Microsoft.Web.WebView2.Core.dll')`",lib/Microsoft.Web.WebView2.Core.dll")
 $rsp.Add("/resource:`"$(Join-Path $sdk 'Microsoft.Web.WebView2.WinForms.dll')`",lib/Microsoft.Web.WebView2.WinForms.dll")
 $rsp.Add("/resource:`"$(Join-Path $sdk 'WebView2Loader.dll')`",native/WebView2Loader.dll")
@@ -126,9 +118,9 @@ $rsp.Add("/r:System.Windows.Forms.dll")
 $rsp.Add("/r:System.Drawing.dll")
 $rsp.Add("/r:`"$(Join-Path $fw 'System.Web.Extensions.dll')`"")
 $rsp.Add("/r:System.Security.dll")
-# Ключ приложения Google (JSON клиента «Desktop app» из Google Cloud), если положить его рядом, он вошьётся в exe
+
 $gcfg = Join-Path $here 'google-client.json'
-if (Test-Path $gcfg) { $rsp.Add("/resource:`"$gcfg`",config/google-client.json"); Write-Host 'Ключ Google: вшит в exe' -ForegroundColor Cyan }
+if (Test-Path $gcfg) { $rsp.Add("/resource:`"$gcfg`",config/google-client.json"); Write-Host 'Google key: embedded in the exe' -ForegroundColor Cyan }
 $rsp.Add("/win32icon:`"$ico`"")
 $rsp.Add("/win32manifest:`"$(Join-Path $here 'app.manifest')`"")
 $tmpOut = Join-Path $here 'TierList.build.exe'
@@ -138,14 +130,15 @@ $rspFile = Join-Path $here 'build.rsp'
 [IO.File]::WriteAllLines($rspFile, $rsp, (New-Object System.Text.UTF8Encoding $false))
 
 & $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "@$rspFile"
-if ($LASTEXITCODE -ne 0) { throw "Ошибка компиляции ($LASTEXITCODE)" }
+if ($LASTEXITCODE -ne 0) { throw "Compilation failed ($LASTEXITCODE)" }
 Remove-Item $rspFile -Force
 
 $final = Join-Path $root 'EasyTierLister.exe'
 for ($i = 0; $i -lt 10; $i++) {
   try { Copy-Item $tmpOut $final -Force -ErrorAction Stop; break }
-  catch { if ($i -eq 9) { throw "Не удалось заменить $final, закройте приложение и повторите сборку" }; Start-Sleep -Milliseconds 700 }
+  catch { if ($i -eq 9) { throw "Could not replace $final, close the app and build again" }; Start-Sleep -Milliseconds 700 }
 }
 Remove-Item $tmpOut -Force
 $size = [math]::Round((Get-Item $final).Length / 1MB, 2)
-Write-Host "Готово: $final ($size МБ)" -ForegroundColor Green
+Write-Host "Done: $final ($size MB)" -ForegroundColor Green
+
