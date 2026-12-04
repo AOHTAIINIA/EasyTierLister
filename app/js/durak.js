@@ -441,7 +441,7 @@ const Durak = (() => {
       if (el) return el;
       const it = item(c.id);
       const corner = pos => h('span', { class: 'dk-corner ' + pos }, h('b', null, RANKS[c.rank]), suitIcon(c.suit));
-      el = h('button', { class: 'dk-card', title: it.title || '', onClick: e => onCard(c, e.currentTarget) },
+      el = h('button', { class: 'dk-card', title: it.title || '', onClick: () => onCard(c) },
         face(it, art(c)), corner('tl'), corner('br'),
         h('div', { class: 'dk-name', textContent: it.title || '' }));
       cardEls.set(c, el);
@@ -769,22 +769,18 @@ const Durak = (() => {
     }
 
     const hints = () => level === 'easy' && !net;
-    function refuse(el, text) {
-      if (hints() || !motionOk()) { UI.toast(text); return; }
-      UI.toast(text);
-    }
 
-    function onCard(c, el) {
+    function onCard(c) {
       if (!game || game.result) return;
-      if (game.hands[me].includes(c)) return play(c, el);
+      if (game.hands[me].includes(c)) return play(c);
       const pair = game.table.find(p => p.a === c);
       if (pair && !pair.d && myTurnToDefend()) { target = pair; render(); }
     }
 
-    function play(c, el) {
+    function play(c) {
       if (isGuest() && net.waiting) return false;
       if (myTurnToAttack()) {
-        if (!canAttack(game, c)) { refuse(el, game.table.length ? 'You can only add a card of a rank already on the table' : 'You can’t do that now'); return false; }
+        if (!canAttack(game, c)) { UI.toast(game.table.length ? 'You can only add a card of a rank already on the table' : 'You can’t do that now'); return false; }
         if (isGuest()) { sendAct({ t: 'a', k: c.k }); return false; }
         attack(game, c);
         after();
@@ -792,7 +788,7 @@ const Durak = (() => {
       }
       if (myTurnToDefend()) {
         const pair = (target && !target.d && game.table.includes(target)) ? target : game.table.find(p => !p.d);
-        if (!canDefend(game, c, pair)) { refuse(el, 'This card can’t beat it'); return false; }
+        if (!canDefend(game, c, pair)) { UI.toast('This card can’t beat it'); return false; }
         if (isGuest()) { sendAct({ t: 'd', k: c.k, i: game.table.indexOf(pair) }); return false; }
         defend(game, c, pair);
         target = null;
@@ -847,7 +843,7 @@ const Durak = (() => {
       setTimeout(() => { suppressClick = false; }, 60);
       const at = e.type === 'pointerup' && game ? dropAt(e.clientX, e.clientY) : {};
       if (at.felt && at.pair && !at.pair.d && myTurnToDefend()) target = at.pair;
-      if (at.felt && play(d.c, d.el)) return;
+      if (at.felt && play(d.c)) return;
 
       const tr = d.el.style.translate;
       d.el.classList.remove('dragging');
@@ -956,7 +952,7 @@ const Durak = (() => {
     function ghost(s, to, scale, delay) {
       const el = s.el.cloneNode(true);
       el.removeAttribute('title');
-      el.className = s.el.className.replace(/\b(ok|dim|shake|dragging)\b/g, '') + ' dk-ghost';
+      el.className = s.el.className.replace(/\b(ok|dim|dragging)\b/g, '') + ' dk-ghost';
       el.style.cssText = '';
       el.style.setProperty('--cw', s.w + 'px');
       Object.assign(el.style, { left: (s.x - s.w / 2) + 'px', top: (s.y - s.w * 0.7) + 'px' });

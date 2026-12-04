@@ -307,7 +307,6 @@ const U = (() => {
 
   const G = {
     add: '', close: '', more: '', settings: '', search: '', del: '', edit: '',
-    doc: '\uE8A5',
     link: '', tag: '', cloud: '', sync: '', help: '', back: '', fwd: '',
     up: '', down: '', pic: '', theme: '', undo: '', copy: '', download: '',
     upload: '', folder: '', check: '', star: '', starFill: '', menu: '', color: '',
@@ -322,7 +321,7 @@ const U = (() => {
     h, append, uid, safeUrl, validImgId, shuffle, pickRandom, motion, isActivation, logoMark, norm, clamp, debounce, linkInfo, youtubeId, isUrl, isImageUrl, titleFromUrl,
     parseDate, validDate, fmtDate, dateYear, roman,
     levenshtein, download, pickFiles, blobToDataURL, dataURLToBlob, fmtBytes, fmtTime, plural, hashHue,
-    HEX, hexToRgb, inkFor, pickingColor, copyText, isTyping, G, ic, BOARD_ICONS, boardIcon, boardIconKey,
+    HEX, hexToRgb, luminance, inkFor, pickingColor, copyText, isTyping, G, ic, BOARD_ICONS, boardIcon, boardIconKey,
   };
 })();
 

@@ -352,12 +352,8 @@ const App = (() => {
     const imgEl = $('#bg-img'), shade = $('#bg-shade');
     const url = Img.urlSync(bg.image);
 
-    const rgb = /^#[\da-f]{6}$/i.test(bg.color || '') ? U.hexToRgb(bg.color) : null;
-    const lum = rgb ? (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255 : null;
-    const darkTheme = document.documentElement.dataset.theme !== 'light';
-    const useColor = lum != null && (lum < 0.45) === darkTheme;
-    $('#board-bg').style.backgroundColor = useColor ? bg.color : '';
-    $('#main').dataset.bgTone = useColor ? (lum < 0.45 ? 'dark' : 'light') : '';
+    const dark = U.HEX.test(bg.color || '') ? U.luminance(U.hexToRgb(bg.color)) < 0.18 : null;
+    $('#board-bg').style.backgroundColor = dark != null && dark === (document.documentElement.dataset.theme !== 'light') ? bg.color : '';
     if (url) {
       imgEl.style.backgroundImage = `url("${url}")`;
       imgEl.style.backgroundSize = 'cover';
@@ -794,13 +790,16 @@ const App = (() => {
     const zone = $('#pool-items');
     if (!poolEmpty) poolEmpty = h('div', { class: 'pool-empty' }, h('b', null, 'Ctrl+V'), ': paste an image or a link. You can also drop files here or type a name above');
     const ids = b.pool.filter(id => b.items[id]);
-    reconcile(zone, ids.length ? ids.map(id => getCard(b.items[id])) : [poolEmpty]);
+    const skel = [...pendingSkel].filter(p => p.boardId === b.id).flatMap(p => p.nodes);
+    reconcile(zone, ids.length || skel.length ? ids.map(id => getCard(b.items[id])).concat(skel) : [poolEmpty]);
     for (const id of [...cardCache.keys()]) if (!b.items[id]) cardCache.delete(id);
   }
 
+  const pendingSkel = new Set();
+
   function cardSig(it) {
     const b = Store.board(), st = Store.get().settings;
-    return [it.title, it.image, it.imageUrl, (it.note || '').trim() ? 1 : 0, it.links[0] ? it.links[0].url : '', it.date, st.dateFormat, st.dateRoman, JSON.stringify(b.hide || {}),
+    return [it.title, it.image, it.imageUrl, it.links[0] ? it.links[0].url : '', it.date, st.dateFormat, st.dateRoman, JSON.stringify(b.hide || {}),
       it.tags.map(id => { const t = Store.tag(id); return t ? t.color : ''; }).join(',')].join('\u0001');
   }
   function getCard(it) {
@@ -1362,6 +1361,7 @@ const App = (() => {
     for (const id of [...sel]) if (!b.items[id]) sel.delete(id);
     document.querySelectorAll('#main .card[data-id]').forEach(c => c.classList.toggle('selected', sel.has(c.dataset.id)));
     document.body.classList.toggle('has-selection', sel.size > 0);
+    if (!sel.size) multiSel = false;
     renderSelBar();
   }
   function selectCard(id, { toggle = false, range = false } = {}) {
@@ -1381,7 +1381,8 @@ const App = (() => {
     syncSelection();
   }
   let multiSel = false;
-  function clearSelection() { multiSel = false; if (!sel.size) return false; sel.clear(); selAnchor = null; syncSelection(); return true; }
+  const multiSelHint = () => UI.toast('Tap other cards to select them');
+  function clearSelection() { if (!sel.size) return false; sel.clear(); selAnchor = null; syncSelection(); return true; }
   function selectAll() { visibleOrder().forEach(id => sel.add(id)); syncSelection(); }
   const selectedIds = () => visibleOrder().filter(id => sel.has(id)).concat([...sel].filter(id => !document.querySelector(`#main .card[data-id="${id}"]`)));
 
@@ -1396,7 +1397,7 @@ const App = (() => {
       h('button', { class: 'btn small' + (multiSel ? ' on' : ''), title: 'Click cards to add them to the selection', 'aria-pressed': String(multiSel), onClick: () => {
         multiSel = !multiSel;
         renderSelBar();
-        if (multiSel) UI.toast('Tap other cards to select them');
+        if (multiSel) multiSelHint();
       } }, ic(G.check), ' Select several'),
       h('button', { class: 'btn small', title: 'Add or remove tags on the selected cards', onClick: () => openSelTags() }, ic(G.tag), ' Tags'),
       h('button', { class: 'btn small', title: 'Move the selected cards', onClick: e => selMoveMenu(e.currentTarget) }, ic(G.list), ' To tier'),
@@ -1477,9 +1478,9 @@ const App = (() => {
   }
 
   function addToBoard(boardId, items, zone, index) {
+    if (!Store.get().boards.some(x => x.id === boardId)) boardId = Store.board().id;
     const here = Store.board().id === boardId;
     const target = Store.get().boards.find(x => x.id === boardId);
-    if (!target) return [];
     const ids = Store.addItems(items, zone, index, boardId);
     if (here) flashZone(zone);
     const msg = `Added: ${ids.length} ${U.plural(ids.length, 'card', 'cards', 'cards')}`;
@@ -1660,17 +1661,19 @@ const App = (() => {
     const urls = lines.filter(U.isUrl).length;
     const prog = urls ? UI.progress(`Fetching link details: 0 of ${urls}`) : null;
 
-    const pool = $('#pool-items');
-    const skel = urls && pool && zone === 'pool' ? Array.from({ length: Math.min(urls, 12) }, () => h('div', { class: 'card skeleton', 'aria-hidden': 'true' })) : [];
-    if (skel.length) pool.append(...skel);
-    let doneUrls = 0;
-    const items = await mapLimit(lines, 3, async line => {
-      const it = await itemFromLine(line);
-      if (prog && U.isUrl(line)) prog.set(`Fetching link details: ${++doneUrls} of ${urls}`);
-      return it;
-    });
-    if (prog) prog.done();
-    skel.forEach(x => x.remove());
+    const skel = { boardId, nodes: urls && zone === 'pool' && index == null ? Array.from({ length: Math.min(urls, 12) }, () => h('div', { class: 'skeleton', 'aria-hidden': 'true' })) : [] };
+    if (skel.nodes.length) { pendingSkel.add(skel); renderPool(Store.board()); }
+    let doneUrls = 0, items;
+    try {
+      items = await mapLimit(lines, 3, async line => {
+        const it = await itemFromLine(line);
+        if (prog && U.isUrl(line)) prog.set(`Fetching link details: ${++doneUrls} of ${urls}`);
+        return it;
+      });
+    } finally {
+      if (prog) prog.done();
+      pendingSkel.delete(skel); skel.nodes.forEach(n => n.remove());
+    }
     for (let k = 0; k < items.length; k++) if (!items[k]) items[k] = { title: U.isUrl(lines[k]) ? U.titleFromUrl(lines[k]) : lines[k], links: U.isUrl(lines[k]) ? [{ url: lines[k], title: '' }] : [] };
     items.forEach(it => {
       if (it.tagNames) { it.tags = it.tagNames.map(n => Store.ensureTag(n)).filter(Boolean); delete it.tagNames; }
@@ -1936,10 +1939,9 @@ const App = (() => {
 
         view === 'board' ? h('button', { class: 'btn ghost', title: 'Select this card and pick a few more', onClick: () => {
           m.close();
-          selectCard(id);
-          multiSel = true;
-          renderSelBar();
-          UI.toast('Tap other cards to select them');
+          sel.add(id); selAnchor = id; multiSel = true;
+          syncSelection();
+          multiSelHint();
         } }, ic(G.check), h('span', { class: 'lbl' }, ' Select several')) : null,
         h('div', { class: 'spacer' }),
         h('span', { class: 'muted small im-pos' }, idx >= 0 ? `${idx + 1} / ${order.length}` : ''),
@@ -2689,8 +2691,7 @@ const App = (() => {
     const group = (title, ...rows) => h('section', { class: 'set-group' }, h('div', { class: 'set-group-title' }, title), h('div', { class: 'set-card' }, rows));
     const s = Store.get();
 
-    const curLangName = () => (I18n.LANGS.find(l => l.code === I18n.lang) || I18n.LANGS[0]).name;
-    const langName = h('span', { textContent: curLangName() });
+    const langName = h('span', { textContent: (I18n.LANGS.find(l => l.code === I18n.lang) || I18n.LANGS[0]).name });
     const langSel = h('button', { class: 'input select lang-btn', onClick: e => UI.menu(e.currentTarget,
       I18n.LANGS.slice().sort((a, b) => langCollator.compare(a.name, b.name)).map(l => ({
         icon: l.code === I18n.lang ? G.check : null,
@@ -2933,7 +2934,7 @@ const App = (() => {
     $('#btn-tags').addEventListener('click', openTags);
     $('#btn-settings').addEventListener('click', openSettings);
     $('#filter-mode').after(h('button', { id: 'filter-scope', class: 'btn scope-btn', title: 'Search all boards at once (Ctrl+Shift+F)', onClick: () => setSearchAll(!searchAll) }, ic(G.globe), h('span', null, ' All boards')));
-    if (mqDark && mqDark.addEventListener) mqDark.addEventListener('change', () => { if (Store.get().settings.theme === 'system') applyTheme(); });
+    if (mqDark && mqDark.addEventListener) mqDark.addEventListener('change', () => { if (Store.get().settings.theme === 'system') { applyTheme(); renderBg(Store.board()); } });
     $('#btn-collapse').addEventListener('click', () => Store.setSetting('sidebar', !Store.get().settings.sidebar));
     $('#btn-expand').addEventListener('click', () => Store.setSetting('sidebar', true));
     $('#sidebar-backdrop').addEventListener('click', () => document.body.classList.remove('sidebar-open'));

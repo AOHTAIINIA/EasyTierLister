@@ -165,7 +165,8 @@ const Store = (() => {
     const r = fn(state);
     if (!opts.keepStamp) {
       state.updatedAt = Date.now();
-      if (opts.board !== false) { const b = board(); if (b) { b.updatedAt = state.updatedAt; delete b.starter; } }
+
+      if (opts.board !== false) { const b = board(opts.board); if (b) { b.updatedAt = state.updatedAt; delete b.starter; } }
     }
     emit(opts.reason || 'update');
     save();
@@ -339,7 +340,7 @@ const Store = (() => {
   }
 
   function patchBoard(id, patch) {
-    update(s => { const b = s.boards.find(x => x.id === id); if (b) Object.assign(b, patch); }, { board: false });
+    update(s => { const b = s.boards.find(x => x.id === id); if (b) Object.assign(b, patch); }, { board: id });
   }
 
   function moveBoard(id, dir) {
@@ -358,7 +359,7 @@ const Store = (() => {
       const ids = items.map(d => { const it = makeItem(d); b.items[it.id] = it; return it.id; });
       if (index == null || index >= list.length) list.push(...ids); else list.splice(Math.max(0, index), 0, ...ids);
       return ids;
-    });
+    }, { board: boardId });
   }
 
   function moveItem(itemId, zone, index = null) {

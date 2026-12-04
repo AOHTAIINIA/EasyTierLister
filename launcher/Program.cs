@@ -759,7 +759,7 @@ namespace TierListApp
             return r;
         }
 
-        private static readonly Regex SteamId = new Regex(@"^\d{1,10}$");
+        private static readonly Regex SteamId = new Regex(@"^[0-9]{1,10}\z");
         public static async Task<object> Steam(string id)
         {
             if (!SteamId.IsMatch(id ?? "")) throw new InvalidOperationException("Not a Steam game");

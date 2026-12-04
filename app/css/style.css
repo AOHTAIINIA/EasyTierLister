@@ -242,14 +242,9 @@ body.sidebar-hidden #btn-expand { display: inline-flex; }
 .hero-text { min-width: 0; flex: 1; }
 .eyebrow { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; margin-bottom: 10px; }
 .eyebrow .hero-actions { margin-left: auto; }
-.emoji-chip.icon-img, .bl-thumb.icon-img { background-size: cover; background-position: center; }
+.bl-thumb.icon-img { background-size: cover; background-position: center; }
 .chip-ic.icon-img { display: block; width: 22px; height: 22px; border-radius: 4px; background-size: cover; background-position: center; }
 .menu-toggle { display: none; }
-.emoji-chip {
-  width: 36px; height: 36px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface-2);
-  font-size: 18px; cursor: pointer; display: grid; place-items: center; padding: 0;
-}
-.emoji-chip:hover { background: var(--hover); }
 .board-title {
   margin: 0 0 0 -6px; padding: 0 6px; font-family: var(--display); font-size: clamp(30px, 3.2vw, 46px); font-weight: 700; line-height: 1.1;
   letter-spacing: -.02em; outline: none; border-radius: 6px; overflow-wrap: anywhere;
@@ -757,13 +752,11 @@ a.btn { text-decoration: none; }
 #view-battle { padding-top: 4px; }
 .battle-top { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
 
-.battle-top > .battle-modes, .battle-top > .battle-variant, .battle-top > .field-inline { flex: 1 1 auto; }
-.battle-top > .battle-modes { display: flex; }
-.battle-top > .battle-modes > button, .battle-top > .battle-variant > .segment > button { flex: 1 1 auto; }
-.battle-top > .battle-variant > .segment { display: flex; flex: 1 1 auto; }
-.battle-top > .field-inline .select { flex: 1; min-width: 200px; }
+.battle-top > .battle-variant, .battle-top > .field-inline, .battle-top .segment { flex: 1 1 auto; }
+.battle-top .segment { display: flex; }
+.battle-top .segment > button { flex: 1 1 auto; }
 .field-inline { display: flex; align-items: center; gap: 10px; }
-.field-inline .select { width: auto; min-width: 240px; }
+.field-inline .select { width: auto; min-width: 200px; flex: 1; }
 .battle-progress { flex: 1; display: flex; align-items: center; gap: 14px; min-width: 260px; }
 .bar { flex: 1; height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
 .bar > div { height: 100%; border-radius: 4px; background: var(--text); transition: width .3s; }
@@ -1095,7 +1088,6 @@ button.dk-card { cursor: pointer; }
 .toast { transition: opacity .25s, transform .3s cubic-bezier(.2,.8,.2,1); }
 .ab-num { font: inherit; }
 
-.emoji-chip .ic { font-size: 16px; vertical-align: 0; }
 .bl-thumb .ic { font-size: 17px; color: var(--muted); vertical-align: 0; }
 .board-link.active .bl-thumb .ic { color: var(--text); }
 .merge-name { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
@@ -1193,8 +1185,7 @@ button.dk-card { cursor: pointer; }
 .card.img-loading { background: var(--surface-2); }
 .card.img-loading img { opacity: 0; }
 .card img { transition: opacity .18s; }
-.skel-row { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 0 8px; }
-.card.skeleton { pointer-events: none; background: var(--surface-2); box-shadow: 0 0 0 1px var(--line); animation: skel 1.4s ease-in-out infinite; }
+.skeleton { width: var(--card); height: var(--card); flex: none; border-radius: 6px; pointer-events: none; background: var(--surface-2); box-shadow: 0 0 0 1px var(--line); animation: skel 1.4s ease-in-out infinite; }
 @keyframes skel { 50% { opacity: .55; } }
 
 .hero-stats { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1219,9 +1210,6 @@ button.dk-card { cursor: pointer; }
   .tier > .tier-tools { grid-column: 1; grid-row: 2; opacity: .7; }
   .modal-foot .btn.ghost { padding: 0 10px; }
 }
-
-#main[data-bg-tone="dark"] .board-header { --text: #F4F4F5; --muted: #A1A1AA; --faint: #6E6E76; color: var(--text); }
-#main[data-bg-tone="light"] .board-header { --text: #18181B; --muted: #52525B; --faint: #8E8E96; color: var(--text); }
 
 .lang-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; }
 .lang-btn .ic { color: var(--muted); font-size: 12px; }

@@ -16,7 +16,7 @@ MAP = {
     0xE700: "line_horizontal_3", 0xE706: "weather_sunny", 0xE708: "weather_moon", 0xE70D: "chevron_down",
     0xE70E: "chevron_up", 0xE70F: "edit", 0xE710: "add", 0xE711: "dismiss", 0xE712: "more_horizontal",
     0xE713: "settings", 0xE714: "video", 0xE716: "people", 0xE719: "gift", 0xE71B: "link", 0xE71C: "filter",
-    0xE718: "pin", 0xE8A5: "document", 0xE721: "search", 0xE722: "camera", 0xE72A: "arrow_right", 0xE72B: "arrow_left", 0xE72C: "arrow_clockwise",
+    0xE718: "pin", 0xE721: "search", 0xE722: "camera", 0xE72A: "arrow_right", 0xE72B: "arrow_left", 0xE72C: "arrow_clockwise",
     0xE72E: "lock_closed", 0xE734: "star", 0xE735: "star:filled", 0xE73E: "checkmark", 0xE74D: "delete",
     0xE753: "cloud", 0xE765: "keyboard", 0xE768: "play", 0xE774: "globe", 0xE77A: "pin_off", 0xE787: "calendar_ltr", 0xE790: "color", 0xE7A7: "arrow_undo",
     0xE7B3: "eye", 0xE7BE: "hat_graduation", 0xE7C1: "flag", 0xE7F4: "tv", 0xE7F6: "headphones", 0xE7FC: "games",
