@@ -1,0 +1,42 @@
+<p align="center"><img src="../../docs/logo.png" width="120" alt="EasyTierLister"></p>
+<h1 align="center">EasyTierLister</h1>
+<p align="center">适用于 Windows 和 Telegram 的等级列表</p>
+<p align="center"><a href="../../README.md">English</a> · <a href="../../readme/ru/README.md">Русский</a> · <a href="../../readme/uk/README.md">Українська</a> · <a href="../../readme/kk/README.md">Қазақша</a> · <a href="../../readme/pl/README.md">Polski</a> · <a href="../../readme/de/README.md">Deutsch</a> · <a href="../../readme/cs/README.md">Čeština</a> · <a href="../../readme/sr/README.md">Српски</a> · <a href="../../readme/et/README.md">Eesti</a> · <a href="../../readme/es/README.md">Español</a> · 中文 · <a href="../../readme/ja/README.md">日本語</a> · <a href="../../readme/ko/README.md">한국어</a> · <a href="../../readme/ar/README.md">العربية</a></p>
+
+<p align="center"><img src="../../docs/screenshots/board.png" alt="EasyTierLister"></p>
+
+EasyTierLister 是一款等级列表应用：歌曲、电影、游戏，什么都可以排。Windows 版只有一个 `EasyTierLister.exe` 文件，无需安装。
+
+- **Windows：** 在 [Releases](https://github.com/AOHTAIINIA/EasyTierLister/releases/latest) 下载 `EasyTierLister.exe`。需要 Windows 10 或 11。
+- **Telegram：** [@EasyTierLister_bot](https://t.me/EasyTierLister_bot) 是同一个应用，直接在 Telegram 中使用。
+- **同步：** 在程序和 Telegram 中登录同一个 Google 账号，等级列表在各处保持一致。
+
+**语言：** English, Русский, Українська, Қазақша, Polski, Deutsch, Čeština, Српски, Eesti, Español, 中文, 日本語, 한국어, العربية。应用使用系统语言；如果不在列表中，则使用英语。
+
+## 功能
+
+- 看板数量不限，提供等级模板和配色。看板可以置顶，也可以拖动排序。
+- Ctrl+V 可粘贴图片、链接或名称列表。卡片和整个等级都可以拖动；右键点击卡片、等级或看板会打开菜单。
+- 单击、按住 Ctrl 或 Shift 选择卡片（手机上用“多选”按钮），然后一次性移动、加标签、复制或删除。
+- 每张卡片都有描述、标签、链接、图片和日期。YouTube、Spotify、Steam、SoundCloud 和 Vimeo 链接的标题和封面会自动填写。
+- 每个看板自行决定卡片显示什么：显示在卡片上、只在卡片内部，或不显示。
+- 智能筛选：`#标签`、`tier:S,A`、`has:link`、`rating>1100`、`year>2000`、`"短语"`、`-词`、`A | B`，还能同时搜索所有看板。
+- 对决：Elo 评分、“山丘之王”（按名次或淘汰赛）以及纸牌游戏“傻瓜”，可与机器人或朋友对战，牌组来自你的等级列表。对决结束后可按结果把卡片分到各等级。
+- 合并看板，导出 PNG 和 JSON，通过 Google 云端硬盘或任意文件夹同步。
+
+**隐私。** 没有广告，也没有统计。等级列表保存在你的设备上；登录后还会保存在你 Google 云端硬盘的 `EasyTierLister` 文件夹中，应用只能看到它自己创建的文件。设置 → “删除所有数据”会删除一切。与朋友玩“傻瓜”时，出牌和牌组只在房间开启期间经过机器人服务器。在 Telegram 中，Spotify 和 Steam 的信息由机器人服务器获取，它只把链接发给对应服务。完整政策见应用：设置 → 隐私。
+
+**自行构建。** 运行 `powershell -ExecutionPolicy Bypass -File launcher\build.ps1`。只需要 Windows；首次构建时会从 nuget.org 下载 WebView2 SDK。若要在自己的版本中使用 Google 登录，请把“Desktop app”类型的 OAuth 客户端 JSON 放到 `launcher\google-client.json`，并且不要公开它。
+
+| | |
+| --- | --- |
+| <img src="../../docs/screenshots/card.png" alt="卡片"> | <img src="../../docs/screenshots/battle.png" alt="对决"> |
+| <img src="../../docs/screenshots/light.png" alt="浅色主题"> | <img src="../../docs/screenshots/board.png" alt="看板"> |
+
+## 代码签名与安全
+
+发布版本由 GitHub Actions 根据此源代码构建，每次更改都经过 GitHub CodeQL 检查。exe 目前尚未签名，因此 Windows SmartScreen 可能提示“Windows 已保护你的电脑”：点击“更多信息”，再点击“仍要运行”。要校验文件，请将它的 SHA-256 与发布说明最后一行比较（PowerShell：`Get-FileHash EasyTierLister.exe`）。详见：[签名政策](../../CODE_SIGNING_POLICY.md)、[安全](../../SECURITY.md)。
+
+## 许可证
+
+MIT，见 [LICENSE](../../LICENSE)。Windows 以外的图标：Microsoft 的 [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons)，MIT 许可证。

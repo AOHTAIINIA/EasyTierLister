@@ -3,8 +3,8 @@
 const Store = (() => {
   const TIER_PALETTES = {
     classic: { name: 'Classic', colors: ['#ff7f7f', '#ffbf7f', '#ffdf7f', '#ffff7f', '#bfff7f', '#7fff7f', '#7fffff', '#7fbfff', '#bf7fff', '#ff7fdf'] },
-    neon: { name: 'Neon', colors: ['#ff2e88', '#ff8a00', '#ffe600', '#39ff14', '#00e5ff', '#4d7cff', '#a64dff', '#ff4dd8', '#ff5e5e', '#00ffa3'] },
-    pastel: { name: 'Pastel', colors: ['#f8b4c4', '#f9cfa8', '#f7e6a3', '#c9eab1', '#aee0e8', '#b9c6f2', '#d6bff2', '#f2bfe6', '#e8d5c4', '#cfe8d5'] },
+    neon: { name: 'Bright', colors: ['#e5484d', '#f76b15', '#ffc53d', '#46a758', '#12a594', '#0090ff', '#3e63dd', '#8e4ec6', '#d6409f', '#ad7f58'] },
+    pastel: { name: 'Soft|palette', colors: ['#d9878f', '#dba071', '#d8bf6a', '#93b87c', '#6fb0a6', '#7ba3cf', '#958bc9', '#c58bb3', '#b59b84', '#8fa39a'] },
     sunset: { name: 'Sunset', colors: ['#ff4e6a', '#ff6f59', '#ff9152', '#ffb35c', '#ffd27a', '#d9a7e0', '#ab8ff0', '#7f86f5', '#5f9cf5', '#4fc1e9'] },
     ocean: { name: 'Ocean', colors: ['#00c2ff', '#00a6e0', '#1f8bd6', '#3d6fcc', '#5a58c0', '#7547b0', '#8f3aa0', '#a8318f', '#bd2b7c', '#d02a69'] },
     mono: { name: 'Monochrome', colors: ['#f4f4f6', '#dcdce2', '#c2c2cc', '#a8a8b4', '#8e8e9c', '#757584', '#5d5d6c', '#474756', '#353542', '#262630'] },
@@ -46,9 +46,9 @@ const Store = (() => {
     const now = Date.now();
     return {
       id: U.uid('b_'), title: title || I18n.t('New tier list'), subtitle: '', description: '', emoji: '', icon: 'star',
-      cover: null, coverPos: 50, coverHeight: 'm',
+      cover: null, coverPos: 50, coverHeight: 'm', iconImage: null,
       bg: { image: null, preset: 'none', color: '', dim: 0.6, blur: 0 },
-      accent: '#6EDC9C', captions: 'always', cardSize: 96, labelWidth: 96, labelStyle: 'soft',
+      accent: '#6EDC9C', captions: 'always', cardSize: 96, labelWidth: 96, labelStyle: 'solid',
       tiers: (labels || t.tiers.map(I18n.t)).map((label, i) => makeTier(label, pal[i % pal.length])),
       pool: [], items: {}, createdAt: now, updatedAt: now,
     };
@@ -95,7 +95,7 @@ const Store = (() => {
   const HIDE_KEYS = ['note', 'tags', 'image', 'date', 'links'];
   function cleanHide(h) {
     const out = {};
-    if (h && typeof h === 'object') HIDE_KEYS.forEach(k => { if (h[k] === true) out[k] = true; });
+    if (h && typeof h === 'object') HIDE_KEYS.forEach(k => { if (h[k] === true || h[k] === 'card') out[k] = h[k]; });
     return out;
   }
 
@@ -125,6 +125,7 @@ const Store = (() => {
       nb.pinned = !!b.pinned;
       nb.hide = cleanHide(b.hide);
       if (!U.validImgId(nb.cover)) nb.cover = null;
+      if (!U.validImgId(nb.iconImage)) nb.iconImage = null;
       if (!U.validImgId(nb.bg.image)) nb.bg.image = null;
 
       const placed = new Set(nb.pool);
@@ -238,6 +239,7 @@ const Store = (() => {
     const set = new Set();
     for (const b of (s && s.boards) || []) {
       set.add(b.cover);
+      set.add(b.iconImage);
       if (b.bg) set.add(b.bg.image);
       for (const id in b.items || {}) set.add(b.items[id].image);
     }
@@ -320,9 +322,10 @@ const Store = (() => {
       const from = order.findIndex(b => b.id === id);
       if (from < 0) return;
       const [b] = order.splice(from, 1);
+
       const pinnedLeft = order.filter(x => x.pinned).length;
-      if (to < pinnedLeft) b.pinned = true; else if (to > pinnedLeft) b.pinned = false;
-      order.splice(U.clamp(to, 0, order.length), 0, b);
+      const lo = b.pinned ? 0 : pinnedLeft, hi = b.pinned ? pinnedLeft : order.length;
+      order.splice(U.clamp(to, lo, hi), 0, b);
       s.boards = order;
     }, { board: false });
   }
@@ -348,9 +351,9 @@ const Store = (() => {
     }, { board: false });
   }
 
-  function addItems(items, zone = 'pool', index = null) {
+  function addItems(items, zone = 'pool', index = null, boardId = null) {
     return update(() => {
-      const b = board();
+      const b = board(boardId);
       const list = zoneList(b, zone);
       const ids = items.map(d => { const it = makeItem(d); b.items[it.id] = it; return it.id; });
       if (index == null || index >= list.length) list.push(...ids); else list.splice(Math.max(0, index), 0, ...ids);

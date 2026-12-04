@@ -618,6 +618,8 @@ namespace TierListApp
                 }
                 case "spotifyMeta":
                     return LinkMeta.Spotify(Str(a, "url"));
+                case "steamMeta":
+                    return LinkMeta.Steam(Str(a, "id"));
                 case "googleStatus":
                     return GoogleAuth.Status();
                 case "googleConfig":
@@ -755,6 +757,51 @@ namespace TierListApp
             r["image"] = Meta(html, "og:image");
             r["date"] = Meta(html, "music:release_date");
             return r;
+        }
+
+        private static readonly Regex SteamId = new Regex(@"^\d{1,10}$");
+        public static async Task<object> Steam(string id)
+        {
+            if (!SteamId.IsMatch(id ?? "")) throw new InvalidOperationException("Not a Steam game");
+            Dictionary<string, object> r = new Dictionary<string, object>();
+            string json;
+            using (WebClient wc = new WebClient())
+            {
+                wc.Encoding = Encoding.UTF8;
+                wc.Headers[HttpRequestHeader.UserAgent] = "Mozilla/5.0 (compatible; EasyTierLister)";
+                try { json = await wc.DownloadStringTaskAsync("https://store.steampowered.com/api/appdetails?l=english&filters=basic,release_date&appids=" + id); }
+                catch (WebException ex)
+                {
+                    HttpWebResponse resp = ex.Response as HttpWebResponse;
+                    r["status"] = resp != null ? (int)resp.StatusCode : 0;
+                    return r;
+                }
+            }
+            JavaScriptSerializer js = new JavaScriptSerializer();
+            js.MaxJsonLength = int.MaxValue;
+            Dictionary<string, object> root = js.DeserializeObject(json) as Dictionary<string, object>;
+            Dictionary<string, object> app = root != null && root.ContainsKey(id) ? root[id] as Dictionary<string, object> : null;
+            Dictionary<string, object> data = app != null && app.ContainsKey("data") ? app["data"] as Dictionary<string, object> : null;
+            if (data == null) { r["status"] = 404; return r; }
+            r["status"] = 200;
+            r["name"] = data.ContainsKey("name") ? Convert.ToString(data["name"]) : "";
+            Dictionary<string, object> rel = data.ContainsKey("release_date") ? data["release_date"] as Dictionary<string, object> : null;
+            r["date"] = rel != null && rel.ContainsKey("date") ? Convert.ToString(rel["date"]) : "";
+            string capsule = "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/" + id + "/library_600x900.jpg";
+            r["image"] = await Exists(capsule) ? capsule : (data.ContainsKey("header_image") ? Convert.ToString(data["header_image"]) : "");
+            return r;
+        }
+
+        private static async Task<bool> Exists(string url)
+        {
+            try
+            {
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+                req.Method = "HEAD";
+                req.UserAgent = "Mozilla/5.0 (compatible; EasyTierLister)";
+                using (HttpWebResponse resp = (HttpWebResponse)await req.GetResponseAsync()) return resp.StatusCode == HttpStatusCode.OK;
+            }
+            catch (WebException) { return false; }
         }
 
         private static string Meta(string html, string name)

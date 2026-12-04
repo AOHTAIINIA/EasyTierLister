@@ -544,7 +544,7 @@ const Battle = (() => {
     }
 
     const thumb = it => Img.forItem(it, { draggable: null }) || h('span', { class: 'th-empty', style: { '--hue': U.hashHue(it.title || it.id) } });
-    const restoreBtn = () => (origin && isChange() ? h('button', { class: 'btn small ghost side-restore', onClick: restoreBoard }, ic(G.undo), ' Put the board back') : null);
+    const restoreBtn = () => (origin && isChange() ? h('button', { class: 'btn small ghost side-restore', onClick: restoreBoard }, ic(G.undo), ' Put the board back') : '');
 
     function champion(b) {
       const id = K.champ, it = b.items[id], place = K.places.indexOf(id) + 1;

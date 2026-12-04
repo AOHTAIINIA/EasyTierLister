@@ -4,7 +4,7 @@ const App = (() => {
   const { h, ic, G } = U;
   const $ = s => document.querySelector(s);
 
-  const APP_VERSION = '1.94';
+  const APP_VERSION = '2.04';
   const BOT_URL = 'https://t.me/EasyTierLister_bot';
   const RELEASES_URL = Privacy.REPO + '/releases/latest';
 
@@ -38,37 +38,37 @@ const App = (() => {
   const motion = U.motion;
   const mqDark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 
+  const wash = rgb => `linear-gradient(180deg, rgba(${rgb},.30), rgba(${rgb},.10) 420px, transparent 760px)`;
+  const GRID = 'linear-gradient(rgba(127,127,127,.09) 1px, transparent 1px), linear-gradient(90deg, rgba(127,127,127,.09) 1px, transparent 1px)';
   const BG_PRESETS = {
     none: { name: 'No', css: 'none' },
-    aurora: { name: 'Aurora', css: 'radial-gradient(1100px 700px at 0% 0%, rgba(124,92,255,.38), transparent 60%), radial-gradient(900px 650px at 100% 0%, rgba(0,200,190,.22), transparent 60%), radial-gradient(900px 700px at 50% 110%, rgba(255,80,160,.16), transparent 60%)' },
-    sunset: { name: 'Sunset', css: 'radial-gradient(1000px 700px at 20% -10%, rgba(255,120,80,.40), transparent 60%), radial-gradient(900px 600px at 100% 30%, rgba(255,60,120,.25), transparent 60%), linear-gradient(180deg, rgba(60,20,60,.35), transparent)' },
-    ocean: { name: 'Ocean', css: 'radial-gradient(1200px 800px at 80% -20%, rgba(0,150,255,.35), transparent 60%), radial-gradient(900px 700px at 0% 100%, rgba(0,220,200,.20), transparent 60%)' },
-    forest: { name: 'Forest', css: 'radial-gradient(1100px 700px at 10% 0%, rgba(60,200,120,.30), transparent 60%), radial-gradient(800px 600px at 100% 80%, rgba(180,220,60,.15), transparent 60%)' },
-    candy: { name: 'Candy', css: 'radial-gradient(900px 600px at 0% 0%, rgba(255,120,200,.35), transparent 60%), radial-gradient(900px 600px at 100% 0%, rgba(120,180,255,.35), transparent 60%), radial-gradient(900px 600px at 50% 100%, rgba(255,230,120,.18), transparent 60%)' },
-    ember: { name: 'Embers', css: 'radial-gradient(1000px 600px at 50% 120%, rgba(255,90,30,.35), transparent 60%), radial-gradient(800px 500px at 0% 0%, rgba(255,180,60,.12), transparent 60%)' },
-    grid: { name: 'Grid', css: 'linear-gradient(rgba(140,130,255,.10) 1px, transparent 1px), linear-gradient(90deg, rgba(140,130,255,.10) 1px, transparent 1px), radial-gradient(900px 600px at 50% 0%, rgba(124,92,255,.25), transparent 70%)', size: '32px 32px, 32px 32px, auto' },
-    dots: { name: 'Dots', css: 'radial-gradient(rgba(255,255,255,.10) 1.2px, transparent 1.4px), radial-gradient(1000px 700px at 100% 0%, rgba(255,100,150,.2), transparent 60%)', size: '18px 18px, auto' },
+    aurora: { name: 'Dusk', css: wash('72,92,140') },
+    ocean: { name: 'Ocean', css: wash('38,104,150') },
+    forest: { name: 'Forest', css: wash('46,118,84') },
+    sunset: { name: 'Sunset', css: wash('176,92,58') },
+    ember: { name: 'Embers', css: wash('150,60,40') },
+    candy: { name: 'Berries', css: wash('150,60,96') },
+    grid: { name: 'Grid', css: GRID, size: '32px 32px' },
+    dots: { name: 'Grid', css: GRID, size: '32px 32px', hidden: true },
     custom: { name: 'Custom', css: 'none' },
   };
 
-  const CUSTOM_BG = { kind: 'glow', c1: '#7c5cff', c2: '#00c8be', angle: 135, strength: 0.6, pattern: 'none' };
+  const CUSTOM_BG = { kind: 'linear', c1: '#3f5a86', c2: '#2c6e63', angle: 180, strength: 0.5, pattern: 'none' };
   const rgba = (hex, a) => `rgba(${U.hexToRgb(hex).join(',')},${Math.round(a * 100) / 100})`;
   function customBg(cu) {
     const c = Object.assign({}, CUSTOM_BG, cu || {});
     const c1 = U.HEX.test(c.c1) ? c.c1 : CUSTOM_BG.c1, c2 = U.HEX.test(c.c2) ? c.c2 : CUSTOM_BG.c2;
     const k = U.clamp(+c.strength || CUSTOM_BG.strength, 0.1, 1), ang = Math.round(+c.angle || 0) % 360;
     const layers = [], sizes = [];
-    if (c.pattern === 'grid') { layers.push('linear-gradient(rgba(127,127,127,.13) 1px, transparent 1px)', 'linear-gradient(90deg, rgba(127,127,127,.13) 1px, transparent 1px)'); sizes.push('32px 32px', '32px 32px'); }
-    else if (c.pattern === 'dots') { layers.push('radial-gradient(rgba(127,127,127,.25) 1.2px, transparent 1.4px)'); sizes.push('18px 18px'); }
-    if (c.kind === 'linear') layers.push(`linear-gradient(${ang}deg, ${rgba(c1, k)}, ${rgba(c2, k)})`);
+    if (c.pattern === 'grid' || c.pattern === 'dots') { layers.push('linear-gradient(rgba(127,127,127,.13) 1px, transparent 1px)', 'linear-gradient(90deg, rgba(127,127,127,.13) 1px, transparent 1px)'); sizes.push('32px 32px', '32px 32px'); }
+    if (c.kind === 'linear' || c.kind === 'glow') layers.push(`linear-gradient(${ang}deg, ${rgba(c1, k)}, ${rgba(c2, k)})`);
     else if (c.kind === 'radial') layers.push(`radial-gradient(130% 100% at 50% 0%, ${rgba(c1, k)}, ${rgba(c2, k * 0.5)} 70%, transparent)`);
-    else layers.push(`radial-gradient(1100px 700px at 0% 0%, ${rgba(c1, k * 0.75)}, transparent 60%)`, `radial-gradient(1000px 700px at 100% 100%, ${rgba(c2, k * 0.6)}, transparent 60%)`);
     while (sizes.length < layers.length) sizes.push('auto');
     return { css: layers.join(', '), size: sizes.join(', ') };
   }
   const bgLayer = bg => (bg.preset === 'custom' ? customBg(bg.custom) : (BG_PRESETS[bg.preset] || BG_PRESETS.none));
 
-  let holdRender = 0;
+  let holdRender = 0, skipFlip = false;
   function holdBoard() {
     holdRender++;
     return () => { holdRender = Math.max(0, holdRender - 1); if (!holdRender && pendingReasons.size) scheduleRender(); };
@@ -187,13 +187,14 @@ const App = (() => {
     const boardChanged = !first && lastBoardId !== b.id;
     if (lastBoardId !== b.id) { cardCache.clear(); tierCache.clear(); }
     lastBoardId = b.id;
-    const before = (!first && !boardChanged && view === 'board' && motion() === 'full' && !reasons.has('init')) ? snapshot() : null;
+    const before = (!first && !boardChanged && !skipFlip && view === 'board' && motion() === 'full' && !reasons.has('init')) ? snapshot() : null;
+    skipFlip = false;
     const main = $('#main');
     main.style.setProperty('--accent', b.accent || '#6EDC9C');
     main.style.setProperty('--card', (b.cardSize || 96) + 'px');
     main.style.setProperty('--label-w', (b.labelWidth || 96) + 'px');
     main.dataset.captions = b.captions || 'always';
-    main.dataset.labels = b.labelStyle || 'soft';
+    main.dataset.labels = b.labelStyle || 'solid';
     renderSidebar(s);
     renderBg(b);
     renderHeader(b);
@@ -302,19 +303,18 @@ const App = (() => {
 
   function renderSidebar(s) {
     const order = Store.boardOrder(s);
-    const sig = JSON.stringify([s.activeId, order.map(b => [b.id, b.title, b.icon, b.cover, Object.keys(b.items).length, b.pinned])]);
+    const sig = JSON.stringify([s.activeId, order.map(b => [b.id, b.title, b.icon, b.iconImage, Object.keys(b.items).length, b.pinned])]);
     if (sigs.sidebar === sig || boardDrag) return;
     sigs.sidebar = sig;
     const list = $('#board-list');
     list.innerHTML = '';
     order.forEach(b => {
       const cnt = Object.keys(b.items).length;
-      const cov = Img.urlSync(b.cover);
       list.appendChild(h('button', {
         class: 'board-link' + (b.id === s.activeId ? ' active' : '') + (b.pinned ? ' pinned' : ''), title: b.title, dataset: { board: b.id },
         onClick: () => { if (Date.now() - boardClickGuard < 400) return; leaveGameThen(() => { Store.setActive(b.id); document.body.classList.remove('sidebar-open'); }); },
       },
-        h('span', { class: 'bl-thumb', style: cov ? { backgroundImage: `url("${cov}")` } : null }, cov ? null : ic(U.boardIcon(b))),
+        boardIconEl(b, 'bl-thumb'),
         h('span', { class: 'bl-text' },
           h('span', { class: 'bl-title', textContent: b.title || I18n.tr('Untitled') }),
           h('span', { class: 'bl-sub' }, cnt + ' ' + U.plural(cnt, 'card', 'cards', 'cards'))),
@@ -322,19 +322,42 @@ const App = (() => {
     });
   }
 
-  function iconPicker(anchor, current, onPick) {
+  function boardIconEl(b, cls) {
+    const url = Img.urlSync(b.iconImage);
+    return url ? h('span', { class: (cls || '') + ' icon-img', style: { backgroundImage: `url("${url}")` } }) : h('span', { class: cls || '' }, ic(U.boardIcon(b)));
+  }
+  function iconPicker(anchor, b, after = null) {
+    const set = patch => { Store.patchBoard(b.id, patch); if (after) after(); };
+    const current = b.iconImage ? null : U.boardIconKey(b);
+    const pickImage = async () => {
+      UI.closeMenu();
+      const [f] = await U.pickFiles('image/*', false);
+      if (!f) return;
+      try { set({ iconImage: await Img.save(f, { maxSize: 256, quality: 0.9 }) }); }
+      catch (e) { UI.toast('Could not process the image', { type: 'error' }); }
+    };
     UI.menu(anchor, [
-      { header: 'Choose an icon' },
+      { header: 'Board icon' },
       { el: h('div', { class: 'icon-grid' }, Object.entries(U.BOARD_ICONS).map(([k, g]) =>
-        h('button', { class: 'icon-pick' + (k === current ? ' on' : ''), title: k, onClick: () => { onPick(k); UI.closeMenu(); } }, ic(g)))) },
-    ]);
+        h('button', { class: 'icon-pick' + (k === current ? ' on' : ''), title: k, onClick: () => { set({ icon: k, iconImage: null }); UI.closeMenu(); } }, ic(g)))) },
+      'sep',
+      { icon: G.pic, label: 'Own image…', onClick: pickImage },
+      b.cover && b.cover !== b.iconImage ? { icon: G.pic, label: 'Use the board cover', onClick: () => set({ iconImage: b.cover }) } : null,
+      b.iconImage ? { icon: G.close, label: 'Remove image', onClick: () => set({ iconImage: null }) } : null,
+    ].filter(Boolean));
   }
 
   function renderBg(b) {
     const bg = b.bg || {};
     const imgEl = $('#bg-img'), shade = $('#bg-shade');
     const url = Img.urlSync(bg.image);
-    $('#board-bg').style.backgroundColor = bg.color || '';
+
+    const rgb = /^#[\da-f]{6}$/i.test(bg.color || '') ? U.hexToRgb(bg.color) : null;
+    const lum = rgb ? (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255 : null;
+    const darkTheme = document.documentElement.dataset.theme !== 'light';
+    const useColor = lum != null && (lum < 0.45) === darkTheme;
+    $('#board-bg').style.backgroundColor = useColor ? bg.color : '';
+    $('#main').dataset.bgTone = useColor ? (lum < 0.45 ? 'dark' : 'light') : '';
     if (url) {
       imgEl.style.backgroundImage = `url("${url}")`;
       imgEl.style.backgroundSize = 'cover';
@@ -380,7 +403,7 @@ const App = (() => {
     const coverUrl = Img.urlSync(b.cover);
     const count = Object.keys(b.items).length;
     const rated = Object.values(b.items).filter(i => i.battles > 0).length;
-    const sig = JSON.stringify([b.id, b.title, b.subtitle, b.icon, b.cover, !!coverUrl, b.coverPos, b.coverHeight, b.description, count, b.tiers.length, rated]);
+    const sig = JSON.stringify([b.id, b.title, b.subtitle, b.icon, b.iconImage, b.cover, !!coverUrl, b.coverPos, b.coverHeight, b.description, count, b.tiers.length, rated]);
     if (sigs.header === sig) return;
 
     const ae = document.activeElement;
@@ -396,25 +419,23 @@ const App = (() => {
       h('div', { class: 'hero-text' },
         h('div', { class: 'eyebrow' },
           h('button', { class: 'menu-toggle icon-btn sm', title: 'Boards', onClick: () => document.body.classList.toggle('sidebar-open') }, ic(G.menu)),
-          h('button', { class: 'emoji-chip', title: 'Change icon', onClick: e => iconPicker(e.currentTarget, U.boardIconKey(b), k => Store.updateBoard({ icon: k })) }, ic(U.boardIcon(b))),
-          h('span', null, `${count} ${U.plural(count, 'card', 'cards', 'cards')} · ${b.tiers.length} ${U.plural(b.tiers.length, 'tier', 'tiers', 'tiers')}` + (rated ? ` · ${rated} rated` : ''))),
+          h('span', { class: 'hero-stats' }, `${count} ${U.plural(count, 'card', 'cards', 'cards')} · ${b.tiers.length} ${U.plural(b.tiers.length, 'tier', 'tiers', 'tiers')}` + (rated ? ` · ${rated} rated` : '')),
+          h('div', { class: 'hero-actions' },
+            h('button', { class: 'icon-btn', title: 'Board icon', onClick: e => iconPicker(e.currentTarget, b) }, ic(G.star)),
+            h('button', { class: 'icon-btn', title: 'Design: cover, background, colors…', onClick: () => openDesign() }, ic(G.color)),
+            h('button', { class: 'icon-btn', title: 'What cards show', onClick: e => boardLook(e.currentTarget, b) }, ic(G.more)))),
         editable(b.title, { cls: 'board-title', placeholder: 'Tier list title', tag: 'h1', onCommit: v => Store.updateBoard({ title: v.trim() || 'Untitled' }) }),
         editable(b.subtitle, { cls: 'board-subtitle', placeholder: 'Add a subtitle', onCommit: v => Store.updateBoard({ subtitle: v.trim() }) }),
-        b.description ? h('p', { class: 'board-desc' }, b.description) : null),
-      h('div', { class: 'hero-side' },
-        h('div', { class: 'hero-actions' },
-          h('button', { class: 'icon-btn', title: 'Board look: design, icon, what to show. Actions: right-click the board', onClick: e => boardLook(e.currentTarget, Store.board()) }, ic(G.more))),
-        )));
+        b.description ? h('p', { class: 'board-desc' }, b.description) : null)));
   }
 
   const touchOnly = () => matchMedia('(hover: none)').matches;
   const BOARD_FIELDS = [['note', 'Description'], ['tags', 'Tags'], ['image', 'Images'], ['date', 'Dates'], ['links', 'Links']];
-  const hidden = (b, k) => !!(b && b.hide && b.hide[k]);
+
+  const hidden = (b, k) => !!(b && b.hide && b.hide[k] === true);
+  const offCard = (b, k) => !!(b && b.hide && b.hide[k]);
   function boardLook(anchor, b) {
     UI.menu(anchor, [
-      { header: 'Board look' },
-      { icon: G.color, label: 'Design: cover, background, colors…', onClick: openDesign },
-      { icon: U.boardIcon(b), label: 'Board icon…', onClick: () => iconPicker(anchor, U.boardIconKey(b), k => Store.patchBoard(b.id, { icon: k })) },
       { el: boardFieldsBox(b) },
 
       ...(touchOnly() ? ['sep', { icon: G.more, label: 'Board actions…', onClick: () => boardMenu(anchor, b) }] : []),
@@ -422,13 +443,18 @@ const App = (() => {
   }
 
   function boardFieldsBox(b) {
-    const hide = b.hide || {};
-    return h('div', { class: 'show-list' }, h('div', { class: 'menu-header' }, 'Show on cards'),
-      BOARD_FIELDS.map(([k, label]) => {
-        const cb = h('input', { type: 'checkbox', onChange: () => Store.patchBoard(b.id, { hide: Object.assign({}, b.hide || {}, { [k]: !cb.checked }) }) });
-        cb.checked = !hide[k];
-        return h('label', { class: 'show-row' }, cb, h('span', null, label));
-      }));
+    const mode = k => { const v = (Store.board(b.id) || b).hide || {}; return v[k] === true ? 'off' : v[k] === 'card' ? 'inside' : 'card'; };
+    const set = (k, m) => {
+      const cur = Object.assign({}, (Store.board(b.id) || b).hide || {});
+      if (m === 'card') delete cur[k]; else cur[k] = m === 'off' ? true : 'card';
+      Store.patchBoard(b.id, { hide: cur });
+    };
+    return h('div', { class: 'show-list fields-modes' },
+      h('div', { class: 'menu-header' }, 'What cards show'),
+      BOARD_FIELDS.map(([k, label]) => h('div', { class: 'show-row' },
+        h('span', { class: 'show-label' }, label),
+        segControl([['card', 'On the card'], ['inside', 'Inside'], ['off', 'Hide']], mode(k), m => set(k, m)))),
+      h('div', { class: 'muted small show-hint' }, '“Inside” means only in the card window and the popup hint'));
   }
   function boardMenu(anchor, b, align = 'right') {
     UI.menu(anchor, [
@@ -552,7 +578,8 @@ const App = (() => {
 
   const SORT_MS = () => (U.motion() === 'off' ? 0 : U.motion() === 'reduced' ? 90 : 180);
   let sortLine = null;
-  function verticalSort(rows, el, scroller) {
+
+  function verticalSort(rows, el, scroller, range) {
     const sc = () => (scroller ? scroller.scrollTop : 0);
     const s0 = sc();
     const ms = SORT_MS();
@@ -572,7 +599,9 @@ const App = (() => {
         el.style.transform = `translateY(${dy}px)`;
 
         const myTop = me.top + dy, myBottom = myTop + me.h;
-        to = boxes.filter((b, j) => b.r !== el && (j < from ? myTop >= b.top + b.h / 2 : myBottom > b.top + b.h / 2)).length;
+        const reach = b => Math.min(b.h, me.h) * 0.4;
+        to = boxes.filter((b, j) => b.r !== el && (j < from ? myTop > b.top + b.h - reach(b) : myBottom > b.top + reach(b))).length;
+        if (range) to = U.clamp(to, range[0], range[1]);
         boxes.forEach((b, j) => { if (b.r !== el) { const t = shiftOf(j); b.r.style.transform = t ? `translateY(${t}px)` : ''; } });
 
         const y = me.top + slotOffset() - gap / 2 - sc();
@@ -587,13 +616,11 @@ const App = (() => {
         el.style.transition = ms ? `transform ${ms}ms ${ease}` : 'none';
         el.style.transform = off ? `translateY(${off}px)` : '';
         setTimeout(() => {
-          done(from, to);
 
-          requestAnimationFrame(() => {
-            rows.forEach(r => { r.style.transition = 'none'; r.style.transform = ''; });
-            void el.offsetWidth;
-            rows.forEach(r => { r.style.transition = ''; });
-          });
+          rows.forEach(r => { r.style.transition = 'none'; r.style.transform = ''; });
+          done(from, to);
+          void el.offsetWidth;
+          rows.forEach(r => { r.style.transition = ''; });
         }, ms);
       },
     };
@@ -608,6 +635,7 @@ const App = (() => {
       if (e.button !== 0 || boardDrag) return;
       const el = e.target.closest('.board-link');
       if (!el) return;
+      if (e.pointerType === 'mouse') e.preventDefault();
       const d = boardDrag = { el, id: el.dataset.board, pid: e.pointerId, x0: e.clientX, y0: e.clientY, s0: list.scrollTop, touch: e.pointerType !== 'mouse', active: false, held: false };
       if (d.touch) d.timer = setTimeout(() => {
         if (boardDrag !== d || d.active) return;
@@ -618,14 +646,18 @@ const App = (() => {
     });
     window.addEventListener('pointermove', e => {
       const d = boardDrag;
-      if (!d || e.pointerId !== d.pid) return;
+      if (!d || e.pointerId !== d.pid || d.settling) return;
       if (!d.active) {
         if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < (d.touch ? 10 : 6)) return;
         if (d.touch && !d.held) { stop(); boardDrag = null; return; }
         d.active = true;
         d.el.classList.remove('lift-ready');
         d.el.classList.add('dragging');
-        d.sort = verticalSort([...list.querySelectorAll('.board-link')], d.el, list);
+
+        const links = [...list.querySelectorAll('.board-link')];
+        const pinned = links.filter(x => x.classList.contains('pinned')).length;
+        d.sort = verticalSort(links, d.el, list, d.el.classList.contains('pinned') ? [0, pinned - 1] : [pinned, links.length - 1]);
+        if (window.getSelection) window.getSelection().removeAllRanges();
         document.addEventListener('touchmove', noScroll, { passive: false });
       }
       e.preventDefault();
@@ -633,15 +665,20 @@ const App = (() => {
     }, { passive: false });
     const up = commit => e => {
       const d = boardDrag;
-      if (!d || e.pointerId !== d.pid) return;
+      if (!d || e.pointerId !== d.pid || d.settling) return;
       stop();
       d.el.classList.remove('lift-ready');
       if (d.active) {
         boardClickGuard = Date.now();
+        d.settling = true;
         d.sort.end(commit, (from, to) => {
           d.el.classList.remove('dragging');
           boardDrag = null;
-          if (commit && from !== to) Store.placeBoard(d.id, to); else { sigs.sidebar = null; renderSidebar(Store.get()); }
+          if (commit && from !== to) {
+            const others = [...list.querySelectorAll('.board-link')].filter(x => x !== d.el);
+            list.insertBefore(d.el, others[to] || null);
+            Store.placeBoard(d.id, to);
+          } else { sigs.sidebar = null; renderSidebar(Store.get()); }
         });
         return;
       }
@@ -654,6 +691,15 @@ const App = (() => {
     };
     window.addEventListener('pointerup', up(true));
     window.addEventListener('pointercancel', up(false));
+  }
+
+  function edgeSpeed(y, sc) {
+    const r = sc.getBoundingClientRect(), edge = 70;
+    let top = r.top;
+    const bar = document.getElementById('toolbar');
+    if (bar && bar.offsetParent) { const b = bar.getBoundingClientRect(); if (b.top <= r.top + 16) top = Math.max(top, b.bottom); }
+    const v = y < top + edge ? -Math.ceil((top + edge - y) / 5) : y > r.bottom - edge ? Math.ceil((y - (r.bottom - edge)) / 5) : 0;
+    return U.clamp(v, -18, 18);
   }
 
   let tierDrag = null;
@@ -685,8 +731,7 @@ const App = (() => {
       cancelAnimationFrame(scrollRaf);
       const step = () => {
         if (!tierDrag || !tierDrag.active) return;
-        const sc = $('#board-scroll'), r = sc.getBoundingClientRect();
-        const v = lastY < r.top + 60 ? -12 : lastY > r.bottom - 60 ? 12 : 0;
+        const sc = $('#board-scroll'), v = edgeSpeed(lastY, sc);
         if (v) { sc.scrollTop += v; place(lastY); }
         scrollRaf = requestAnimationFrame(step);
       };
@@ -704,7 +749,12 @@ const App = (() => {
       d.sort.end(commit, (from, to) => {
         d.el.classList.remove('tier-lifted');
         tierDrag = null;
-        if (commit && to !== from) Store.moveTierTo(d.tier, to);
+        if (commit && to !== from) {
+          const others = tierRows().filter(r => r !== d.el);
+          $('#tiers').insertBefore(d.el, others[to] || addTierBtn);
+          skipFlip = true;
+          Store.moveTierTo(d.tier, to);
+        }
       });
     }
     document.addEventListener('pointerdown', e => {
@@ -764,28 +814,29 @@ const App = (() => {
 
   function cardEl(it) {
     const b = Store.board(), st = Store.get().settings;
-    const hasImg = !hidden(b, 'image') && !!(it.image || it.imageUrl);
+    const hasImg = !offCard(b, 'image') && !!(it.image || it.imageUrl);
     const el = h('div', {
       class: 'card' + (hasImg ? ' has-img' : ' text-only'), draggable: 'false', tabindex: '0', dataset: { id: it.id },
       style: hasImg ? null : { '--hue': U.hashHue(it.title || it.id) },
     });
     if (hasImg) {
       const img = h('img', { alt: it.title || '', draggable: 'false', loading: 'lazy', decoding: 'async' });
-      img.addEventListener('error', () => el.classList.add('img-broken'));
+      img.addEventListener('error', () => { el.classList.remove('img-loading'); el.classList.add('img-broken'); });
+      img.addEventListener('load', () => el.classList.remove('img-loading'));
+      el.classList.add('img-loading');
       Img.attach(img, it.image, it.imageUrl);
       el.appendChild(img);
     }
     const title = it.title || (hasImg ? '' : I18n.tr('Untitled'));
-    const date = !hidden(b, 'date') && it.date ? U.fmtDate(it.date, st.dateFormat || 'year', !!st.dateRoman) : '';
+    const date = !offCard(b, 'date') && it.date ? U.fmtDate(it.date, st.dateFormat || 'year', !!st.dateRoman) : '';
     if (title || date) el.appendChild(h('div', { class: 'cap' }, date ? h('span', { class: 'cap-date', textContent: date }) : null, title ? h('span', { textContent: title }) : null));
     const badges = [];
-    if (!hidden(b, 'note') && it.note && it.note.trim()) badges.push(h('span', { class: 'bdg', title: 'Has description' }, ic(G.edit)));
-    if (!hidden(b, 'links') && it.links.length) {
+    if (!offCard(b, 'links') && it.links.length) {
       const li = U.linkInfo(it.links[0].url);
       badges.push(h('a', { class: 'bdg link', href: U.safeUrl(it.links[0].url), target: '_blank', rel: 'noopener noreferrer', draggable: 'false', title: li.service + ': ' + it.links[0].url, onClick: e => e.stopPropagation() }, ic(li.icon)));
     }
     if (badges.length) el.appendChild(h('div', { class: 'badges' }, badges));
-    const tags = hidden(b, 'tags') ? [] : it.tags.map(id => Store.tag(id)).filter(Boolean);
+    const tags = offCard(b, 'tags') ? [] : it.tags.map(id => Store.tag(id)).filter(Boolean);
     if (tags.length) el.appendChild(h('div', { class: 'tag-dots' }, tags.slice(0, 6).map(t => h('i', { style: { background: t.color } }))));
     return el;
   }
@@ -1260,9 +1311,8 @@ const App = (() => {
       const step = () => {
         const d = cardDrag;
         if (!d || !d.active) return;
-        const sc = scroller(), r = sc.getBoundingClientRect(), edge = 70;
-        const v = d.y < r.top + edge ? -Math.ceil((r.top + edge - d.y) / 5) : d.y > r.bottom - edge ? Math.ceil((d.y - (r.bottom - edge)) / 5) : 0;
-        if (v) sc.scrollTop += U.clamp(v, -18, 18);
+        const sc = scroller(), v = edgeSpeed(d.y, sc);
+        if (v) sc.scrollTop += v;
         raf = requestAnimationFrame(step);
       };
       raf = requestAnimationFrame(step);
@@ -1330,7 +1380,8 @@ const App = (() => {
     }
     syncSelection();
   }
-  function clearSelection() { if (!sel.size) return false; sel.clear(); selAnchor = null; syncSelection(); return true; }
+  let multiSel = false;
+  function clearSelection() { multiSel = false; if (!sel.size) return false; sel.clear(); selAnchor = null; syncSelection(); return true; }
   function selectAll() { visibleOrder().forEach(id => sel.add(id)); syncSelection(); }
   const selectedIds = () => visibleOrder().filter(id => sel.has(id)).concat([...sel].filter(id => !document.querySelector(`#main .card[data-id="${id}"]`)));
 
@@ -1342,6 +1393,11 @@ const App = (() => {
     selBar.innerHTML = '';
     selBar.append(
       h('span', { class: 'sel-count' }, h('b', null, String(n)), ' ', U.plural(n, 'selected', 'selected', 'selected')),
+      h('button', { class: 'btn small' + (multiSel ? ' on' : ''), title: 'Click cards to add them to the selection', 'aria-pressed': String(multiSel), onClick: () => {
+        multiSel = !multiSel;
+        renderSelBar();
+        if (multiSel) UI.toast('Tap other cards to select them');
+      } }, ic(G.check), ' Select several'),
       h('button', { class: 'btn small', title: 'Add or remove tags on the selected cards', onClick: () => openSelTags() }, ic(G.tag), ' Tags'),
       h('button', { class: 'btn small', title: 'Move the selected cards', onClick: e => selMoveMenu(e.currentTarget) }, ic(G.list), ' To tier'),
       h('button', { class: 'btn small', title: 'Copy (Ctrl+C), paste with Ctrl+V', onClick: () => copySelected() }, ic(G.copy), ' Copy'),
@@ -1420,20 +1476,30 @@ const App = (() => {
     return name.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[_]+/g, ' ').trim();
   }
 
+  function addToBoard(boardId, items, zone, index) {
+    const here = Store.board().id === boardId;
+    const target = Store.get().boards.find(x => x.id === boardId);
+    if (!target) return [];
+    const ids = Store.addItems(items, zone, index, boardId);
+    if (here) flashZone(zone);
+    const msg = `Added: ${ids.length} ${U.plural(ids.length, 'card', 'cards', 'cards')}`;
+    UI.toast(here ? msg : [h('span', null, msg), ' → ', h('span', { textContent: target.title || I18n.tr('Untitled') })], { action: { label: 'Undo', fn: () => Store.undo() } });
+    return ids;
+  }
+
   async function addImages(files, zone = 'pool', index = null) {
+    const boardId = Store.board().id;
     const items = [];
     for (const f of files) {
       try { items.push({ title: cleanName(f.name), image: await Img.save(f) }); }
       catch (e) { console.error(e); UI.toast('Could not process the image ' + (f.name || ''), { type: 'error' }); }
     }
     if (!items.length) return [];
-    const ids = Store.addItems(items, zone, index);
-    flashZone(zone);
-    UI.toast(`Added: ${ids.length} ${U.plural(ids.length, 'card', 'cards', 'cards')}`, { action: { label: 'Undo', fn: () => Store.undo() } });
-    return ids;
+    return addToBoard(boardId, items, zone, index);
   }
 
   const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const langCollator = new Intl.Collator('en');
 
   async function spotifyPage(url) {
     const bridge = Sync.Native.available ? Sync.Native : Sync.Tg.available ? Sync.Tg : null;
@@ -1448,6 +1514,7 @@ const App = (() => {
     return null;
   }
 
+  const albumNote = a => (a ? I18n.tr('Album') + ': ' + a : '');
   function fromSpotifyPage(r) {
     const parts = (r.description || '').split(' · ').map(x => x.trim()).filter(Boolean);
     const year = /^\d{4}/.test(r.date || '') ? r.date.slice(0, 4) : (parts.find(x => /^\d{4}$/.test(x)) || '');
@@ -1456,10 +1523,9 @@ const App = (() => {
     if (kind === 'Song' && parts.length >= 4) {
       const artist = parts[0], album = parts.slice(1, -2).join(' · ');
       out.title = r.title + ' - ' + artist;
-      out.note = [album, year].filter(Boolean).join(', ');
+      out.note = albumNote(album);
     } else if (/\/album\//.test(r.url || '') || /^Album$/i.test(parts[1] || '')) {
       out.title = r.title + (parts[0] ? ' - ' + parts[0] : '');
-      out.note = year;
     }
     return out;
   }
@@ -1470,11 +1536,52 @@ const App = (() => {
     const raw = m[1] != null ? m.slice(1, 5) : m.slice(5, 9);
     const dec = x => { const v = (x || '').replace(/\+/g, ' '); try { return decodeURIComponent(v).trim(); } catch (e) { return v.trim(); } };
     const [artist, album, track] = raw.map(dec);
-    return { url: 'https://open.spotify.com/local/' + raw.join('/'), title: track ? track + (artist ? ' - ' + artist : '') : '', note: album, thumb: '' };
+    return { url: 'https://open.spotify.com/local/' + raw.join('/'), title: track ? track + (artist ? ' - ' + artist : '') : '', note: albumNote(album), thumb: '' };
+  }
+
+  const STEAM_RE = /^https?:\/\/store\.steampowered\.com\/app\/(\d{1,10})(?:\/([^/?#]*))?/i;
+  const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+  function steamDate(s) {
+    const t = String(s || '').replace(/,/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+    const mon = w => MONTHS.indexOf(String(w).slice(0, 3)) + 1;
+    let m = /^(\d{1,2}) ([a-z]+)\.? (\d{4})$/.exec(t) || /^([a-z]+)\.? (\d{1,2}) (\d{4})$/.exec(t);
+    if (m) {
+      const [d, w] = /^\d/.test(m[1]) ? [m[1], m[2]] : [m[2], m[1]];
+      if (mon(w)) return U.parseDate(d + '.' + mon(w) + '.' + m[3]) || m[3];
+    }
+    m = /^([a-z]+)\.? (\d{4})$/.exec(t);
+    if (m && mon(m[1])) return U.parseDate(mon(m[1]) + '.' + m[2]) || m[2];
+    m = /\b(\d{4})\b/.exec(t);
+    return m ? m[1] : '';
+  }
+  async function steamMeta(url) {
+    const m = STEAM_RE.exec(url);
+    if (!m) return null;
+    let slug = m[2] || '';
+    try { slug = decodeURIComponent(slug); } catch (e) {  }
+    const out = { title: slug.replace(/_/g, ' ').trim(), thumb: `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${m[1]}/library_600x900.jpg`, note: '', date: '' };
+    const bridge = Sync.Native.available ? Sync.Native : Sync.Tg.available ? Sync.Tg : null;
+    if (bridge) {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        let r = null;
+        try { r = await bridge.call('steamMeta', { id: m[1] }); } catch (e) { break; }
+        if (r && r.status === 200) {
+          if (r.name) out.title = r.name;
+          if (r.image) out.thumb = r.image;
+          out.date = steamDate(r.date);
+          break;
+        }
+        if (!r || r.status !== 429) break;
+        await sleep(2000 * (attempt + 1));
+      }
+    }
+    return out;
   }
   async function fetchMeta(url) {
     const local = spotifyLocal(url);
     if (local) return local;
+    if (STEAM_RE.test(url)) return steamMeta(url);
     const yt = U.youtubeId(url);
     let ep = null;
     const host = U.linkInfo(url).host;
@@ -1548,9 +1655,14 @@ const App = (() => {
     const all = String(text).split(/\r?\n/).map(s => s.trim()).filter(Boolean);
     const lines = all.slice(0, PASTE_MAX);
     if (!lines.length) return [];
+    const boardId = Store.board().id;
     if (all.length > PASTE_MAX) UI.toast(`You can add up to ${PASTE_MAX} cards at once: adding the first ${PASTE_MAX}, paste the rest next time`, { timeout: 6000 });
     const urls = lines.filter(U.isUrl).length;
     const prog = urls ? UI.progress(`Fetching link details: 0 of ${urls}`) : null;
+
+    const pool = $('#pool-items');
+    const skel = urls && pool && zone === 'pool' ? Array.from({ length: Math.min(urls, 12) }, () => h('div', { class: 'card skeleton', 'aria-hidden': 'true' })) : [];
+    if (skel.length) pool.append(...skel);
     let doneUrls = 0;
     const items = await mapLimit(lines, 3, async line => {
       const it = await itemFromLine(line);
@@ -1558,14 +1670,12 @@ const App = (() => {
       return it;
     });
     if (prog) prog.done();
+    skel.forEach(x => x.remove());
     for (let k = 0; k < items.length; k++) if (!items[k]) items[k] = { title: U.isUrl(lines[k]) ? U.titleFromUrl(lines[k]) : lines[k], links: U.isUrl(lines[k]) ? [{ url: lines[k], title: '' }] : [] };
     items.forEach(it => {
       if (it.tagNames) { it.tags = it.tagNames.map(n => Store.ensureTag(n)).filter(Boolean); delete it.tagNames; }
     });
-    const ids = Store.addItems(items, zone, index);
-    flashZone(zone);
-    UI.toast(`Added: ${ids.length} ${U.plural(ids.length, 'card', 'cards', 'cards')}`, { action: { label: 'Undo', fn: () => Store.undo() } });
-    return ids;
+    return addToBoard(boardId, items, zone, index);
   }
 
   function flashZone(zone) {
@@ -1676,8 +1786,7 @@ const App = (() => {
     setTimeout(() => autoGrow(note), 0);
 
     const linksBox = h('div', { class: 'links' });
-    const linkUrl = h('input', { class: 'input', placeholder: 'https://… link to a movie, track, page', title: 'The link is added right away. Press Enter to add another one' });
-    const linkTitle = h('input', { class: 'input', placeholder: 'label (optional)' });
+    const linkUrl = h('input', { class: 'input', placeholder: 'Paste a link to a movie, track or page', title: 'The link is added right away. Press Enter to add another one' });
 
     let draft = null, draftUrl = '';
     const fullUrl = v => (/^https?:\/\//i.test(v) ? v : 'https://' + v);
@@ -1691,7 +1800,7 @@ const App = (() => {
         links.splice(draft, 1);
         draft = null;
       } else {
-        const link = { url: fullUrl(url), title: linkTitle.value.trim() };
+        const link = { url: fullUrl(url), title: draft != null && links[draft] ? links[draft].title || '' : '' };
         if (draft == null) { links.push(link); draft = links.length - 1; } else links[draft] = link;
         draftUrl = link.url;
       }
@@ -1723,23 +1832,59 @@ const App = (() => {
       clearTimeout(metaTimer);
       fillFromLink(fullUrl(url));
       draft = null;
-      linkUrl.value = ''; linkTitle.value = '';
+      linkUrl.value = '';
       linkUrl.focus();
     }
-    [linkUrl, linkTitle].forEach(i => {
-      i.addEventListener('input', syncDraft);
-      i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addLink(); } });
-    });
+    linkUrl.addEventListener('input', syncDraft);
+    linkUrl.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addLink(); } });
+
+    let editing = -1;
+    function editLink(i) {
+      if (draft === i) { draft = null; linkUrl.value = ''; clearTimeout(metaTimer); }
+      editing = i;
+      renderLinks();
+    }
+    function saveLink(i, url, title) {
+      editing = -1;
+      const v = url.trim();
+      if (!v) Store.updateItem(id, cur => ({ links: cur.links.filter((_, j) => j !== i) }));
+      else {
+        const safe = U.safeUrl(fullUrl(v));
+        if (safe) Store.updateItem(id, cur => ({ links: cur.links.map((l, j) => (j === i ? { url: safe, title: title.trim() } : l)) }));
+      }
+      renderLinks();
+    }
+    function linkEditor(l, i) {
+      const li = U.linkInfo(l.url);
+      const urlInp = h('input', { class: 'input', value: l.url, placeholder: 'Link address', 'aria-label': 'Link address' });
+      const capInp = h('input', { class: 'input', value: l.title || '', placeholder: 'Caption (optional)', 'aria-label': 'Caption' });
+      let closed = false;
+      const done = save => { if (closed) return; closed = true; if (save) saveLink(i, urlInp.value, capInp.value); else { editing = -1; renderLinks(); } };
+      const row = h('div', { class: 'link-row editing' },
+        h('span', { class: 'link-ic' }, ic(li.icon)), urlInp, capInp,
+        h('button', { class: 'icon-btn sm', title: 'Done', onClick: () => done(true) }, ic(G.check)));
+      row.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); done(true); }
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); }
+      });
+      row.addEventListener('focusout', e => { if (!row.contains(e.relatedTarget)) setTimeout(() => { if (!row.contains(document.activeElement)) done(true); }, 0); });
+      setTimeout(() => { (l.title ? urlInp : capInp).focus(); }, 0);
+      return row;
+    }
     function renderLinks() {
       linksBox.innerHTML = '';
       get().links.forEach((l, i) => {
+        if (i === editing) { linksBox.appendChild(linkEditor(l, i)); return; }
         const li = U.linkInfo(l.url);
-        linksBox.appendChild(h('div', { class: 'link-row' },
+        linksBox.appendChild(h('div', { class: 'link-row', title: 'Click to change the address or caption', onClick: e => { if (!e.target.closest('a, button')) editLink(i); } },
           h('span', { class: 'link-ic' }, ic(li.icon)),
-          h('a', { href: U.safeUrl(l.url), target: '_blank', rel: 'noopener noreferrer', title: l.url }, l.title || li.service, h('span', { class: 'muted small' }, ' ' + li.host)),
+          h('span', { class: 'link-main' },
+            h('a', { href: U.safeUrl(l.url), target: '_blank', rel: 'noopener noreferrer', title: l.url }, l.title || li.service),
+            h('span', { class: 'muted small' }, ' ' + li.host)),
+          h('button', { class: 'icon-btn sm', title: 'Change', onClick: () => editLink(i) }, ic(G.edit)),
           h('button', { class: 'icon-btn sm', title: 'Remove link', onClick: () => {
 
-            if (draft === i) { draft = null; linkUrl.value = ''; linkTitle.value = ''; clearTimeout(metaTimer); } else if (draft != null && i < draft) draft--;
+            if (draft === i) { draft = null; linkUrl.value = ''; clearTimeout(metaTimer); } else if (draft != null && i < draft) draft--;
             Store.updateItem(id, cur => ({ links: cur.links.filter((_, j) => j !== i) }));
             renderLinks();
           } }, '✕')));
@@ -1783,15 +1928,23 @@ const App = (() => {
           field('date', h('label', { class: 'field-label' }, 'Date'), h('div', { class: 'row gap' }, dateInp, dateNote)),
           field('note', h('label', { class: 'field-label' }, 'Why this place? (Description)'), note),
           field('tags', h('label', { class: 'field-label' }, 'Tags'), tagsBox),
-          field('links', h('label', { class: 'field-label' }, 'Links'), linksBox, h('div', { class: 'link-add' }, linkUrl, linkTitle)),
+          field('links', h('label', { class: 'field-label' }, 'Links'), linksBox, h('div', { class: 'link-add' }, linkUrl)),
           hidden(bh, 'image') ? stats : null)),
       footer: [
-        h('button', { class: 'btn danger ghost', onClick: () => { m.close(); Store.deleteItems([id]); UI.toast('Card deleted', { action: { label: 'Undo', fn: () => Store.undo() } }); } }, ic(G.del), ' Delete'),
-        h('button', { class: 'btn ghost', onClick: () => { const nid = Store.duplicateItem(id); m.close(); if (nid) openItem(nid); } }, ic(G.copy), ' Duplicate'),
+        h('button', { class: 'btn danger ghost', title: 'Delete', onClick: () => { m.close(); Store.deleteItems([id]); UI.toast('Card deleted', { action: { label: 'Undo', fn: () => Store.undo() } }); } }, ic(G.del), h('span', { class: 'lbl' }, ' Delete')),
+        h('button', { class: 'btn ghost', title: 'Duplicate', onClick: () => { const nid = Store.duplicateItem(id); m.close(); if (nid) openItem(nid); } }, ic(G.copy), h('span', { class: 'lbl' }, ' Duplicate')),
+
+        view === 'board' ? h('button', { class: 'btn ghost', title: 'Select this card and pick a few more', onClick: () => {
+          m.close();
+          selectCard(id);
+          multiSel = true;
+          renderSelBar();
+          UI.toast('Tap other cards to select them');
+        } }, ic(G.check), h('span', { class: 'lbl' }, ' Select several')) : null,
         h('div', { class: 'spacer' }),
-        h('span', { class: 'muted small' }, idx >= 0 ? `${idx + 1} / ${order.length}` : ''),
-        h('button', { class: 'btn', disabled: idx <= 0, onClick: () => go(-1) }, '← Prev'),
-        h('button', { class: 'btn', disabled: idx < 0 || idx >= order.length - 1, onClick: () => go(1) }, 'Next →'),
+        h('span', { class: 'muted small im-pos' }, idx >= 0 ? `${idx + 1} / ${order.length}` : ''),
+        h('button', { class: 'btn nav-btn', title: 'Previous card (←)', disabled: idx <= 0, onClick: () => go(-1) }, ic(G.back), h('span', { class: 'lbl' }, ' Prev')),
+        h('button', { class: 'btn nav-btn', title: 'Next card (→)', disabled: idx < 0 || idx >= order.length - 1, onClick: () => go(1) }, h('span', { class: 'lbl' }, 'Next '), ic(G.fwd)),
         h('button', { class: 'btn primary', onClick: () => m.close() }, 'Done'),
       ],
     });
@@ -1851,12 +2004,12 @@ const App = (() => {
           range('Blur', 0, 30, 1, bg.blur, v => Store.updateBoard(x => ({ bg: Object.assign({}, x.bg, { blur: v }) }), 'bgblur'), v => v + ' px'),
         ] : null,
         !bg.image && bg.preset === 'custom' ? [
-          sel('Style', [['glow', 'Corner glow'], ['linear', 'Smooth gradient'], ['radial', 'Glow from the top']], cu.kind, v => { setCustom({ kind: v }); renderSlots(); }),
+          sel('Style', [['linear', 'Smooth gradient'], ['radial', 'Glow from the top']], cu.kind === 'glow' ? 'linear' : cu.kind, v => { setCustom({ kind: v }); renderSlots(); }),
           colorRow('Color 1', cu.c1, v => setCustom({ c1: v }, 'bgc1')),
           colorRow('Color 2', cu.c2, v => setCustom({ c2: v }, 'bgc2')),
           cu.kind === 'linear' ? range('Angle', 0, 360, 5, cu.angle, v => setCustom({ angle: v }, 'bgang'), v => v + '°') : null,
           range('Brightness', 0.1, 1, 0.05, cu.strength, v => setCustom({ strength: v }, 'bgstr'), v => Math.round(v * 100) + '%'),
-          sel('Pattern', [['none', 'No'], ['grid', 'Grid'], ['dots', 'Dots']], cu.pattern, v => { setCustom({ pattern: v }); renderSlots(); }),
+          sel('Pattern', [['none', 'No'], ['grid', 'Grid']], cu.pattern === 'dots' ? 'grid' : cu.pattern, v => { setCustom({ pattern: v }); renderSlots(); }),
         ] : null,
         colorRow('Base color', bg.color || '#0f1016', v => Store.updateBoard(x => ({ bg: Object.assign({}, x.bg, { color: v }) }), 'bgcolor'),
           h('button', { class: 'btn small ghost', onClick: () => { Store.updateBoard(x => ({ bg: Object.assign({}, x.bg, { color: '' }) })); renderSlots(); } }, 'reset')),
@@ -1893,7 +2046,7 @@ const App = (() => {
       } }, ic(G.add), h('span', null, 'Save tier colors')));
     }
 
-    const presets = h('div', { class: 'presets' }, Object.entries(BG_PRESETS).map(([k, p]) => h('button', {
+    const presets = h('div', { class: 'presets' }, Object.entries(BG_PRESETS).filter(([, p]) => !p.hidden).map(([k, p]) => h('button', {
       class: 'preset', dataset: { p: k }, title: p.name,
       style: { backgroundImage: p.css === 'none' ? '' : p.css, backgroundSize: p.size || '' },
       onClick: () => { Store.updateBoard(b => ({ bg: Object.assign({}, b.bg, { preset: k, image: null }, k === 'custom' ? { custom: Object.assign({}, CUSTOM_BG, b.bg.custom) } : null) })); renderSlots(); },
@@ -1909,7 +2062,7 @@ const App = (() => {
         h('section', null,
           h('h3', null, 'Title'),
           h('div', { class: 'row gap' },
-            h('button', { class: 'btn icon-chip', title: 'Board icon', onClick: e => { const btn = e.currentTarget; iconPicker(btn, U.boardIconKey(B()), k => { Store.updateBoard({ icon: k }); btn.firstChild.textContent = U.BOARD_ICONS[k]; }); } }, ic(U.boardIcon(b))),
+            h('button', { class: 'btn icon-chip', title: 'Board icon', onClick: e => { const btn = e.currentTarget; iconPicker(btn, B(), () => btn.replaceChildren(boardIconEl(B(), 'chip-ic'))); } }, boardIconEl(b, 'chip-ic')),
             h('input', { class: 'input grow', value: b.title, placeholder: 'Title|name', onInput: e => Store.updateBoard({ title: e.target.value }, 'btitle') })),
           h('input', { class: 'input', value: b.subtitle, placeholder: 'Subtitle', onInput: e => Store.updateBoard({ subtitle: e.target.value }, 'bsub') }),
           h('textarea', { class: 'input', rows: '3', value: b.description, placeholder: 'Board description (rating criteria, rules…)', onInput: e => Store.updateBoard({ description: e.target.value }, 'bdesc') }),
@@ -1956,7 +2109,7 @@ const App = (() => {
     let tpl = 'classic', pal = 'classic';
     let tiers = null;
     let colors = null;
-    const look = { captions: 'always', labelStyle: 'soft', cardSize: 96, hide: {} };
+    const look = { captions: 'always', labelStyle: 'solid', cardSize: 96, hide: {} };
     const palColors = () => (Store.palettes()[pal] || Store.palettes().classic).colors;
     const resetColors = () => { const pc = palColors(); colors = (tiers || []).map((_, i) => pc[i % pc.length]); };
     const title = h('input', { class: 'input', placeholder: 'e.g. Best songs of 2026', value: '' });
@@ -2288,7 +2441,7 @@ const App = (() => {
         : 'Right now your data is only inside the app. Pick a folder and it will be created for you.'),
       D.path ? h('p', null, h('span', { class: 'pill' }, D.path)) : null,
       h('div', { class: 'row gap wrap' },
-        h('button', { class: 'btn' + (D.path ? '' : ' primary'), onClick: () => { m.close(); openStorageSetup(false); } }, D.path ? 'Change location' : 'Choose location…'),
+        h('button', { class: 'btn' + (D.path ? '' : ' primary'), onClick: () => openStorageSetup(false) }, D.path ? 'Change location' : 'Choose location…'),
         D.path ? h('button', { class: 'btn', onClick: () => Sync.sync(D) }, U.ic(U.G.sync), ' Sync now') : null,
         D.path ? addNewBtn(D, 'Add new') : null,
         D.path ? h('button', { class: 'btn', onClick: () => D.openInExplorer() }, U.ic(U.G.folder), ' Open folder') : null,
@@ -2378,8 +2531,8 @@ const App = (() => {
         h('div', { class: 'tag-rows' }, s.tags.map(t => h('div', { class: 'tag-row' },
           h('input', { type: 'color', class: 'tag-color', title: 'Tag color', value: t.color, onInput: e => Store.updateTag(t.id, { color: e.target.value }), onChange: e => { e.target.blur(); draw(); } }),
           h('input', { class: 'input grow', value: t.name, dataset: { tagname: t.id }, onChange: e => { const v = e.target.value.trim().replace(/^#/, ''); if (v) Store.updateTag(t.id, { name: v }); } }),
-          h('span', { class: 'muted small' }, (counts[t.id] || 0) + ' pcs'),
-          h('button', { class: 'icon-btn', title: 'Filter by tag', onClick: () => { m.close(); setFilter(tagToken(t.name)); } }, ic(G.search)),
+          h('span', { class: 'muted small tag-count' }, (counts[t.id] || 0) + ' pcs'),
+          h('button', { class: 'icon-btn', title: 'Filter by tag', onClick: () => { UI.closeAll(); setFilter(tagToken(t.name)); } }, ic(G.search)),
           h('button', { class: 'icon-btn', title: 'Delete tag', onClick: async () => { if (await UI.confirm(`Delete the tag “${t.name}”? It will be removed from all cards.`, { ok: 'Delete', danger: true })) Store.deleteTag(t.id); } }, ic(G.del))))));
       if (focusedId) { const el = body.querySelector(`[data-tagname="${focusedId}"]`); if (el) el.focus(); }
     }
@@ -2497,7 +2650,12 @@ const App = (() => {
 
   function setMotion(v) {
     try { localStorage.setItem('etl-motion', v); } catch (e) {  }
+    if (document.documentElement.dataset.motion === v) return;
     document.documentElement.dataset.motion = v;
+
+    if (document.getAnimations) document.getAnimations().forEach(a => {
+      try { if (a.effect && a.effect.getComputedTiming().iterations !== Infinity) a.finish(); } catch (e) {  }
+    });
   }
 
   function segControl(options, value, onPick) {
@@ -2531,8 +2689,14 @@ const App = (() => {
     const group = (title, ...rows) => h('section', { class: 'set-group' }, h('div', { class: 'set-group-title' }, title), h('div', { class: 'set-card' }, rows));
     const s = Store.get();
 
-    const langSel = h('select', { class: 'input select', value: I18n.lang, onChange: e => I18n.setLang(e.target.value) },
-      I18n.LANGS.map(l => h('option', { value: l.code, textContent: l.name })));
+    const curLangName = () => (I18n.LANGS.find(l => l.code === I18n.lang) || I18n.LANGS[0]).name;
+    const langName = h('span', { textContent: curLangName() });
+    const langSel = h('button', { class: 'input select lang-btn', onClick: e => UI.menu(e.currentTarget,
+      I18n.LANGS.slice().sort((a, b) => langCollator.compare(a.name, b.name)).map(l => ({
+        icon: l.code === I18n.lang ? G.check : null,
+        label: h('span', { textContent: l.name }),
+        onClick: () => { I18n.setLang(l.code); langName.textContent = l.name; },
+      }))) }, langName, ic(G.down));
 
     let perf = null;
     if (Sync.Native.available) {
@@ -2584,12 +2748,12 @@ const App = (() => {
       group('Data and account',
         Sync.GDrive.native ? accountBox : null,
         row(G.person, 'Nickname', 'How other players see you, for example in Durak with a friend. It is saved with your tier lists and reaches your other devices through Google.', nicknameInput()),
-        row(G.folder, 'Storage', 'Storage, sync, export and import', h('button', { class: 'btn', onClick: () => { m.close(); openStorage(); } }, 'Open')),
-        row(G.tag, 'Tags', null, h('button', { class: 'btn', onClick: () => { m.close(); openTags(); } }, 'Open')),
+        row(G.folder, 'Storage', 'Storage, sync, export and import', h('button', { class: 'btn', onClick: () => openStorage() }, 'Open')),
+        row(G.tag, 'Tags', null, h('button', { class: 'btn', onClick: () => openTags() }, 'Open')),
         row(G.del, 'Delete all data', Sync.Native.available ? 'Tier lists, files on Google Drive, Google sign-in and the program itself' : 'Tier lists, files on Google Drive and Google sign-in',
-          h('button', { class: 'btn danger', onClick: () => { m.close(); openWipe(); } }, 'Delete…'))),
+          h('button', { class: 'btn danger', onClick: () => openWipe() }, 'Delete…'))),
       group('About',
-        row(G.keyboard, 'Shortcuts and tips', null, h('button', { class: 'btn', onClick: () => { m.close(); openHelp(); } }, 'Open')),
+        row(G.keyboard, 'Shortcuts and tips', null, h('button', { class: 'btn', onClick: () => openHelp() }, 'Open')),
         row(G.lock, 'Privacy', 'What data the app keeps and where', h('button', { class: 'btn', onClick: () => openPrivacy() }, 'Open')),
         h('div', { class: 'set-about' },
           U.logoMark(),
@@ -2824,7 +2988,7 @@ const App = (() => {
       }
       const id = c.dataset.id;
       if (lastPointer !== 'mouse') { if (sel.size) selectCard(id, { toggle: true }); else openItem(id); return; }
-      selectCard(id, { toggle: e.ctrlKey || e.metaKey, range: e.shiftKey });
+      selectCard(id, { toggle: e.ctrlKey || e.metaKey || multiSel, range: e.shiftKey });
     });
     main.addEventListener('dblclick', e => {
       const c = e.target.closest('#tiers .card[data-id], #pool-items > .card[data-id]');

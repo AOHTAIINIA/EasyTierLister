@@ -771,7 +771,7 @@ const Durak = (() => {
     const hints = () => level === 'easy' && !net;
     function refuse(el, text) {
       if (hints() || !motionOk()) { UI.toast(text); return; }
-      el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake');
+      UI.toast(text);
     }
 
     function onCard(c, el) {

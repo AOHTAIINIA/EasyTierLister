@@ -1,0 +1,50 @@
+<p align="center"><img src="../../docs/logo.png" width="120" alt="EasyTierLister"></p>
+<h1 align="center">EasyTierLister</h1>
+<p align="center">قوائم التصنيف لـ Windows و Telegram</p>
+<p align="center"><a href="../../README.md">English</a> · <a href="../../readme/ru/README.md">Русский</a> · <a href="../../readme/uk/README.md">Українська</a> · <a href="../../readme/kk/README.md">Қазақша</a> · <a href="../../readme/pl/README.md">Polski</a> · <a href="../../readme/de/README.md">Deutsch</a> · <a href="../../readme/cs/README.md">Čeština</a> · <a href="../../readme/sr/README.md">Српски</a> · <a href="../../readme/et/README.md">Eesti</a> · <a href="../../readme/es/README.md">Español</a> · <a href="../../readme/zh/README.md">中文</a> · <a href="../../readme/ja/README.md">日本語</a> · <a href="../../readme/ko/README.md">한국어</a> · العربية</p>
+
+<p align="center"><img src="../../docs/screenshots/board.png" alt="EasyTierLister"></p>
+
+<div dir="rtl">
+
+EasyTierLister تطبيق لقوائم التصنيف: الأغاني والأفلام والألعاب وأي شيء آخر. نسخة Windows ملف واحد هو `EasyTierLister.exe` ولا تحتاج إلى تثبيت.
+
+- **Windows:** نزّل `EasyTierLister.exe` من [Releases](https://github.com/AOHTAIINIA/EasyTierLister/releases/latest). يتطلب Windows 10 أو 11.
+- **Telegram:** [@EasyTierLister_bot](https://t.me/EasyTierLister_bot) هو التطبيق نفسه داخل Telegram.
+- **المزامنة:** سجّل الدخول بحساب Google نفسه في البرنامج وفي Telegram لتبقى قوائمك متطابقة في كل مكان.
+
+**اللغات:** English, Русский, Українська, Қазақша, Polski, Deutsch, Čeština, Српски, Eesti, Español, 中文, 日本語, 한국어, العربية. يستخدم التطبيق لغة النظام، وإن لم تكن في القائمة يستخدم الإنجليزية.
+
+## ما الذي يقدمه
+
+- عدد غير محدود من اللوحات مع قوالب للمستويات ولوحات ألوان. يمكن تثبيت اللوحات وإعادة ترتيبها بالسحب.
+- Ctrl+V يلصق صورة أو روابط أو قائمة أسماء. يمكن سحب البطاقات والمستويات كاملة، والنقر بالزر الأيمن على بطاقة أو مستوى أو لوحة يفتح قائمتها.
+- حدّد البطاقات بالنقر أو مع Ctrl أو Shift (وعلى الهاتف بزر «تحديد عدة بطاقات») ثم انقلها أو أضف وسومًا أو انسخها أو احذفها دفعة واحدة.
+- لكل بطاقة وصف ووسوم وروابط وصورة وتاريخ. تُملأ عناوين روابط YouTube وSpotify وSteam وSoundCloud وVimeo وأغلفتها تلقائيًا.
+- كل لوحة تختار ما تعرضه بطاقاتها: على البطاقة أو داخلها فقط أو لا شيء.
+- فلتر ذكي: `#وسم` و`tier:S,A` و`has:link` و`rating>1100` و`year>2000` و`"عبارة"` و`-كلمة` و`A | B`، مع البحث في كل اللوحات معًا.
+- المواجهات: تقييم Elo و«ملك التل» (حسب المراكز أو كبطولة إقصائية) ولعبة الورق «دوراك» ضد بوت أو صديق بمجموعة أوراق من قائمتك. بعد المواجهة يمكن توزيع البطاقات على المستويات.
+- دمج اللوحات، والتصدير إلى PNG وJSON، والمزامنة عبر Google Drive أو أي مجلد.
+
+**الخصوصية.** لا إعلانات ولا إحصاءات. تبقى القوائم على جهازك، وعند تسجيل الدخول في مجلد `EasyTierLister` على Google Drive الخاص بك؛ ولا يرى التطبيق إلا الملفات التي أنشأها بنفسه. الإعدادات ← «حذف كل البيانات» يحذف كل شيء. في «دوراك» مع صديق تمر الحركات والأوراق عبر خادم البوت فقط ما دامت الغرفة مفتوحة. في Telegram يجلب خادم البوت بيانات Spotify وSteam ويرسل الرابط فقط إلى الخدمة. السياسة الكاملة داخل التطبيق: الإعدادات ← الخصوصية.
+
+**ابنه بنفسك.** شغّل `powershell -ExecutionPolicy Bypass -File launcher\build.ps1`. لا تحتاج إلا إلى Windows، ويُنزَّل WebView2 SDK من nuget.org عند أول بناء. لتعمل ميزة تسجيل الدخول عبر Google في نسختك، ضع ملف JSON لعميل OAuth من نوع «Desktop app» في `launcher\google-client.json` ولا تنشره.
+
+</div>
+
+| | |
+| --- | --- |
+| <img src="../../docs/screenshots/card.png" alt="البطاقة"> | <img src="../../docs/screenshots/battle.png" alt="المواجهة"> |
+| <img src="../../docs/screenshots/light.png" alt="السمة الفاتحة"> | <img src="../../docs/screenshots/board.png" alt="اللوحة"> |
+
+<div dir="rtl">
+
+## توقيع الشيفرة والأمان
+
+تُبنى الإصدارات بواسطة GitHub Actions من هذه الشيفرة المصدرية، ويفحص GitHub CodeQL كل تغيير. ملف exe غير موقّع بعد، لذا قد يعرض Windows SmartScreen رسالة «حمى Windows جهاز الكمبيوتر»: انقر «مزيد من المعلومات» ثم «تشغيل على أي حال». للتحقق من الملف قارن SHA-256 الخاص به بالسطر الأخير في ملاحظات الإصدار (PowerShell: `Get-FileHash EasyTierLister.exe`). المزيد: [سياسة التوقيع](../../CODE_SIGNING_POLICY.md)، [الأمان](../../SECURITY.md).
+
+## الترخيص
+
+MIT، راجع [LICENSE](../../LICENSE). الأيقونات خارج Windows: [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) من Microsoft، ترخيص MIT.
+
+</div>

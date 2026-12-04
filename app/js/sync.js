@@ -242,6 +242,7 @@ const Sync = (() => {
         case 'googleToken': { const t = await api('google/token', { force: !!(args && args.force) }); return t.token ? t : null; }
         case 'googleSignOut': return api('google/signout');
         case 'spotifyMeta': return api('meta/spotify', { url: args && args.url });
+        case 'steamMeta': return api('meta/steam', { id: args && args.id });
         case 'googleSignIn': {
 
           if (loginFresh()) w.openLink(login.url);

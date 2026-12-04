@@ -1,0 +1,42 @@
+<p align="center"><img src="../../docs/logo.png" width="120" alt="EasyTierLister"></p>
+<h1 align="center">EasyTierLister</h1>
+<p align="center">Тир листе за Windows и Telegram</p>
+<p align="center"><a href="../../README.md">English</a> · <a href="../../readme/ru/README.md">Русский</a> · <a href="../../readme/uk/README.md">Українська</a> · <a href="../../readme/kk/README.md">Қазақша</a> · <a href="../../readme/pl/README.md">Polski</a> · <a href="../../readme/de/README.md">Deutsch</a> · <a href="../../readme/cs/README.md">Čeština</a> · Српски · <a href="../../readme/et/README.md">Eesti</a> · <a href="../../readme/es/README.md">Español</a> · <a href="../../readme/zh/README.md">中文</a> · <a href="../../readme/ja/README.md">日本語</a> · <a href="../../readme/ko/README.md">한국어</a> · <a href="../../readme/ar/README.md">العربية</a></p>
+
+<p align="center"><img src="../../docs/screenshots/board.png" alt="EasyTierLister"></p>
+
+EasyTierLister је апликација за тир листе: песме, филмове, игре и све остало. Верзија за Windows је једна датотека `EasyTierLister.exe`, ништа не треба инсталирати.
+
+- **Windows:** преузми `EasyTierLister.exe` у одељку [Releases](https://github.com/AOHTAIINIA/EasyTierLister/releases/latest). Потребан је Windows 10 или 11.
+- **Telegram:** [@EasyTierLister_bot](https://t.me/EasyTierLister_bot) је иста апликација директно у Telegram-у.
+- **Синхронизација:** пријави се истим Google налогом у програму и у Telegram-у, и тир листе ће свуда бити исте.
+
+**Језици:** English, Русский, Українська, Қазақша, Polski, Deutsch, Čeština, Српски, Eesti, Español, 中文, 日本語, 한국어, العربية. Апликација користи језик система, а ако га нема на листи, укључује енглески.
+
+## Шта уме
+
+- Колико год хоћеш табли, шаблони и палете нивоа. Табле се могу закачити и преуредити превлачењем.
+- Ctrl+V лепи слику, линкове или листу назива. Картице и цели нивои се превлаче, десни клик на картицу, ниво или таблу отвара мени.
+- Картице бираш кликом, са Ctrl или Shift (на телефону дугметом „Изабери више”) и можеш их одједном преместити, означити, копирати или обрисати.
+- Свака картица има опис, ознаке, линкове, слику и датум. Наслови и омоти за YouTube, Spotify, Steam, SoundCloud и Vimeo линкове попуњавају се сами.
+- Свака табла сама одлучује шта се види на картицама: на картици, само унутра или нигде.
+- Паметни филтер: `#ознака`, `tier:S,A`, `has:link`, `rating>1100`, `year>2000`, `"фраза"`, `-реч`, `A | B` и претрага свих табли одједном.
+- Битке: Elo рејтинг, „Краљ брда” (по местима или као елиминациони турнир) и игра картама „Дурак” против бота или пријатеља, са шпилом од твоје тир листе. После битке картице се могу распоредити по нивоима.
+- Спајање табли, извоз у PNG и JSON, синхронизација преко Google диска или било које фасцикле.
+
+**Приватност.** Без реклама и статистике. Тир листе остају на твом уређају и, ако се пријавиш, у фасцикли `EasyTierLister` на твом Google диску; апликација види само датотеке које је сама направила. Подешавања → „Обриши све податке” брише све. У „Дураку” са пријатељем потези и шпил пролазе кроз сервер бота само док је соба отворена. У Telegram-у податке са Spotify-ја и Steam-а тражи сервер бота, који сервису шаље само линк. Цела политика је у апликацији: Подешавања → Приватност.
+
+**Сам направи.** Покрени `powershell -ExecutionPolicy Bypass -File launcher\build.ps1`. Потребан је само Windows, а WebView2 SDK се преузима са nuget.org при првом прављењу. Да би у твојој верзији радила пријава преко Google-а, стави JSON OAuth клијента типа „Desktop app” у `launcher\google-client.json` и немој га објављивати.
+
+| | |
+| --- | --- |
+| <img src="../../docs/screenshots/card.png" alt="Картица"> | <img src="../../docs/screenshots/battle.png" alt="Битка"> |
+| <img src="../../docs/screenshots/light.png" alt="Светла тема"> | <img src="../../docs/screenshots/board.png" alt="Табла"> |
+
+## Потписивање кода и безбедност
+
+Издања прави GitHub Actions из овог изворног кода, а GitHub CodeQL проверава сваку промену. Exe још није потписан, па Windows SmartScreen може да прикаже „Windows је заштитио рачунар”: кликни „Више информација”, па „Ипак покрени”. Да провериш датотеку, упореди њен SHA-256 са редом на крају описа издања (PowerShell: `Get-FileHash EasyTierLister.exe`). Више: [правила потписивања](../../CODE_SIGNING_POLICY.md), [безбедност](../../SECURITY.md).
+
+## Лиценца
+
+MIT, види [LICENSE](../../LICENSE). Иконице ван Windows-а: [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) компаније Microsoft, MIT лиценца.

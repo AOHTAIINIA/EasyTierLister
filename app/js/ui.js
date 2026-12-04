@@ -1,20 +1,23 @@
 'use strict';
 
 const UI = (() => {
-  const { h } = U;
+  const { h, ic, G } = U;
   const stack = [];
   let openMenu = null;
 
   function modal({ title, body, footer, wide, cls, onClose }) {
+    const small = /\bsmall\b/.test(cls || '');
+    const parent = small ? null : [...stack].reverse().find(x => !x.small && !x.closed) || null;
 
-    const overlay = h('div', { class: 'overlay ' + (/\bsmall\b/.test(cls || '') ? 'ov-small' : 'ov-full') });
+    const overlay = h('div', { class: 'overlay ' + (small ? 'ov-small' : 'ov-full') + (parent ? ' nested' : '') });
     const box = h('div', { class: 'modal' + (wide ? ' wide' : '') + (cls ? ' ' + cls : ''), role: 'dialog', 'aria-modal': 'true' });
-    const m = { overlay, box, onPasteImage: null, onKey: null, closed: false };
+    const m = { overlay, box, small, onPasteImage: null, onKey: null, closed: false };
     m.close = () => {
       if (m.closed) return;
       m.closed = true;
       const i = stack.indexOf(m);
       if (i >= 0) stack.splice(i, 1);
+      if (parent && !parent.closed) parent.overlay.classList.remove('covered');
       if (onClose) onClose();
 
       const motion = U.motion();
@@ -24,9 +27,11 @@ const UI = (() => {
       setTimeout(() => overlay.remove(), motion === 'reduced' ? 90 : 170);
     };
     if (title != null) {
-      box.appendChild(h('div', { class: 'modal-head' },
+      box.appendChild(h('div', { class: 'modal-head' + (parent ? ' has-back' : '') },
+        parent ? h('button', { class: 'icon-btn modal-back', title: 'Back (Esc)', onClick: m.close }, ic(G.back)) : null,
         h('h2', null, title),
-        h('button', { class: 'icon-btn', title: 'Close (Esc)', onClick: m.close }, '✕')));
+        parent ? h('button', { class: 'icon-btn', title: 'Close all windows', onClick: closeAll }, '✕')
+          : h('button', { class: 'icon-btn', title: 'Close (Esc)', onClick: m.close }, '✕')));
     }
     m.body = h('div', { class: 'modal-body' }, body);
     box.appendChild(m.body);
@@ -36,6 +41,7 @@ const UI = (() => {
     overlay.addEventListener('mousedown', e => { downOnOverlay = e.target === overlay; });
     overlay.addEventListener('click', e => { if (e.target === overlay && downOnOverlay) m.close(); });
     document.getElementById('modal-root').appendChild(overlay);
+    if (parent) parent.overlay.classList.add('covered');
     stack.push(m);
     hideTip();
     return m;
