@@ -19,7 +19,7 @@ const UI = (() => {
       m.closed = true;
       const i = stack.indexOf(m);
       if (i >= 0) stack.splice(i, 1);
-      if (parent && !parent.closed) parent.overlay.classList.remove('covered');
+      if (parent && !parent.closed && !closingAll) parent.overlay.classList.remove('covered');
       if (onClose) onClose();
 
       const motion = U.motion();
@@ -51,7 +51,8 @@ const UI = (() => {
   }
 
   const top = () => stack[stack.length - 1] || null;
-  const closeAll = () => { while (stack.length) stack[stack.length - 1].close(); };
+  let closingAll = false;
+  const closeAll = () => { closingAll = true; try { while (stack.length) stack[stack.length - 1].close(); } finally { closingAll = false; } };
 
   function confirm(text, { ok = 'OK', cancel = 'Cancel', danger = false, title = 'Confirmation' } = {}) {
     return new Promise(res => {

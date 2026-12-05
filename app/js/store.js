@@ -9,9 +9,10 @@ const Store = (() => {
     ocean: { name: 'Ocean', colors: ['#00c2ff', '#00a6e0', '#1f8bd6', '#3d6fcc', '#5a58c0', '#7547b0', '#8f3aa0', '#a8318f', '#bd2b7c', '#d02a69'] },
     mono: { name: 'Monochrome', colors: ['#f4f4f6', '#dcdce2', '#c2c2cc', '#a8a8b4', '#8e8e9c', '#757584', '#5d5d6c', '#474756', '#353542', '#262630'] },
 
-    cbSafe: { name: 'Colorblind-friendly', colors: ['#d55e00', '#e69f00', '#f0e442', '#009e73', '#56b4e9', '#0072b2', '#cc79a7', '#999999', '#882255', '#44aa99'] },
-    cbContrast: { name: 'Colorblind-friendly: high contrast', colors: ['#ee6677', '#ccbb44', '#228833', '#66ccee', '#4477aa', '#aa3377', '#bbbbbb', '#ee7733', '#009988', '#332288'] },
-    cbScale: { name: 'Colorblind-friendly: light to dark', colors: ['#fde725', '#b5de2b', '#6ece58', '#35b779', '#1f9e89', '#26828e', '#31688e', '#3e4989', '#482878', '#440154'] },
+    protan: { name: 'Protanopia', colors: ['#ffe066', '#ffb000', '#ff8c1a', '#9ecbff', '#5b9bf0', '#2f64d6', '#1d3f8f', '#d4d4d4', '#999999', '#5e5e5e'] },
+    deutan: { name: 'Deuteranopia', colors: ['#f0e442', '#e69f00', '#d55e00', '#56b4e9', '#0072b2', '#cc79a7', '#882255', '#bbbbbb', '#777777', '#444444'] },
+    tritan: { name: 'Tritanopia', colors: ['#ff4d6d', '#ff8fa3', '#c9184a', '#2ec4b6', '#7ee0d6', '#0e8077', '#7b2cbf', '#cfcfcf', '#8f8f8f', '#4f4f4f'] },
+    achromat: { name: 'Achromatopsia', colors: ['#ffffff', '#e0e0e0', '#bdbdbd', '#9e9e9e', '#7f7f7f', '#616161', '#4a4a4a', '#363636', '#262626', '#141414'] },
   };
 
   const TEMPLATES = {
@@ -130,7 +131,7 @@ const Store = (() => {
       nb.items = nb.items || {};
       nb.pool = (nb.pool || []).filter(id => nb.items[id]);
       nb.tiers = (nb.tiers || []).map(t => Object.assign({ id: U.uid('t_'), label: '?', color: '#999', items: [] }, t));
-      nb.tiers.forEach(t => { t.items = t.items.filter(id => nb.items[id]); });
+      nb.tiers.forEach(t => { t.items = t.items.filter(id => nb.items[id]); if (t.textColor != null && !U.HEX.test(t.textColor)) delete t.textColor; });
       for (const id in nb.items) nb.items[id] = cleanItem(makeItem(Object.assign({}, nb.items[id], { id })));
       nb.battlePlan = cleanPlan(nb.battlePlan, nb.tiers);
       nb.pinned = !!b.pinned;

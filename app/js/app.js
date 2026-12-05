@@ -4,7 +4,7 @@ const App = (() => {
   const { h, ic, G } = U;
   const $ = s => document.querySelector(s);
 
-  const APP_VERSION = '2.16';
+  const APP_VERSION = '2.18';
   const BOT_URL = 'https://t.me/EasyTierLister_bot';
   const RELEASES_URL = Privacy.REPO + '/releases/latest';
 
@@ -507,11 +507,15 @@ const App = (() => {
   }
 
   function updateTierRow(c, t, ink) {
-    if (c.color !== t.color || c.ink !== ink) {
+    const own = t.textColor || '';
+    if (c.color !== t.color || c.ink !== ink || c.own !== own) {
       c.el.style.setProperty('--tc', t.color);
-      c.el.style.setProperty('--tfg', ink);
+      c.el.style.setProperty('--tfg', own || ink);
+      c.el.style.setProperty('--tt', own);
+      c.labelBox.classList.toggle('own-ink', !!own);
       c.color = t.color;
       c.ink = ink;
+      c.own = own;
     }
     if (c.labelText !== t.label && !(c.label && c.label === document.activeElement)) {
       const tid = t.id;
@@ -540,9 +544,20 @@ const App = (() => {
   function tierMenu(anchor, t) {
     const pal = Store.TIER_PALETTES.classic.colors.concat(Store.TIER_PALETTES.neon.colors.slice(0, 5), Store.TIER_PALETTES.mono.colors.slice(0, 5));
     const colorInp = h('input', { type: 'color', value: /^#[\da-f]{6}$/i.test(t.color) ? t.color : '#888888', onInput: e => Store.updateTier(t.id, { color: e.target.value }, 'tiercolor:' + t.id) });
+
+    const ink = t.textColor || '';
+    const setInk = v => Store.updateTier(t.id, { textColor: v || undefined }, 'tierink:' + t.id);
+    const inkInp = h('input', { type: 'color', value: ink || '#ffffff', onInput: e => setInk(e.target.value) });
+    const inkBtn = (v, title, style, text) => h('button', { class: 'sw ink' + (ink === v ? ' on' : ''), title, style, onClick: () => { setInk(v); UI.closeMenu(); } }, text || null);
     UI.menu(anchor, [
       { header: 'Tier color' },
       { el: h('div', { class: 'swatches' }, pal.map(c => h('button', { class: 'sw' + (c === t.color ? ' on' : ''), style: { background: c }, onClick: () => { Store.updateTier(t.id, { color: c }); UI.closeMenu(); } })), h('label', { class: 'sw custom', title: 'Custom color' }, colorInp, '…')) },
+      { header: 'Text color' },
+      { el: h('div', { class: 'swatches ink-row' },
+        inkBtn('', I18n.tr('Auto'), { background: t.color, color: U.inkFor([t.color])[0] }, 'A'),
+        inkBtn('#ffffff', null, { background: '#ffffff' }),
+        inkBtn('#111111', null, { background: '#111111' }),
+        h('label', { class: 'sw custom' + (ink && ink !== '#ffffff' && ink !== '#111111' ? ' on' : ''), title: 'Custom color' }, inkInp, '…')) },
       'sep',
       { icon: G.edit, label: 'Rename', onClick: async () => { const v = await UI.prompt('Tier name', t.label, { title: 'Tier' }); if (v != null) Store.updateTier(t.id, { label: v.trim() || '?' }); } },
       { icon: G.add, label: 'Insert tier below', onClick: () => Store.addTier(I18n.t('New'), t.id) },
@@ -561,7 +576,7 @@ const App = (() => {
     const loc = Store.locate(b, id);
     const inks = U.inkFor(b.tiers.map(t => t.color));
     return [
-      ...b.tiers.map((t, ti) => h('button', { class: 'tp' + (loc && loc.zone === t.id ? ' on' : ''), style: { '--c': t.color, '--fg': inks[ti] }, textContent: t.label, onClick: () => onPick(t.id) })),
+      ...b.tiers.map((t, ti) => h('button', { class: 'tp' + (loc && loc.zone === t.id ? ' on' : ''), style: { '--c': t.color, '--fg': t.textColor || inks[ti] }, textContent: t.label, onClick: () => onPick(t.id) })),
       h('button', { class: 'tp pool' + (loc && loc.zone === 'pool' ? ' on' : ''), onClick: () => onPick('pool') }, 'Unsorted'),
     ];
   }
@@ -2955,7 +2970,7 @@ const App = (() => {
       const rh = rows[ti] * (cs + gap) + gap;
       g.fillStyle = '#1b1c25'; roundRect(g, pad, y, W - pad * 2, rh, 10); g.fill();
       g.fillStyle = t.color; roundRect(g, pad, y, lw, rh, 10); g.fill();
-      g.fillStyle = inks[ti]; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = t.textColor || inks[ti]; g.textAlign = 'center'; g.textBaseline = 'middle';
       let fs = 40; g.font = `700 ${fs}px system-ui, Segoe UI, sans-serif`;
       while (g.measureText(t.label).width > lw - 16 && fs > 12) { fs -= 2; g.font = `700 ${fs}px system-ui, Segoe UI, sans-serif`; }
       g.fillText(t.label, pad + lw / 2, y + rh / 2);
