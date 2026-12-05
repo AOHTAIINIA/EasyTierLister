@@ -7,6 +7,7 @@ $appDir = Join-Path $root 'app'
 $sdk = Join-Path $here 'sdk'
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $fw = Split-Path $csc -Parent
+if ($env:ETL_CSC) { $csc = $env:ETL_CSC }
 
 New-Item -ItemType Directory -Force $sdk | Out-Null
 

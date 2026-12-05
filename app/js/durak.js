@@ -398,7 +398,7 @@ const Durak = (() => {
   const confirmLeave = () => UI.confirm('Leave the game? It will end for your opponent too.', { ok: 'Leave the game', danger: true });
   const normCode = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
-  function mount(container) {
+  function mount(container, { onState } = {}) {
     const boardId = Store.board().id;
     const board = () => Store.board(boardId);
     let deck = null, game = null, target = null, busy = false, alive = true;
@@ -525,13 +525,11 @@ const Durak = (() => {
           h('div', { class: 'empty-title' }, 'Add cards to build a deck'),
           h('div', { class: 'muted' }, 'Or join a friend\'s room with a code.')));
         root.appendChild(h('div', { class: 'dk-setup card-box' }, h('div', { class: 'dk-friend' }, joinBox())));
+        if (onState) onState();
         return;
       }
-      const size = Math.min(wantSize, st.size);
+      const { size, spare, strongest } = setupParams(st);
       const friend = opponent === 'friend';
-
-      const spare = (st.byTiers ? st.placed : st.all) > size;
-      const strongest = spare && pickStrongest;
       const groups = setupGroups(b, strongest, size);
       const need = n => I18n.tr('Cards needed on the board') + ': ' + n;
       const left = h('div', { class: 'dk-opts' },
@@ -552,6 +550,14 @@ const Durak = (() => {
             joinBox())
           : h('button', { class: 'btn primary big dk-go', onClick: () => deal(true, size, strongest) }, 'Deal'));
       root.appendChild(h('div', { class: 'dk-setup card-box' }, left, preview(b, groups)));
+      root.appendChild(h('div', { class: 'dk-more' }, extrasBox(), statsBox()));
+      if (onState) onState();
+    }
+
+    function setupParams(st) {
+      const size = Math.min(wantSize, st.size);
+      const spare = (st.byTiers ? st.placed : st.all) > size;
+      return { size, spare, strongest: spare && pickStrongest };
     }
 
     async function deal(rebuild, size, strongest = pickStrongest) {
@@ -760,15 +766,17 @@ const Durak = (() => {
       if (net || !game || game.result) return;
       if (actor(game) !== opp) { autoFinish(); return; }
 
-      later(() => { if (autoStep(game, opp, level)) after(); else { render(); autoFinish(); } }, game.taking ? 1200 : 650);
+      later(() => { if (autoStep(game, opp, level)) after(); else { render(); autoFinish(); } }, (game.taking ? 1200 : 650) * pace());
     }
 
     function autoFinish() {
       if (!myTurnToAttack() || !game.taking || !game.table.length || game.hands[me].some(c => canAttack(game, c))) return;
-      later(done, 1200);
+      later(done, 1200 * pace());
     }
 
-    const hints = () => level === 'easy' && !net;
+    const hints = () => { const m = Store.get().settings.dkHints || 'easy'; return m === 'always' || (m === 'easy' && level === 'easy' && !net); };
+
+    const pace = () => ({ slow: 1.7, fast: 0.45 })[Store.get().settings.dkSpeed] || 1;
 
     function onCard(c) {
       if (!game || game.result) return;
@@ -1023,7 +1031,7 @@ const Durak = (() => {
       const snap = snapshot();
       if (drag) cancelDrag();
       root.innerHTML = '';
-      if (!game) { shown = null; root.className = 'dk'; root.removeAttribute('style'); if (net) renderRoom(); else renderSetup(); return; }
+      if (!game) { shown = null; root.className = 'dk'; root.removeAttribute('style'); if (net) { renderRoom(); if (onState) onState(); } else renderSetup(); return; }
       root.className = 'dk dk-game';
       const g = game;
       syncTimer();
@@ -1097,7 +1105,9 @@ const Durak = (() => {
           h('div', { class: 'row gap wrap dk-result-btns' }, btns));
       }
 
-      const hand = h('div', { class: 'dk-hand' + (myTurn ? ' turn' : '') }, g.hands[me].map((c, i, a) => {
+      if (g.result && recorded !== g) { recorded = g; recordResult(net ? 'friend' : level, g.result); }
+
+      const hand = h('div', { class: 'dk-hand settling' + (myTurn ? ' turn' : '') }, g.hands[me].map((c, i, a) => {
 
         const el = placed(c, g.result || !hints() ? '' : playable(c) ? 'ok' : 'dim');
         el.style.setProperty('--i', i - (a.length - 1) / 2);
@@ -1110,8 +1120,49 @@ const Durak = (() => {
         h('div', { class: 'dk-bar' }, myTurn ? timerEl : null, takeMark, marks, status ? h('span', { class: 'dk-status' }, status) : null, actionsEl),
         hand);
       fit();
+      void hand.offsetWidth; hand.classList.remove('settling');
       animateFrom(snap);
       shown = { id: g.id, ver: g.ver, opp: g.hands[opp].length, out: g.outCards.length, table: new Set(tableCards(g)) };
+      if (onState) onState();
+    }
+
+    let recorded = null;
+    function recordResult(key, res) {
+      const all = Object.assign({}, Store.get().settings.dkStats);
+      const s = Object.assign({ w: 0, l: 0, d: 0 }, all[key]);
+      s[res === 'win' ? 'w' : res === 'lose' ? 'l' : 'd']++;
+      all[key] = s;
+      Store.setSyncedSetting('dkStats', all);
+    }
+    function statTotals() {
+      const all = Store.get().settings.dkStats || {};
+      return Object.values(all).reduce((a, s) => ({ w: a.w + (s.w || 0), l: a.l + (s.l || 0), d: a.d + (s.d || 0) }), { w: 0, l: 0, d: 0 });
+    }
+
+    function extrasBox() {
+      const s = Store.get().settings;
+      return h('div', { class: 'card-box dk-side-box' },
+        h('div', { class: 'dk-head' }, h('div', { class: 'side-title' }, 'More settings')),
+        h('div', { class: 'dk-opts' },
+          row('Tips', h('div', { class: 'dk-level' },
+            seg([['easy', 'On “Harmless”'], ['always', 'Always'], ['never', 'Never']], s.dkHints || 'easy', v => Store.setSetting('dkHints', v)),
+            h('span', { class: 'muted small' }, 'Highlights cards you can play and what to do next'))),
+          row('Bot speed', seg([['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']], s.dkSpeed || 'normal', v => Store.setSetting('dkSpeed', v)))));
+    }
+    function statsBox() {
+      const all = Store.get().settings.dkStats || {};
+      const rows = [...Object.keys(LEVELS), 'friend'].map(k => [k === 'friend' ? 'With a friend' : LEVELS[k][0], Object.assign({ w: 0, l: 0, d: 0 }, all[k])])
+        .filter(([, s]) => s.w + s.l + s.d);
+      return h('div', { class: 'card-box dk-side-box' },
+        h('div', { class: 'dk-head' }, h('div', { class: 'side-title' }, 'Statistics'),
+          rows.length ? h('button', { class: 'btn small ghost dk-head-act', onClick: async () => {
+            if (await UI.confirm('Reset the game statistics?', { ok: 'Reset', danger: true })) { Store.setSyncedSetting('dkStats', {}); renderSetup(); }
+          } }, 'Reset') : null),
+        rows.length
+          ? h('table', { class: 'dk-stat-table' },
+            h('thead', null, h('tr', null, h('th', null, 'Opponent'), h('th', null, 'Wins'), h('th', null, 'Losses'), h('th', null, 'Draws'))),
+            h('tbody', null, rows.map(([name, s]) => h('tr', null, h('td', null, name), h('td', null, String(s.w)), h('td', null, String(s.l)), h('td', null, String(s.d))))))
+          : h('div', { class: 'muted' }, 'Wins and losses will appear here after the first game.'));
     }
 
     const sc = container.closest('#board-scroll');
@@ -1171,6 +1222,13 @@ const Durak = (() => {
     render();
     return {
       onKey,
+
+      info: () => {
+        const t = statTotals();
+        return { played: t.w + t.l + t.d, wins: t.w, inGame: !!game && !game.result, online: !!net, canDeal: !game && !net && opponent === 'bot' && check(board()).ok };
+      },
+      deal: () => { if (game || net) return; const p = setupParams(check(board())); deal(true, p.size, p.strongest); },
+      leave: () => { if (net) askLeave(); else reset(); },
       destroy: () => {
         alive = false;
         timers.forEach(clearTimeout);

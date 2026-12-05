@@ -313,7 +313,9 @@ const Battle = (() => {
       [scopeField, progress, layout].forEach(el => el.classList.toggle('hidden', dk));
       durakBox.classList.toggle('hidden', !dk);
       renderVariant();
-      if (dk) { if (!durak) durak = Durak.mount(durakBox); if (onChange) onChange(stats()); }
+
+      const notify = () => { if (onChange) onChange(stats()); };
+      if (dk) { if (!durak) durak = Durak.mount(durakBox, { onState: notify }); notify(); }
       else { if (durak) { durak.destroy(); durak = null; } restart(); next(); }
     }
     const arena = h('div', { class: 'arena' });
@@ -381,7 +383,7 @@ const Battle = (() => {
     }
 
     function stats() {
-      if (mode === 'durak') return { game: true };
+      if (mode === 'durak') return { game: true, durak };
       const b = board();
       const ids = liveIds();
       const n = ids.length;

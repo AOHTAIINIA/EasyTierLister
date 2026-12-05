@@ -1,7 +1,7 @@
 <p align="center"><img src="../../docs/logo.png" width="120" alt="EasyTierLister"></p>
 <h1 align="center">EasyTierLister</h1>
 <p align="center">قوائم التصنيف لـ Windows و Telegram</p>
-<p align="center"><a href="../../README.md">English</a> · <a href="../../readme/ru/README.md">Русский</a> · <a href="../../readme/uk/README.md">Українська</a> · <a href="../../readme/kk/README.md">Қазақша</a> · <a href="../../readme/pl/README.md">Polski</a> · <a href="../../readme/de/README.md">Deutsch</a> · <a href="../../readme/cs/README.md">Čeština</a> · <a href="../../readme/sr/README.md">Српски</a> · <a href="../../readme/et/README.md">Eesti</a> · <a href="../../readme/es/README.md">Español</a> · <a href="../../readme/zh/README.md">中文</a> · <a href="../../readme/ja/README.md">日本語</a> · <a href="../../readme/ko/README.md">한국어</a> · العربية</p>
+<p align="center"><a href="../../README.md">English</a> · <a href="../../readme/ru/README.md">Русский</a> · <a href="../../readme/uk/README.md">Українська</a> · <a href="../../readme/kk/README.md">Қазақша</a> · <a href="../../readme/pl/README.md">Polski</a> · <a href="../../readme/de/README.md">Deutsch</a> · <a href="../../readme/cs/README.md">Čeština</a> · <a href="../../readme/sr/README.md">Српски</a> · <a href="../../readme/et/README.md">Eesti</a> · <a href="../../readme/es/README.md">Español</a> · <a href="../../readme/zh/README.md">中文</a> · <a href="../../readme/ja/README.md">日本語</a> · <a href="../../readme/ko/README.md">한국어</a> · العربية · <a href="../../readme/tr/README.md">Türkçe</a></p>
 
 <p align="center"><img src="../../docs/screenshots/board.png" alt="EasyTierLister"></p>
 
@@ -13,7 +13,7 @@ EasyTierLister تطبيق لقوائم التصنيف: الأغاني والأف
 - **Telegram:** [@EasyTierLister_bot](https://t.me/EasyTierLister_bot) هو التطبيق نفسه داخل Telegram.
 - **المزامنة:** سجّل الدخول بحساب Google نفسه في البرنامج وفي Telegram لتبقى قوائمك متطابقة في كل مكان.
 
-**اللغات:** English, Русский, Українська, Қазақша, Polski, Deutsch, Čeština, Српски, Eesti, Español, 中文, 日本語, 한국어, العربية. يستخدم التطبيق لغة النظام، وإن لم تكن في القائمة يستخدم الإنجليزية.
+**اللغات:** English, Русский, Українська, Қазақша, Polski, Deutsch, Čeština, Српски, Eesti, Español, 中文, 日本語, 한국어, العربية, Türkçe. يستخدم التطبيق لغة النظام، وإن لم تكن في القائمة يستخدم الإنجليزية.
 
 ## ما الذي يقدمه
 

@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   analyze:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     permissions:
       security-events: write
       actions: read
@@ -22,14 +22,35 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [javascript-typescript, csharp, python, actions]
+        include:
+          - language: javascript-typescript
+            os: ubuntu-latest
+            build-mode: none
+          - language: python
+            os: ubuntu-latest
+            build-mode: none
+          - language: actions
+            os: ubuntu-latest
+            build-mode: none
+          # C# is analyzed from a real build, so CodeQL sees the WebView2 and WinForms types
+          - language: csharp
+            os: windows-latest
+            build-mode: manual
     steps:
       - uses: actions/checkout@v4
       - uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}
-          build-mode: none
+          build-mode: ${{ matrix.build-mode }}
           queries: security-extended
+      - name: Build with the Roslyn compiler
+        if: matrix.build-mode == 'manual'
+        shell: powershell
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $env:ETL_CSC = & $vswhere -latest -products * -find 'MSBuild\**\Bin\Roslyn\csc.exe' | Select-Object -First 1
+          if (-not $env:ETL_CSC) { throw 'Roslyn csc.exe not found' }
+          powershell -NoProfile -ExecutionPolicy Bypass -File launcher/build.ps1
       - uses: github/codeql-action/analyze@v4
         with:
           category: /language:${{ matrix.language }}

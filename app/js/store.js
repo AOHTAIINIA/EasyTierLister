@@ -8,6 +8,10 @@ const Store = (() => {
     sunset: { name: 'Sunset', colors: ['#ff4e6a', '#ff6f59', '#ff9152', '#ffb35c', '#ffd27a', '#d9a7e0', '#ab8ff0', '#7f86f5', '#5f9cf5', '#4fc1e9'] },
     ocean: { name: 'Ocean', colors: ['#00c2ff', '#00a6e0', '#1f8bd6', '#3d6fcc', '#5a58c0', '#7547b0', '#8f3aa0', '#a8318f', '#bd2b7c', '#d02a69'] },
     mono: { name: 'Monochrome', colors: ['#f4f4f6', '#dcdce2', '#c2c2cc', '#a8a8b4', '#8e8e9c', '#757584', '#5d5d6c', '#474756', '#353542', '#262630'] },
+
+    cbSafe: { name: 'Colorblind-friendly', colors: ['#d55e00', '#e69f00', '#f0e442', '#009e73', '#56b4e9', '#0072b2', '#cc79a7', '#999999', '#882255', '#44aa99'] },
+    cbContrast: { name: 'Colorblind-friendly: high contrast', colors: ['#ee6677', '#ccbb44', '#228833', '#66ccee', '#4477aa', '#aa3377', '#bbbbbb', '#ee7733', '#009988', '#332288'] },
+    cbScale: { name: 'Colorblind-friendly: light to dark', colors: ['#fde725', '#b5de2b', '#6ece58', '#35b779', '#1f9e89', '#26828e', '#31688e', '#3e4989', '#482878', '#440154'] },
   };
 
   const TEMPLATES = {
@@ -26,14 +30,21 @@ const Store = (() => {
   let undoStack = [], redoStack = [];
   let lastUndoKey = null, lastUndoTime = 0;
 
-  const saveNow = async () => {
-    try {
-      await DB.put('kv', 'state', state);
-      savedListeners.forEach(fn => fn());
-    } catch (e) {
-      console.error(e);
-      if (window.UI) UI.toast('Could not save: ' + e.message, { type: 'error' });
-    }
+  let writing = null;
+  const saveNow = () => {
+    const run = (async () => {
+      try {
+        await DB.put('kv', 'state', state);
+        savedListeners.forEach(fn => fn());
+      } catch (e) {
+        console.error(e);
+        if (typeof UI !== 'undefined') UI.toast('Could not save: ' + e.message, { type: 'error' });
+      } finally {
+        if (writing === run) writing = null;
+      }
+    })();
+    writing = run;
+    return run;
   };
   const save = U.debounce(saveNow, 250);
   const savedListeners = new Set();
@@ -129,7 +140,9 @@ const Store = (() => {
       if (!U.validImgId(nb.bg.image)) nb.bg.image = null;
 
       if (!U.HEX.test(nb.bg.colorLight || '')) nb.bg.colorLight = '';
-      if (U.HEX.test(nb.bg.color || '') && !nb.bg.colorLight && U.luminance(U.hexToRgb(nb.bg.color)) >= 0.18) { nb.bg.colorLight = nb.bg.color; nb.bg.color = ''; }
+
+      if (typeof nb.bg.colorOff !== 'boolean' && U.HEX.test(nb.bg.color || '') && !nb.bg.colorLight && U.luminance(U.hexToRgb(nb.bg.color)) >= 0.18) { nb.bg.colorLight = nb.bg.color; nb.bg.color = ''; }
+      nb.bg.colorOff = !!nb.bg.colorOff; nb.bg.colorLightOff = !!nb.bg.colorLightOff;
 
       const placed = new Set(nb.pool);
       nb.tiers.forEach(t => t.items.forEach(id => placed.add(id)));
@@ -758,7 +771,7 @@ const Store = (() => {
     return dropStarters(out);
   }
 
-  const SYNCED = ['nickname'];
+  const SYNCED = ['nickname', 'linkChoices', 'dkStats'];
   function mergeSyncedSettings(dst, src) {
     if (!dst || !src) return;
     const own = Array.isArray(dst.palettes) ? dst.palettes : [];
@@ -862,7 +875,7 @@ const Store = (() => {
 
   return {
     TIER_PALETTES, TEMPLATES, TAG_COLORS,
-    load, get, on, onSaved, update, undo, redo, replaceState, normalize, flush: () => save.flush(),
+    load, get, on, onSaved, update, undo, redo, replaceState, normalize, flush: () => save.flush() || writing, unsaved: () => save.pending() || !!writing,
     tierCounts, battlePlan, planZones, placesOf, applyBattleLayout,
     isStarter, dropStarters, hasRealBoards, addNewFrom,
     canUndo: () => undoStack.length > 0, canRedo: () => redoStack.length > 0,

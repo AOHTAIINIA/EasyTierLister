@@ -4,7 +4,7 @@ const App = (() => {
   const { h, ic, G } = U;
   const $ = s => document.querySelector(s);
 
-  const APP_VERSION = '2.05';
+  const APP_VERSION = '2.16';
   const BOT_URL = 'https://t.me/EasyTierLister_bot';
   const RELEASES_URL = Privacy.REPO + '/releases/latest';
 
@@ -110,13 +110,6 @@ const App = (() => {
     });
     return m;
   }
-
-  function fadeGhost(el, r) {
-    const g = el.cloneNode(true);
-    Object.assign(g.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', margin: '0', pointerEvents: 'none', zIndex: '5' });
-    ($('#main') || document.body).appendChild(g);
-    g.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(.92)' }], { duration: 200, easing: 'ease-out' }).onfinish = () => g.remove();
-  }
   function playFlip(before, reasons) {
     const popNew = before.size > 0 && !reasons.has('replace') && !reasons.has('active');
     const deltas = new Map();
@@ -138,12 +131,7 @@ const App = (() => {
         return;
       }
       const r0 = was.rect, host = hostOf(el);
-      if (was.host !== host) {
-
-        fadeGhost(el, r0);
-        el.animate([{ opacity: 0, transform: 'scale(.92)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 240, delay: 60, easing: 'ease-out', fill: 'backwards' });
-        return;
-      }
+      if (was.host !== host) return;
       const r1 = el.getBoundingClientRect();
       const pd = (host && deltas.get(host)) || [0, 0];
       const dx = r0.left - r1.left - pd[0], dy = r0.top - r1.top - pd[1];
@@ -271,9 +259,23 @@ const App = (() => {
     const b = Store.board();
     const battle = view === 'battle' && battleCtl;
     const st = battle ? battleCtl.stats() : null;
+    const stat = (label, ...value) => h('div', { class: 'ab-stat' }, h('div', { class: 'ab-label' }, label), h('div', { class: 'ab-value' }, value));
 
-    bar.classList.toggle('slim', !!(battle && st.game));
-    if (battle && st.game) { sigs.ab = null; bar.innerHTML = ''; bar.append(updateViewSeg()); return; }
+    if (battle && st.game) {
+      const d = st.durak ? st.durak.info() : null;
+      const sig = JSON.stringify(['durak', b.id, d]);
+      if (sigs.ab === sig) { updateViewSeg(); return; }
+      sigs.ab = sig;
+      bar.innerHTML = '';
+      const n = v => h('b', { class: 'ab-num', textContent: String(v) });
+      U.append(bar, [updateViewSeg(),
+        d ? stat('Games played', n(d.played)) : null,
+        d ? stat('Wins', n(d.wins)) : null,
+        h('div', { class: 'spacer' }),
+        d && d.inGame ? h('button', { class: 'btn big', onClick: () => { const g = battleCtl && battleCtl.stats().durak; if (g) g.leave(); } }, d.online ? 'Leave the game' : 'New game') : null,
+        d && d.canDeal ? h('button', { class: 'btn primary big', onClick: () => { const g = battleCtl && battleCtl.stats().durak; if (g) g.deal(); } }, 'Deal') : null]);
+      return;
+    }
     const total = Object.keys(b.items).length;
     const value = battle ? st.total : total - b.pool.length;
     const sig = JSON.stringify([view, b.id, value, battle ? st.target : total, battle && st.exact]);
@@ -287,7 +289,7 @@ const App = (() => {
     if (battle) {
       bar.append(
         updateViewSeg(),
-        h('div', { class: 'ab-stat' }, h('div', { class: 'ab-label' }, 'Battles played'), h('div', { class: 'ab-value' }, num, h('span', null, ` of ${st.exact ? '' : '~'}${st.target}`))),
+        stat('Battles played', num, h('span', null, ` of ${st.exact ? '' : '~'}${st.target}`)),
         h('div', { class: 'spacer' }),
         h('button', { class: 'btn big', onClick: () => battleCtl.reset() }, 'Reset rating'),
         h('button', { class: 'btn primary big', onClick: () => battleCtl.distribute() }, ic(G.list), ' Distribute into tiers'));
@@ -295,10 +297,10 @@ const App = (() => {
     }
     bar.append(
       updateViewSeg(),
-      h('div', { class: 'ab-stat' }, h('div', { class: 'ab-label' }, 'Sorted'), h('div', { class: 'ab-value' }, num, h('span', null, ` of ${total}`))),
+      stat('Sorted', num, h('span', null, ` of ${total}`)),
       h('div', { class: 'spacer' }),
       h('button', { class: 'btn big', title: 'Add images from disk', onClick: async () => { const files = await U.pickFiles('image/*', true); if (files.length) addImages(files, 'pool'); } }, ic(G.pic), ' Images'),
-      h('button', { class: 'btn big', title: 'New card (N)', onClick: () => addEmptyCard() }, ic(G.add), ' Card'));
+      h('button', { class: 'btn big', title: 'New card (N)', onClick: () => (touchOnly() ? openQuickAdd() : addEmptyCard()) }, ic(G.add), ' Card'));
   }
 
   function renderSidebar(s) {
@@ -352,7 +354,8 @@ const App = (() => {
     const imgEl = $('#bg-img'), shade = $('#bg-shade');
     const url = Img.urlSync(bg.image);
 
-    const col = document.documentElement.dataset.theme === 'light' ? bg.colorLight : bg.color;
+    const light = document.documentElement.dataset.theme === 'light';
+    const key = light ? 'colorLight' : 'color', col = bg[key + 'Off'] ? '' : bg[key];
     $('#board-bg').style.backgroundColor = U.HEX.test(col || '') ? col : '';
     if (url) {
       imgEl.style.backgroundImage = `url("${url}")`;
@@ -407,6 +410,12 @@ const App = (() => {
     sigs.header = sig;
     sigs.headerBoard = b.id;
     el.innerHTML = '';
+
+    const actions = cls => [
+      h('button', { class: cls, title: 'Board icon', onClick: e => iconPicker(e.currentTarget, b) }, boardIconEl(b, 'bt-icon')),
+      h('button', { class: cls, title: 'Design: cover, background, colors…', onClick: () => openDesign() }, ic(G.color)),
+      h('button', { class: cls, title: 'What cards show', onClick: e => boardLook(e.currentTarget, b) }, ic(G.more))];
+    $('#board-tools').replaceChildren(...actions('btn icon'));
     if (coverUrl) {
       el.appendChild(h('div', { class: 'cover-card h-' + (b.coverHeight || 'm'), style: { backgroundImage: `url("${coverUrl}")`, backgroundPosition: `center ${b.coverPos == null ? 50 : b.coverPos}%` } },
         h('button', { class: 'btn small glass cover-edit', onClick: () => openDesign() }, ic(G.edit), ' Cover')));
@@ -416,10 +425,7 @@ const App = (() => {
         h('div', { class: 'eyebrow' },
           h('button', { class: 'menu-toggle icon-btn sm', title: 'Boards', onClick: () => document.body.classList.toggle('sidebar-open') }, ic(G.menu)),
           h('span', { class: 'hero-stats' }, `${count} ${U.plural(count, 'card', 'cards', 'cards')} · ${b.tiers.length} ${U.plural(b.tiers.length, 'tier', 'tiers', 'tiers')}` + (rated ? ` · ${rated} rated` : '')),
-          h('div', { class: 'hero-actions' },
-            h('button', { class: 'icon-btn', title: 'Board icon', onClick: e => iconPicker(e.currentTarget, b) }, ic(G.star)),
-            h('button', { class: 'icon-btn', title: 'Design: cover, background, colors…', onClick: () => openDesign() }, ic(G.color)),
-            h('button', { class: 'icon-btn', title: 'What cards show', onClick: e => boardLook(e.currentTarget, b) }, ic(G.more)))),
+          h('div', { class: 'hero-actions' }, actions('icon-btn'))),
         editable(b.title, { cls: 'board-title', placeholder: 'Tier list title', tag: 'h1', onCommit: v => Store.updateBoard({ title: v.trim() || 'Untitled' }) }),
         editable(b.subtitle, { cls: 'board-subtitle', placeholder: 'Add a subtitle', onCommit: v => Store.updateBoard({ subtitle: v.trim() }) }),
         b.description ? h('p', { class: 'board-desc' }, b.description) : null)));
@@ -433,6 +439,8 @@ const App = (() => {
   function boardLook(anchor, b) {
     UI.menu(anchor, [
       { el: boardFieldsBox(b) },
+      'sep',
+      { el: boardSyncBox(b) },
 
       ...(touchOnly() ? ['sep', { icon: G.more, label: 'Board actions…', onClick: () => boardMenu(anchor, b) }] : []),
     ], { align: 'right' });
@@ -451,6 +459,15 @@ const App = (() => {
         h('span', { class: 'show-label' }, label),
         segControl([['card', 'On the card'], ['inside', 'Inside'], ['off', 'Hide']], mode(k), m => set(k, m)))),
       h('div', { class: 'muted small show-hint' }, '“Inside” means only in the card window and the popup hint'));
+  }
+
+  function boardSyncBox(b) {
+    const hints = { all: 'Cards, tiers and the look are the same on all devices.', look: 'Cards and tiers are shared, while the background, cover, icon, sizes and what cards show are this device’s own.', off: 'The board exists only on this device and is not sent to the cloud.' };
+    const hint = h('div', { class: 'muted small show-hint' }, hints[Sync.boardRule(b.id)]);
+    return h('div', { class: 'show-list fields-modes' },
+      h('div', { class: 'menu-header' }, 'Syncing this board'),
+      segControl([['all', 'Everything'], ['look', 'Without the look'], ['off', 'Only here']], Sync.boardRule(b.id), v => { Sync.setBoardRule(b.id, v); hint.textContent = I18n.tr(hints[v]); }),
+      hint);
   }
   function boardMenu(anchor, b, align = 'right') {
     UI.menu(anchor, [
@@ -807,6 +824,12 @@ const App = (() => {
     const c = cardCache.get(it.id);
     if (c && c.sig === sig) return c.el;
     const el = cardEl(it);
+    const oldImg = c && c.el.querySelector('img'), newImg = el.querySelector('img');
+    if (oldImg && newImg && oldImg.src && oldImg.src === newImg.src && oldImg.complete && oldImg.naturalWidth) {
+      oldImg.alt = newImg.alt;
+      newImg.replaceWith(oldImg);
+      el.classList.remove('img-loading');
+    }
     cardCache.set(it.id, { sig, el });
     return el;
   }
@@ -822,8 +845,8 @@ const App = (() => {
       const img = h('img', { alt: it.title || '', draggable: 'false', loading: 'lazy', decoding: 'async' });
       img.addEventListener('error', () => { el.classList.remove('img-loading'); el.classList.add('img-broken'); });
       img.addEventListener('load', () => el.classList.remove('img-loading'));
-      el.classList.add('img-loading');
       Img.attach(img, it.image, it.imageUrl);
+      if (!(img.complete && img.naturalWidth)) el.classList.add('img-loading');
       el.appendChild(img);
     }
     const title = it.title || (hasImg ? '' : I18n.tr('Untitled'));
@@ -1336,10 +1359,13 @@ const App = (() => {
       cardDrag = null;
 
       const g = d.ghost, r = layoutRect(d.c);
+
       const done = () => {
+        const shown = [d.c, ...document.querySelectorAll('#main .card.drag-also')];
+        shown.forEach(x => { x.style.transition = 'none'; x.classList.remove('dragging', 'drag-also'); });
+        void d.c.offsetWidth;
         g.remove();
-        d.c.classList.remove('dragging');
-        document.querySelectorAll('#main .card.drag-also').forEach(x => x.classList.remove('drag-also'));
+        requestAnimationFrame(() => shown.forEach(x => { x.style.transition = ''; }));
       };
       const ms = SORT_MS();
       if (!ms) { done(); return; }
@@ -1502,33 +1528,32 @@ const App = (() => {
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const langCollator = new Intl.Collator('en');
 
-  async function spotifyPage(url) {
+  async function bridgeCall(name, args, tries = 3) {
     const bridge = Sync.Native.available ? Sync.Native : Sync.Tg.available ? Sync.Tg : null;
     if (!bridge) return null;
-    for (let attempt = 0; attempt < 4; attempt++) {
+    for (let attempt = 0; attempt < tries; attempt++) {
       let r = null;
-      try { r = await bridge.call('spotifyMeta', { url }); } catch (e) { return null; }
-      if (r && r.status === 200 && r.title) return r;
+      try { r = await Promise.race([bridge.call(name, args), sleep(25000).then(() => null)]); } catch (e) { return null; }
+      if (r && r.status === 200) return r;
       if (!r || r.status !== 429) return null;
       await sleep(2000 * (attempt + 1));
     }
     return null;
   }
 
-  const albumNote = a => (a ? I18n.tr('Album') + ': ' + a : '');
+  async function spotifyPage(url) {
+    const r = await bridgeCall('spotifyMeta', { url }, 4);
+    return r && r.title ? r : null;
+  }
+
   function fromSpotifyPage(r) {
     const parts = (r.description || '').split(' · ').map(x => x.trim()).filter(Boolean);
     const year = /^\d{4}/.test(r.date || '') ? r.date.slice(0, 4) : (parts.find(x => /^\d{4}$/.test(x)) || '');
-    const out = { title: r.title, thumb: r.image || '', note: '', date: /^\d{4}(-\d{2}(-\d{2})?)?$/.test(r.date || '') ? r.date : year };
+    const rec = { title: r.title || '', cover: r.image || '', date: Links.normDate(r.date) || year };
     const kind = parts.length >= 3 ? parts[parts.length - 2] : '';
-    if (kind === 'Song' && parts.length >= 4) {
-      const artist = parts[0], album = parts.slice(1, -2).join(' · ');
-      out.title = r.title + ' - ' + artist;
-      out.note = albumNote(album);
-    } else if (/\/album\//.test(r.url || '') || /^Album$/i.test(parts[1] || '')) {
-      out.title = r.title + (parts[0] ? ' - ' + parts[0] : '');
-    }
-    return out;
+    if (kind === 'Song' && parts.length >= 4) { rec.artist = parts[0]; rec.album = parts.slice(1, -2).join(' · '); }
+    else if (/\/album\//.test(r.url || '') || /^Album$/i.test(parts[1] || '')) rec.artist = parts[0] || '';
+    return rec;
   }
 
   function spotifyLocal(s) {
@@ -1537,63 +1562,41 @@ const App = (() => {
     const raw = m[1] != null ? m.slice(1, 5) : m.slice(5, 9);
     const dec = x => { const v = (x || '').replace(/\+/g, ' '); try { return decodeURIComponent(v).trim(); } catch (e) { return v.trim(); } };
     const [artist, album, track] = raw.map(dec);
-    return { url: 'https://open.spotify.com/local/' + raw.join('/'), title: track ? track + (artist ? ' - ' + artist : '') : '', note: albumNote(album), thumb: '' };
+    return { url: 'https://open.spotify.com/local/' + raw.join('/'), rec: { title: track || '', artist, album } };
   }
 
   const STEAM_RE = /^https?:\/\/store\.steampowered\.com\/app\/(\d{1,10})(?:\/([^/?#]*))?/i;
-  const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-
-  function steamDate(s) {
-    const t = String(s || '').replace(/,/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
-    const mon = w => MONTHS.indexOf(String(w).slice(0, 3)) + 1;
-    let m = /^(\d{1,2}) ([a-z]+)\.? (\d{4})$/.exec(t) || /^([a-z]+)\.? (\d{1,2}) (\d{4})$/.exec(t);
-    if (m) {
-      const [d, w] = /^\d/.test(m[1]) ? [m[1], m[2]] : [m[2], m[1]];
-      if (mon(w)) return U.parseDate(d + '.' + mon(w) + '.' + m[3]) || m[3];
-    }
-    m = /^([a-z]+)\.? (\d{4})$/.exec(t);
-    if (m && mon(m[1])) return U.parseDate(mon(m[1]) + '.' + m[2]) || m[2];
-    m = /\b(\d{4})\b/.exec(t);
-    return m ? m[1] : '';
-  }
   async function steamMeta(url) {
     const m = STEAM_RE.exec(url);
     if (!m) return null;
     let slug = m[2] || '';
     try { slug = decodeURIComponent(slug); } catch (e) {  }
-    const out = { title: slug.replace(/_/g, ' ').trim(), thumb: `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${m[1]}/library_600x900.jpg`, note: '', date: '' };
-    const bridge = Sync.Native.available ? Sync.Native : Sync.Tg.available ? Sync.Tg : null;
-    if (bridge) {
-      for (let attempt = 0; attempt < 3; attempt++) {
-        let r = null;
-        try { r = await bridge.call('steamMeta', { id: m[1] }); } catch (e) { break; }
-        if (r && r.status === 200) {
-          if (r.name) out.title = r.name;
-          if (r.image) out.thumb = r.image;
-          out.date = steamDate(r.date);
-          break;
-        }
-        if (!r || r.status !== 429) break;
-        await sleep(2000 * (attempt + 1));
-      }
+    const out = { title: slug.replace(/_/g, ' ').trim(), cover: `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${m[1]}/library_600x900.jpg` };
+    const r = await bridgeCall('steamMeta', { id: m[1] });
+    if (r) {
+      if (r.name) out.title = r.name;
+      if (r.image) out.cover = r.image;
+      Object.assign(out, { date: Links.normDate(r.date), artist: r.developer, label: r.publisher, genre: r.genres, description: r.description });
     }
     return out;
   }
+
   async function fetchMeta(url) {
     const local = spotifyLocal(url);
-    if (local) return local;
+    if (local) return local.rec;
     if (STEAM_RE.test(url)) return steamMeta(url);
+    const svc = Links.service(url).id;
     const yt = U.youtubeId(url);
-    let ep = null;
-    const host = U.linkInfo(url).host;
-    if (host === 'open.spotify.com') {
+    const openSpotify = U.linkInfo(url).host === 'open.spotify.com';
+    if (openSpotify) {
       const page = await spotifyPage(url);
       if (page) return fromSpotifyPage(Object.assign({ url }, page));
     }
+    let ep = null;
     if (yt) ep = 'https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + yt);
-    else if (host === 'open.spotify.com') ep = 'https://open.spotify.com/oembed?url=' + encodeURIComponent(url);
-    else if (/(^|\.)soundcloud\.com$/.test(host)) ep = 'https://soundcloud.com/oembed?format=json&url=' + encodeURIComponent(url);
-    else if (/(^|\.)vimeo\.com$/.test(host)) ep = 'https://vimeo.com/api/oembed.json?url=' + encodeURIComponent(url);
+    else if (openSpotify) ep = 'https://open.spotify.com/oembed?url=' + encodeURIComponent(url);
+    else if (svc === 'soundcloud') ep = 'https://soundcloud.com/oembed?format=json&url=' + encodeURIComponent(url);
+    else if (svc === 'vimeo') ep = 'https://vimeo.com/api/oembed.json?url=' + encodeURIComponent(url);
     if (ep) {
       for (let attempt = 0; attempt < 3; attempt++) {
         try {
@@ -1602,12 +1605,18 @@ const App = (() => {
           const r = await fetch(ep, { signal: ctrl.signal, referrerPolicy: 'no-referrer' });
           clearTimeout(t);
           if (r.status === 429) { await sleep(2000 * (attempt + 1)); continue; }
-          if (r.ok) { const j = await r.json(); return { title: j.title || '', thumb: j.thumbnail_url || (yt ? `https://i.ytimg.com/vi/${yt}/hqdefault.jpg` : '') }; }
+          if (r.ok) return Links.fromOembed(await r.json(), svc, yt);
         } catch (e) {  }
         break;
       }
     }
-    return yt ? { title: '', thumb: `https://i.ytimg.com/vi/${yt}/hqdefault.jpg` } : null;
+    if (svc === 'apple-music') { const r = await Links.apple(url); if (r) return r; }
+
+    if (openSpotify) return null;
+
+    const page = await bridgeCall('pageMeta', { url });
+    if (page) return Links.fromPage(url, page, svc);
+    return yt ? Links.fromOembed({}, svc, yt) : null;
   }
 
   async function imageFromRemote(url) {
@@ -1615,10 +1624,11 @@ const App = (() => {
     return id ? { image: id, imageUrl: null } : { image: null, imageUrl: url };
   }
 
-  async function itemFromLine(line) {
+  async function readLine(line) {
     if (U.isImageUrl(line)) return Object.assign({ title: U.titleFromUrl(line) }, await imageFromRemote(line));
     let title = '', url = null;
-    if (/^\s*spotify:local:/i.test(line) && spotifyLocal(line)) line = spotifyLocal(line).url;
+    const loc = /^\s*spotify:local:/i.test(line) && spotifyLocal(line);
+    if (loc) line = loc.url;
     if (U.isUrl(line)) url = line;
     else {
       const m = /^(.*?)\s*(?:\||\u2014|\u2013|\s-\s)\s*(https?:\/\/\S+)\s*$/.exec(line);
@@ -1629,12 +1639,16 @@ const App = (() => {
       title = line.replace(/(^|\s)#([\p{L}\p{N}_-]+)/gu, (_, sp, t) => { tags.push(t); return sp; }).replace(/\s+/g, ' ').trim();
       return { title, tagNames: tags };
     }
-    const meta = await fetchMeta(url);
-    const img = meta && meta.thumb ? await imageFromRemote(meta.thumb) : {};
-    const extra = {};
-    if (meta && meta.note) extra.note = meta.note;
-    if (meta && meta.date) extra.date = meta.date;
-    return Object.assign({ title: title || (meta && meta.title) || U.titleFromUrl(url), links: [{ url, title: '' }] }, extra, img);
+    return { url, title, rec: await fetchMeta(url) };
+  }
+
+  async function cardFromLink(x, choice, svc) {
+    const c = x.rec ? Links.toCard(x.rec, choice, svc) : {};
+    const img = c.thumb ? await imageFromRemote(c.thumb) : {};
+    const out = { title: x.title || c.title || U.titleFromUrl(x.url), links: [{ url: x.url, title: '' }] };
+    if (c.note) out.note = c.note;
+    if (c.date) out.date = c.date;
+    return Object.assign(out, img);
   }
 
   async function mapLimit(list, limit, fn, onStep) {
@@ -1666,7 +1680,7 @@ const App = (() => {
     let doneUrls = 0, items;
     try {
       items = await mapLimit(lines, 3, async line => {
-        const it = await itemFromLine(line);
+        const it = await readLine(line);
         if (prog && U.isUrl(line)) prog.set(`Fetching link details: ${++doneUrls} of ${urls}`);
         return it;
       });
@@ -1674,6 +1688,14 @@ const App = (() => {
       if (prog) prog.done();
       pendingSkel.delete(skel); skel.nodes.forEach(n => n.remove());
     }
+
+    const choices = new Map();
+    for (const it of items) {
+      if (!it || !it.url || !it.rec) continue;
+      const svc = Links.service(it.url);
+      if (!choices.has(svc.id)) choices.set(svc.id, await Links.resolveChoice(svc, it.rec));
+    }
+    items = await mapLimit(items, 4, it => { if (!it || !it.url) return it; const id = Links.service(it.url).id; return cardFromLink(it, choices.get(id) || Links.choiceFor(id), id); });
     for (let k = 0; k < items.length; k++) if (!items[k]) items[k] = { title: U.isUrl(lines[k]) ? U.titleFromUrl(lines[k]) : lines[k], links: U.isUrl(lines[k]) ? [{ url: lines[k], title: '' }] : [] };
     items.forEach(it => {
       if (it.tagNames) { it.tags = it.tagNames.map(n => Store.ensureTag(n)).filter(Boolean); delete it.tagNames; }
@@ -1819,8 +1841,10 @@ const App = (() => {
       const cur = get();
       if (!cur || (cur.title && (cur.image || cur.imageUrl))) return;
       metaFor = full;
-      const meta = await fetchMeta(full);
-      if (!meta || !get()) return;
+      const rec = await fetchMeta(full);
+      if (!rec || !get()) return;
+      const svcId = Links.service(full).id;
+      const meta = Links.toCard(rec, Links.choiceFor(svcId), svcId);
       const patch = {};
       if (!get().title && meta.title) { patch.title = meta.title; titleInp.value = meta.title; }
       if (!(get().note || '').trim() && meta.note) patch.note = meta.note;
@@ -1962,6 +1986,42 @@ const App = (() => {
 
   function autoGrow(t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, 420) + 'px'; }
 
+  function openQuickAdd() {
+    const ta = h('textarea', { class: 'input quick-add', rows: '5', placeholder: 'Links or titles, one per line' });
+    const go = () => { const v = ta.value.trim(); m.close(); if (v) addFromText(v); };
+    const m = UI.modal({
+      title: 'Add cards', cls: 'small',
+      body: [h('p', { class: 'muted small' }, 'Paste a link to a track, video, game or any page: the title, cover and other details are filled in on their own.'), ta],
+      footer: [
+        h('button', { class: 'btn ghost', onClick: () => { m.close(); addEmptyCard(); } }, 'Empty card'),
+        h('div', { class: 'spacer' }),
+        h('button', { class: 'btn primary', onClick: go }, 'Add'),
+      ],
+    });
+    setTimeout(() => ta.focus(), 50);
+  }
+
+  function openLinkChoices() {
+    const list = h('div', { class: 'set-card' });
+    const summary = c => [c.cover ? I18n.tr('cover') : null, c.date ? I18n.tr('date') : null, c.withArtist ? I18n.tr('artist in title') : null,
+      ...(c.note || []).map(k => Links.fieldLabel(k).toLowerCase())].filter(Boolean).join(', ') || I18n.tr('only the title and link');
+    const svcs = Links.list();
+    const draw = () => {
+      list.innerHTML = '';
+      svcs.forEach(svc => {
+        const own = Links.saved(svc.id);
+        list.appendChild(h('div', { class: 'set-row' },
+          h('div', { class: 'set-text' }, h('div', { class: 'set-title', textContent: svc.name }),
+            h('div', { class: 'set-desc muted small' }, own ? summary(own) : [h('span', null, 'Ask at the first link'), ' (', summary(Links.defaults(svc.id)), ')'])),
+          h('div', { class: 'row gap' },
+            own ? h('button', { class: 'btn small ghost', onClick: () => { Links.saveChoice(svc.id, null); draw(); } }, 'Reset') : null,
+            h('button', { class: 'btn small', onClick: async () => { if (await Links.ask(svc, null)) draw(); } }, 'Change'))));
+      });
+    };
+    draw();
+    UI.modal({ title: 'Link details', body: [h('p', { class: 'muted' }, 'What goes into a card when you add a link: cover, date, album, label and more. Each service has its own choice.'), list] });
+  }
+
   async function addEmptyCard(zone = 'pool') {
     const [id] = Store.addItems([{ title: '' }], zone);
     openItem(id);
@@ -1994,8 +2054,8 @@ const App = (() => {
 
     const bgOpts = h('div', { class: 'bg-opts' });
     const setCustom = (patch, key) => Store.updateBoard(x => ({ bg: Object.assign({}, x.bg, { custom: Object.assign({}, CUSTOM_BG, x.bg.custom, patch) }) }), key);
-    const colorRow = (label, value, fn, extra) => h('label', { class: 'range' }, h('span', null, label),
-      h('input', { type: 'color', value, onInput: e => fn(e.target.value), onChange: e => { e.target.blur(); renderSlots(); } }), extra || null);
+    const colorInput = (value, fn, title) => h('input', { type: 'color', value, title, onInput: e => fn(e.target.value), onChange: e => { e.target.blur(); renderSlots(); } });
+    const colorRow = (label, value, fn) => h('label', { class: 'range' }, h('span', null, label), colorInput(value, fn));
     function renderBgOpts() {
       if (U.pickingColor(bgOpts)) return;
       const b = B(), bg = b.bg, cu = Object.assign({}, CUSTOM_BG, bg.custom);
@@ -2014,10 +2074,16 @@ const App = (() => {
           sel('Pattern', [['none', 'No'], ['grid', 'Grid']], cu.pattern === 'dots' ? 'grid' : cu.pattern, v => { setCustom({ pattern: v }); renderSlots(); }),
         ] : null,
         (() => {
-          const light = document.documentElement.dataset.theme === 'light', key = light ? 'colorLight' : 'color';
-          return colorRow(h('span', null, 'Base color', h('span', { class: 'muted small' }, ' · ', light ? 'for the light theme' : 'for the dark theme')),
-            bg[key] || (light ? '#eeeff1' : '#111113'), v => Store.updateBoard(x => ({ bg: Object.assign({}, x.bg, { [key]: v }) }), 'bgcolor'),
-            h('button', { class: 'btn small ghost', onClick: () => { Store.updateBoard(x => ({ bg: Object.assign({}, x.bg, { [key]: '' }) })); renderSlots(); } }, 'reset'));
+          const light = document.documentElement.dataset.theme === 'light', key = light ? 'colorLight' : 'color', off = key + 'Off';
+          const custom = U.HEX.test(bg[key] || '') && !bg[off];
+          const setBg = (patch, undoKey) => Store.updateBoard(x => ({ bg: Object.assign({}, x.bg, patch) }), undoKey);
+          return h('div', { class: 'range base-color' }, h('span', null, 'Base color', h('span', { class: 'muted small' }, ' · ', light ? 'for the light theme' : 'for the dark theme')),
+            segControl([['theme', 'Same as theme'], ['custom', 'Custom']], custom ? 'custom' : 'theme', v => {
+              if (v === 'theme') setBg({ [off]: true });
+              else setBg({ [off]: false, [key]: U.HEX.test(bg[key] || '') ? bg[key] : (light ? '#eeeff1' : '#111113') });
+              renderSlots();
+            }),
+            custom ? colorInput(bg[key], v => setBg({ [key]: v }, 'bgcolor'), 'Click to pick a color') : null);
         })(),
       ]);
     }
@@ -2746,13 +2812,14 @@ const App = (() => {
         row(G.theme, 'Theme', null, segControl([['dark', 'Dark'], ['light', 'Light'], ['system', 'System']], s.settings.theme || 'dark', v => Store.setSetting('theme', v))),
         row(G.motion, 'Animations', 'Fewer animations means less load on your computer.', segControl([['full', 'Smooth'], ['reduced', 'Minimal'], ['off', 'Off']], motion(), setMotion)),
         Sync.Native.available ? row(G.search, 'Zoom', 'Size of the whole interface. Until you change it, it fits the screen. You can also use Ctrl + mouse wheel.', zoomControl())
-          : phoneZoom() ? row(G.search, 'Zoom', 'Size of the whole interface on this phone: smaller fits more on the screen.', zoomControl()) : null),
+          : zoomable() ? row(G.search, 'Zoom', 'Size of the whole interface on this device: smaller fits more on the screen.', zoomControl()) : null),
       perf,
       Sync.Native.available ? group('Files',
         row(G.download, 'Where to save files', 'PNG images, board exports and other files from the app. Not chosen: saved to Downloads as usual.', downloadDirControl())) : null,
       group('Data and account',
         Sync.GDrive.native ? accountBox : null,
         row(G.person, 'Nickname', 'Other players see this name, for example in Durak with a friend. It is saved with your tier lists.', nicknameInput()),
+        row(G.link, 'Link details', 'What goes into a card from Spotify, YouTube, Steam and other links', h('button', { class: 'btn', onClick: () => openLinkChoices() }, 'Set up')),
         row(G.folder, 'Storage', 'Storage, sync, export and import', h('button', { class: 'btn', onClick: () => openStorage() }, 'Open')),
         row(G.tag, 'Tags', null, h('button', { class: 'btn', onClick: () => openTags() }, 'Open')),
         row(G.del, 'Delete all data', Sync.Native.available ? 'Tier lists, files on Google Drive, Google sign-in and the program itself' : 'Tier lists, files on Google Drive and Google sign-in',
@@ -2939,7 +3006,11 @@ const App = (() => {
     $('#btn-settings').addEventListener('click', openSettings);
     $('#filter-mode').after(h('button', { id: 'filter-scope', class: 'btn scope-btn', title: 'Search all boards at once (Ctrl+Shift+F)', onClick: () => setSearchAll(!searchAll) }, ic(G.globe), h('span', null, ' All boards')));
     if (mqDark && mqDark.addEventListener) mqDark.addEventListener('change', () => { if (Store.get().settings.theme === 'system') { applyTheme(); renderBg(Store.board()); } });
-    $('#btn-collapse').addEventListener('click', () => Store.setSetting('sidebar', !Store.get().settings.sidebar));
+
+    $('#btn-collapse').addEventListener('click', () => {
+      if (matchMedia('(max-width: 860px)').matches) document.body.classList.remove('sidebar-open');
+      else Store.setSetting('sidebar', !Store.get().settings.sidebar);
+    });
     $('#btn-expand').addEventListener('click', () => Store.setSetting('sidebar', true));
     $('#sidebar-backdrop').addEventListener('click', () => document.body.classList.remove('sidebar-open'));
     $('#filter-mode').addEventListener('click', e => { const bt = e.target.closest('button'); if (bt) Store.setSetting('filterMode', bt.dataset.mode); });
@@ -3082,6 +3153,7 @@ const App = (() => {
     Store.on(reason => { scheduleRender(reason); if (reason !== 'active') updateTagDatalist(); });
     Sync.onStatus(renderSyncState);
     render();
+    setupCloseGuard();
     if (Sync.Native.available) {
       Sync.Native.call('getNative').then(info => {
         nativeInfo = info;
@@ -3098,7 +3170,50 @@ const App = (() => {
     window.__ready = true;
   }
 
-  return { askNickname, applyZoom, getZoom, init, openItem, setFilter, addFromText, addImages, render, exportPng, openStorage, openStorageSetup, openGoogleKeySetup, openSettings, openPrivacy, openWipe };
+  let closing = false;
+
+  function beforeClose() {
+    if (closing) return 'wait';
+    if (!Store.unsaved() && !Sync.pendingWork()) return 'close';
+    closing = true;
+    (async () => {
+      let ok = true;
+      try {
+        await Promise.race([Promise.resolve(Store.flush()), sleep(2000)]);
+        await Sync.settled();
+        if (Sync.pendingWork()) Sync.flushNow();
+        if (Sync.pendingWork()) {
+
+          const idle = new Promise(res => { const off = Sync.onStatus(() => { if (!Sync.pendingWork()) { off(); res(true); } }); });
+          ok = await Promise.race([
+            UI.confirm('Sync isn’t finished yet: your latest changes may not reach your other devices. Close anyway?', { ok: 'Close', cancel: 'Wait', title: 'Sync' }),
+            idle]);
+        }
+      } catch (e) { console.error(e); }
+      closing = false;
+      if (ok) Sync.Native.call('closeNow').catch(() => {});
+    })();
+    return 'wait';
+  }
+
+  function setupCloseGuard() {
+    const tw = window.Telegram && window.Telegram.WebApp;
+    if (Sync.Tg.available && tw && tw.enableClosingConfirmation) {
+      let on = false;
+      const sync = () => {
+        const need = Store.unsaved() || Sync.pendingWork();
+        if (need === on) return;
+        on = need;
+        try { if (on) tw.enableClosingConfirmation(); else tw.disableClosingConfirmation(); } catch (e) {  }
+      };
+
+      Sync.onStatus(sync); Store.on(() => queueMicrotask(sync)); Store.onSaved(sync);
+    } else if (!Sync.Native.available) {
+      window.addEventListener('beforeunload', e => { if (Store.unsaved() || Sync.pendingWork()) { Store.flush(); e.preventDefault(); e.returnValue = ''; } });
+    }
+  }
+
+  return { askNickname, applyZoom, getZoom, init, openItem, beforeClose, setFilter, addFromText, addImages, render, exportPng, openStorage, openStorageSetup, openGoogleKeySetup, openSettings, openPrivacy, openWipe };
 })();
 
 App.init();

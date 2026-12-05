@@ -105,7 +105,8 @@ const U = (() => {
   function debounce(fn, ms) {
     let t = null, args = null;
     const d = (...a) => { args = a; clearTimeout(t); t = setTimeout(() => { t = null; fn(...args); }, ms); };
-    d.flush = () => { if (t) { clearTimeout(t); t = null; fn(...(args || [])); } };
+    d.flush = () => { if (t) { clearTimeout(t); t = null; return fn(...(args || [])); } };
+    d.pending = () => t != null;
     d.cancel = () => { clearTimeout(t); t = null; };
     return d;
   }
@@ -113,13 +114,13 @@ const U = (() => {
   const GL = { music: '', video: '', film: '', game: '', book: '', globe: '', people: '', link: '' };
 
   const SERVICES = [
-    [/^music\.youtube\.com$/, 'YouTube Music', GL.music],
-    [/(^|\.)(youtube\.com|youtu\.be)$/, 'YouTube', GL.video],
-    [/(^|\.)spotify\.com$/, 'Spotify', GL.music],
-    [/^music\.yandex\.(ru|com|by|kz|uz)$/, 'Yandex Music', GL.music],
-    [/^(music|itunes)\.apple\.com$/, 'Apple Music', GL.music],
-    [/(^|\.)soundcloud\.com$/, 'SoundCloud', GL.music],
-    [/(^|\.)deezer\.com$/, 'Deezer', GL.music],
+    [/^music\.youtube\.com$/, 'YouTube Music', GL.music, 'youtube-music'],
+    [/(^|\.)(youtube\.com|youtu\.be)$/, 'YouTube', GL.video, 'youtube'],
+    [/(^|\.)spotify\.com$/, 'Spotify', GL.music, 'spotify'],
+    [/^music\.yandex\.(ru|com|by|kz|uz)$/, 'Yandex Music', GL.music, 'yandex-music'],
+    [/^(music|itunes)\.apple\.com$/, 'Apple Music', GL.music, 'apple-music'],
+    [/(^|\.)soundcloud\.com$/, 'SoundCloud', GL.music, 'soundcloud'],
+    [/(^|\.)deezer\.(com|page\.link)$/, 'Deezer', GL.music, 'deezer'],
     [/(^|\.)bandcamp\.com$/, 'Bandcamp', GL.music],
     [/(^|\.)vk\.(com|ru)$/, 'VK', GL.people],
     [/(^|\.)kinopoisk\.ru$/, 'Kinopoisk', GL.film],
@@ -127,9 +128,10 @@ const U = (() => {
     [/(^|\.)letterboxd\.com$/, 'Letterboxd', GL.film],
     [/(^|\.)themoviedb\.org$/, 'TMDB', GL.film],
     [/(^|\.)(shikimori\.(one|me|io)|myanimelist\.net|anilist\.co)$/, 'Anime', GL.film],
-    [/(^|\.)(steampowered|steamcommunity)\.com$/, 'Steam', GL.game],
+    [/(^|\.)(steampowered|steamcommunity)\.com$/, 'Steam', GL.game, 'steam'],
     [/(^|\.)twitch\.tv$/, 'Twitch', GL.video],
-    [/(^|\.)vimeo\.com$/, 'Vimeo', GL.video],
+    [/(^|\.)vimeo\.com$/, 'Vimeo', GL.video, 'vimeo'],
+    [/(^|\.)pinterest\.[a-z.]+$|^pin\.it$/, 'Pinterest', GL.globe, 'pinterest'],
     [/(^|\.)wikipedia\.org$/, 'Wikipedia', GL.globe],
     [/(^|\.)(goodreads\.com|livelib\.ru)$/, 'Books', GL.book],
   ];
@@ -138,8 +140,10 @@ const U = (() => {
     let host = '';
     try { host = new URL(url).hostname.replace(/^www\./, ''); } catch (e) {  }
     const s = SERVICES.find(([re]) => re.test(host));
-    return { host, service: s ? s[1] : (host || 'link'), icon: s ? s[2] : GL.link };
+    return { host, service: s ? s[1] : (host || 'link'), icon: s ? s[2] : GL.link, id: (s && s[3]) || 'web' };
   }
+
+  const linkServices = () => SERVICES.filter(s => s[3]).map(s => ({ id: s[3], name: s[1] }));
 
   const BOARD_ICONS = {
     star: '', starFill: '', music: '', note: '', headphones: '', play: '', video: '',
@@ -318,7 +322,7 @@ const U = (() => {
   const isTyping = el =>!!(el && el.closest && el.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'));
 
   return {
-    h, append, uid, safeUrl, validImgId, shuffle, pickRandom, motion, isActivation, logoMark, norm, clamp, debounce, linkInfo, youtubeId, isUrl, isImageUrl, titleFromUrl,
+    h, append, uid, safeUrl, validImgId, shuffle, pickRandom, motion, isActivation, logoMark, norm, clamp, debounce, linkInfo, linkServices, youtubeId, isUrl, isImageUrl, titleFromUrl,
     parseDate, validDate, fmtDate, dateYear, roman,
     levenshtein, download, pickFiles, blobToDataURL, dataURLToBlob, fmtBytes, fmtTime, plural, hashHue,
     HEX, hexToRgb, luminance, inkFor, pickingColor, copyText, isTyping, G, ic, BOARD_ICONS, boardIcon, boardIconKey,

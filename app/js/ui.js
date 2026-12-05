@@ -39,7 +39,7 @@ const UI = (() => {
     box.appendChild(m.body);
     if (footer) { m.foot = h('div', { class: 'modal-foot' }, footer); box.appendChild(m.foot); }
     overlay.appendChild(box);
-    if (same) return m;
+    if (same) { if (onClose) queueMicrotask(onClose); return m; }
     let downOnOverlay = false;
     overlay.addEventListener('mousedown', e => { downOnOverlay = e.target === overlay; });
     overlay.addEventListener('click', e => { if (e.target === overlay && downOnOverlay) m.close(); });
@@ -105,7 +105,11 @@ const UI = (() => {
     if (openMenu && menuAnchor === anchor) { closeMenu(); return null; }
     if (anchor === closedAnchor && Date.now() - closedAt < 500) { closedAnchor = null; return null; }
     closeMenu();
-    const el = h('div', { class: 'menu', role: 'menu' }, items.map(it => {
+
+    const touch = matchMedia('(hover: none)').matches;
+    const el = h('div', { class: 'menu', role: 'menu' },
+      touch ? h('div', { class: 'menu-close-row' }, h('button', { class: 'icon-btn sm menu-close', title: 'Close', 'aria-label': 'Close', onClick: e => { e.stopPropagation(); closeMenu(); } }, ic(G.close))) : null,
+      items.map(it => {
       if (it === 'sep') return h('div', { class: 'menu-sep' });
       if (it.el) return h('div', { class: 'menu-custom' }, it.el);
       if (it.header) return h('div', { class: 'menu-header' }, it.header);

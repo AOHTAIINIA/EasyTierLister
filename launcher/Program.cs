@@ -215,7 +215,7 @@ namespace TierListApp
         private static void CloseMain()
         {
             MainForm f = ActiveForm2;
-            if (f != null) f.BeginInvoke((Action)delegate { f.Close(); });
+            if (f != null) f.CloseNow();
             else Application.Exit();
         }
 
@@ -235,6 +235,35 @@ namespace TierListApp
 
         private Microsoft.Web.WebView2.WinForms.WebView2 web;
         private bool shotDone;
+        private bool closeOk, closeAsking;
+
+        protected override async void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (closeOk || Program.ShotPath != null || web == null || web.CoreWebView2 == null
+                || e.CloseReason == CloseReason.WindowsShutDown || e.CloseReason == CloseReason.TaskManagerClosing)
+            {
+                base.OnFormClosing(e);
+                return;
+            }
+            e.Cancel = true;
+            if (closeAsking) return;
+            closeAsking = true;
+            string r = null;
+            try
+            {
+                Task<string> t = web.CoreWebView2.ExecuteScriptAsync("typeof App !== 'undefined' && App.beforeClose ? App.beforeClose() : 'close'");
+                if (await Task.WhenAny(t, Task.Delay(2500)) == t) r = t.Result;
+            }
+            catch (Exception) { }
+            closeAsking = false;
+            if (r == null || r.Trim('"') != "wait") CloseNow();
+        }
+
+        public void CloseNow()
+        {
+            closeOk = true;
+            BeginInvoke((Action)delegate { Close(); });
+        }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static Form Create() { return new MainForm(); }
@@ -616,10 +645,19 @@ namespace TierListApp
                     if (f != null && a.TryGetValue("value", out v) && v != null) f.SetZoom(Convert.ToDouble(v, System.Globalization.CultureInfo.InvariantCulture));
                     return true;
                 }
+                case "closeNow":
+                {
+                    MainForm f = owner as MainForm;
+                    if (f != null) f.CloseNow();
+                    return true;
+                }
                 case "spotifyMeta":
                     return LinkMeta.Spotify(Str(a, "url"));
                 case "steamMeta":
                     return LinkMeta.Steam(Str(a, "id"));
+                case "pageMeta":
+
+                    { string pageUrl = Str(a, "url"); return Task.Run(() => LinkMeta.PageLimited(pageUrl)); }
                 case "googleStatus":
                     return GoogleAuth.Status();
                 case "googleConfig":
@@ -769,7 +807,7 @@ namespace TierListApp
             {
                 wc.Encoding = Encoding.UTF8;
                 wc.Headers[HttpRequestHeader.UserAgent] = "Mozilla/5.0 (compatible; EasyTierLister)";
-                try { json = await wc.DownloadStringTaskAsync("https://store.steampowered.com/api/appdetails?l=english&filters=basic,release_date&appids=" + id); }
+                try { json = await wc.DownloadStringTaskAsync("https://store.steampowered.com/api/appdetails?l=english&filters=basic,release_date,developers,publishers,genres&appids=" + id); }
                 catch (WebException ex)
                 {
                     HttpWebResponse resp = ex.Response as HttpWebResponse;
@@ -787,9 +825,160 @@ namespace TierListApp
             r["name"] = data.ContainsKey("name") ? Convert.ToString(data["name"]) : "";
             Dictionary<string, object> rel = data.ContainsKey("release_date") ? data["release_date"] as Dictionary<string, object> : null;
             r["date"] = rel != null && rel.ContainsKey("date") ? Convert.ToString(rel["date"]) : "";
+            r["developer"] = Names(data, "developers", null);
+            r["publisher"] = Names(data, "publishers", null);
+            r["genres"] = Names(data, "genres", "description");
+            r["description"] = data.ContainsKey("short_description") ? WebUtility.HtmlDecode(Regex.Replace(Convert.ToString(data["short_description"]), "<[^>]+>", "")).Trim() : "";
             string capsule = "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/" + id + "/library_600x900.jpg";
             r["image"] = await Exists(capsule) ? capsule : (data.ContainsKey("header_image") ? Convert.ToString(data["header_image"]) : "");
             return r;
+        }
+
+        private static string Names(Dictionary<string, object> data, string key, string field)
+        {
+            object v;
+            if (!data.TryGetValue(key, out v)) return "";
+            System.Collections.IEnumerable list = v as System.Collections.IEnumerable;
+            if (list == null || v is string) return Convert.ToString(v);
+            List<string> names = new List<string>();
+            foreach (object x in list)
+            {
+                Dictionary<string, object> d = x as Dictionary<string, object>;
+                string s = d != null ? (field != null && d.ContainsKey(field) ? Convert.ToString(d[field]) : "") : Convert.ToString(x);
+                if (!string.IsNullOrEmpty(s) && names.Count < 5) names.Add(s);
+            }
+            return string.Join(", ", names.ToArray());
+        }
+
+        private static readonly Regex UsefulMeta = new Regex("^(?:(?:og|twitter|music|video|article):.+|author|description|datepublished)$");
+
+        public static async Task<object> PageLimited(string url)
+        {
+            HttpWebRequest[] cur = new HttpWebRequest[1];
+            Task<object> t = Page(url, cur);
+            if (await Task.WhenAny(t, Task.Delay(15000)) == t) return await t;
+            try { if (cur[0] != null) cur[0].Abort(); } catch (Exception) { }
+            Dictionary<string, object> r = new Dictionary<string, object>();
+            r["status"] = 0;
+            return r;
+        }
+
+        private static async Task<object> Page(string url, HttpWebRequest[] cur)
+        {
+            Dictionary<string, object> r = new Dictionary<string, object>();
+            Uri u;
+            if (!Uri.TryCreate(url ?? "", UriKind.Absolute, out u) || (u.Scheme != "http" && u.Scheme != "https")) throw new InvalidOperationException("Not a link to a page");
+            string html = null;
+            for (int hop = 0; hop < 4 && html == null; hop++)
+            {
+                if (!await PublicHost(u.DnsSafeHost)) { r["status"] = 403; return r; }
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(u);
+                cur[0] = req;
+                req.AllowAutoRedirect = false;
+                req.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
+                req.Accept = "text/html,application/xhtml+xml";
+                req.Headers[HttpRequestHeader.AcceptLanguage] = "en,ru;q=0.8";
+                req.Timeout = 10000;
+                req.ReadWriteTimeout = 10000;
+                req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+                HttpWebResponse resp;
+                try { resp = (HttpWebResponse)await req.GetResponseAsync(); }
+                catch (WebException ex)
+                {
+                    HttpWebResponse er = ex.Response as HttpWebResponse;
+                    r["status"] = er != null ? (int)er.StatusCode : 0;
+                    if (er != null) er.Close();
+                    return r;
+                }
+                using (resp)
+                {
+                    int code = (int)resp.StatusCode;
+                    if (code >= 300 && code < 400)
+                    {
+                        string loc = resp.Headers["Location"];
+                        Uri next;
+                        if (string.IsNullOrEmpty(loc) || !Uri.TryCreate(u, loc, out next) || (next.Scheme != "http" && next.Scheme != "https")) { r["status"] = code; return r; }
+                        u = next;
+                        continue;
+                    }
+                    string ct = resp.ContentType ?? "";
+                    if (ct.IndexOf("html", StringComparison.OrdinalIgnoreCase) < 0) { r["status"] = 415; return r; }
+                    Encoding enc = Encoding.UTF8;
+                    Match cs = Regex.Match(ct, "charset=([\\w-]+)", RegexOptions.IgnoreCase);
+                    if (cs.Success) { try { enc = Encoding.GetEncoding(cs.Groups[1].Value); } catch (Exception) { } }
+                    using (Stream st = resp.GetResponseStream())
+                    using (MemoryStream ms = new MemoryStream())
+                    {
+                        byte[] buf = new byte[16384];
+                        int n;
+                        while (ms.Length < 1500000 && (n = await st.ReadAsync(buf, 0, buf.Length)) > 0) ms.Write(buf, 0, n);
+                        html = enc.GetString(ms.ToArray());
+                    }
+                }
+            }
+            if (html == null) { r["status"] = 310; return r; }
+            r["status"] = 200;
+            r["url"] = u.AbsoluteUri;
+            Match t = Regex.Match(html, "<title[^>]*>([^<]{0,400})", RegexOptions.IgnoreCase);
+            r["title"] = t.Success ? WebUtility.HtmlDecode(t.Groups[1].Value).Trim() : "";
+            Dictionary<string, object> meta = new Dictionary<string, object>();
+            foreach (Match m in Regex.Matches(html, "<meta\\b[^>]*>", RegexOptions.IgnoreCase))
+            {
+                if (meta.Count >= 60) break;
+                string key = Attr(m.Value, "property");
+                if (key == "") key = Attr(m.Value, "name");
+                if (key == "") key = Attr(m.Value, "itemprop");
+                key = key.ToLowerInvariant();
+                if (!UsefulMeta.IsMatch(key) || meta.ContainsKey(key)) continue;
+                string content = Attr(m.Value, "content");
+                if (content != "") meta[key] = content.Length > 2000 ? content.Substring(0, 2000) : content;
+            }
+            r["meta"] = meta;
+            List<object> ld = new List<object>();
+            foreach (Match m in Regex.Matches(html, "<script[^>]*type=[\"']application/ld\\+json[\"'][^>]*>([\\s\\S]*?)</script>", RegexOptions.IgnoreCase))
+            {
+                if (ld.Count >= 3) break;
+                string v = m.Groups[1].Value.Trim();
+                if (v.Length > 0 && v.Length <= 60000) ld.Add(v);
+            }
+            r["jsonld"] = ld;
+            return r;
+        }
+
+        private static string Attr(string tag, string name)
+        {
+            Match m = Regex.Match(tag, "(?:^|\\s)" + name + "\\s*=\\s*(\"([^\"]*)\"|'([^']*)')", RegexOptions.IgnoreCase);
+            if (!m.Success) return "";
+            return WebUtility.HtmlDecode(m.Groups[2].Success ? m.Groups[2].Value : m.Groups[3].Value).Trim();
+        }
+
+        private static async Task<bool> PublicHost(string host)
+        {
+            IPAddress[] ips;
+            try { ips = await Dns.GetHostAddressesAsync(host); }
+            catch (Exception) { return false; }
+            if (ips.Length == 0) return false;
+            foreach (IPAddress ip in ips) if (!IsPublic(ip)) return false;
+            return true;
+        }
+
+        private static bool IsPublic(IPAddress ip)
+        {
+            if (IPAddress.IsLoopback(ip)) return false;
+            if (ip.AddressFamily == AddressFamily.InterNetworkV6)
+            {
+                if (ip.IsIPv4MappedToIPv6) return IsPublic(ip.MapToIPv4());
+                if (ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal || ip.IsIPv6Multicast || ip.Equals(IPAddress.IPv6Any)) return false;
+                byte[] b6 = ip.GetAddressBytes();
+                return (b6[0] & 0xFE) != 0xFC;
+            }
+            byte[] b = ip.GetAddressBytes();
+            if (b[0] == 0 || b[0] == 10 || b[0] == 127 || b[0] >= 224) return false;
+            if (b[0] == 169 && b[1] == 254) return false;
+            if (b[0] == 172 && b[1] >= 16 && b[1] <= 31) return false;
+            if (b[0] == 192 && b[1] == 168) return false;
+            if (b[0] == 100 && b[1] >= 64 && b[1] <= 127) return false;
+            return true;
         }
 
         private static async Task<bool> Exists(string url)

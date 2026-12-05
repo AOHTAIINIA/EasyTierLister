@@ -243,6 +243,7 @@ const Sync = (() => {
         case 'googleSignOut': return api('google/signout');
         case 'spotifyMeta': return api('meta/spotify', { url: args && args.url });
         case 'steamMeta': return api('meta/steam', { id: args && args.id });
+        case 'pageMeta': return api('meta/page', { url: args && args.url });
         case 'googleSignIn': {
 
           if (loginFresh()) w.openLink(login.url);
@@ -563,13 +564,56 @@ const Sync = (() => {
 
   const providers = Native.available ? [Disk, GDrive] : Tg.available ? [GDrive] : [Folder, GDrive];
 
-  async function push(p) {
+  const LOOK_KEYS = ['bg', 'cover', 'coverPos', 'coverHeight', 'accent', 'captions', 'cardSize', 'labelWidth', 'labelStyle', 'hide', 'icon', 'iconImage', 'emoji'];
+  let boardRules = {};
+  const boardRule = id => boardRules[id] || 'all';
+  async function setBoardRule(id, v) {
+    const was = boardRule(id);
+    if (v === 'all') delete boardRules[id]; else boardRules[id] = v;
+    await DB.put('kv', 'boardSync', boardRules);
 
-    const s = Store.get();
+    if (was === 'off' && v !== 'off') Store.update(() => {}, { undo: false, board: id });
+    emit();
+  }
+  const lookOf = b => { const o = {}; LOOK_KEYS.forEach(k => { if (k in b) o[k] = JSON.parse(JSON.stringify(b[k])); }); return o; };
+  const noRules = () => !Object.keys(boardRules).length;
+  const byId = s => new Map(((s && s.boards) || []).map(b => [b.id, b]));
+
+  const withLook = (b, other) => (boardRule(b.id) === 'look' && other ? Object.assign({}, b, lookOf(other)) : b);
+
+  function outgoing(local, remote) {
+    if (noRules()) return local;
+    const rb = byId(remote);
+    const boards = [];
+    for (const b of local.boards) {
+      if (boardRule(b.id) !== 'off') boards.push(withLook(b, rb.get(b.id)));
+      else if (rb.has(b.id)) boards.push(rb.get(b.id));
+    }
+
+    const here = new Set(local.boards.map(b => b.id));
+    rb.forEach((r, id) => { if (boardRule(id) === 'off' && !here.has(id)) boards.push(r); });
+    return Object.assign({}, local, { boards });
+  }
+
+  function incoming(remote, local) {
+    if (noRules()) return remote;
+    const lb = byId(local);
+    const boards = (remote.boards || []).filter(b => boardRule(b.id) !== 'off').map(b => withLook(b, lb.get(b.id)));
+    local.boards.forEach((l, i) => { if (boardRule(l.id) === 'off') boards.splice(Math.min(i, boards.length), 0, l); });
+    return Object.assign({}, remote, { boards });
+  }
+
+  async function push(p, remote = null) {
+
+    const s = outgoing(Store.get(), remote);
 
     const out = Object.assign({}, s, { boards: s.boards.filter(b => !Store.isStarter(b)) });
     if (!out.boards.find(b => b.id === out.activeId)) out.activeId = out.boards[0] ? out.boards[0].id : null;
-    const json = JSON.stringify(out), stamp = s.updatedAt, refs = Store.referencedImages(out);
+    const json = JSON.stringify(out), stamp = s.updatedAt;
+
+    const shared = x => JSON.stringify(Object.assign({}, x, { activeId: 0 })).replace(/"updatedAt":\d+/g, '');
+    if (remote && shared(out) === shared(remote)) { await setBase(p, remote.updatedAt); return; }
+    const refs = Store.referencedImages(out);
     const idx = await p.listImages();
     await pool([...refs].filter(id => !idx.has(id)), 4, async id => {
       const blob = await Img.getBlob(id);
@@ -587,6 +631,7 @@ const Sync = (() => {
   }
 
   async function addFromRemote(p, remote, quiet) {
+    remote = incoming(remote, Store.get());
     await fetchImages(p, remote);
     const r = Store.addNewFrom(remote);
     if (!r.boards && !r.cards) { if (!quiet) UI.toast('Nothing new in the cloud'); }
@@ -609,8 +654,9 @@ const Sync = (() => {
   }
 
   async function pull(p, remote) {
-    await fetchImages(p, remote);
-    Store.replaceState(Store.dropStarters(JSON.parse(JSON.stringify(remote))), { keepStamp: true });
+    const mine = incoming(remote, Store.get());
+    await fetchImages(p, mine);
+    Store.replaceState(Store.dropStarters(JSON.parse(JSON.stringify(mine))), { keepStamp: true });
     await setBase(p, remote.updatedAt);
   }
 
@@ -621,8 +667,7 @@ const Sync = (() => {
   }
 
   async function runSync(p, { interactive = false, first = false } = {}) {
-    if (wiping) return 'wiping';
-    if (!p.ready()) return 'not-ready';
+    if (wiping || !p.ready()) { emit(); return wiping ? 'wiping' : 'not-ready'; }
     if (p.busy) { p.again = true; return 'busy'; }
     p.message = 'Syncing…';
     const end = begin(p);
@@ -635,12 +680,12 @@ const Sync = (() => {
       const fresh = first || base == null;
       if (!remote) { await push(p); result = 'pushed'; }
       else if (remote.updatedAt === local.updatedAt) { await setBase(p, local.updatedAt); result = 'same'; }
-      else if (fresh && !Store.hasRealBoards(remote)) { await push(p); result = 'pushed'; }
+      else if (fresh && !Store.hasRealBoards(remote)) { await push(p, remote); result = 'pushed'; }
       else if (fresh && !Store.hasRealBoards(local)) { await pull(p, remote); result = 'pulled'; }
       else {
         const remoteChanged = first || remote.updatedAt !== base;
         const localChanged = first || local.updatedAt !== base;
-        if (!remoteChanged) { await push(p); result = 'pushed'; }
+        if (!remoteChanged) { await push(p, remote); result = 'pushed'; }
         else if (!localChanged) { await pull(p, remote); result = 'pulled'; UI.toast(p.name + ': changes from another device loaded'); }
         else if (p.policy) result = await applyChoice(p, remote, p.policy, true);
         else if (!interactive) { p.conflict = true; p.status = 'conflict'; result = 'conflict'; }
@@ -692,10 +737,11 @@ const Sync = (() => {
     if (choice === 'pull') { await pull(p, remote); return 'pulled'; }
     if (choice === 'add') await addFromRemote(p, remote, quiet);
     if (choice === 'merge') {
-      await fetchImages(p, remote);
-      Store.replaceState(Store.mergeStates(Store.get(), remote));
+      const mine = incoming(remote, Store.get());
+      await fetchImages(p, mine);
+      Store.replaceState(Store.mergeStates(Store.get(), mine));
     }
-    await push(p);
+    await push(p, remote);
     return 'pushed';
   }
 
@@ -709,7 +755,7 @@ const Sync = (() => {
       const remote = await p.readState();
       if (!remote || !Store.hasRealBoards(remote)) { UI.toast('The cloud is empty for now'); return 'empty'; }
       await addFromRemote(p, remote);
-      await push(p);
+      await push(p, remote);
       p.conflict = false; p.status = 'ok'; p.message = '';
       return 'added';
     } catch (e) {
@@ -753,18 +799,42 @@ const Sync = (() => {
   }
 
   const schedulers = new Map();
+  let hurry = false;
   function scheduleFor(p) {
     if (!schedulers.has(p.key)) schedulers.set(p.key, U.debounce(() => runSync(p), p.key === 'folder' ? 1500 : 6000));
-    schedulers.get(p.key)();
+    const d = schedulers.get(p.key), was = d.pending();
+    d();
+    if (hurry) d.flush();
+    else if (!was) emit();
   }
 
+  let checking = 0;
+  function pendingWork() {
+    if (checking) return true;
+    return providers.some(p => { const d = schedulers.get(p.key); return p.status !== 'off' && (p.busy || p.again || (d && d.pending())); });
+  }
+
+  function flushNow() { hurry = checking > 0; schedulers.forEach(s => s.flush()); }
+
+  const settled = (ms = 1500) => new Promise(res => {
+    const t0 = Date.now();
+    const tick = () => (!checking || Date.now() - t0 > ms ? res() : setTimeout(tick, 30));
+    tick();
+  });
+
   async function onLocalSaved() {
-    for (const p of providers) {
-      if (p.key === 'gdrive' && !p.auto) continue;
-      if (!p.ready() || p.conflict) continue;
-      const base = await DB.get('kv', p.key + ':base');
-      if (Store.get().updatedAt === base) continue;
-      scheduleFor(p);
+    checking++;
+    try {
+      for (const p of providers) {
+        if (p.key === 'gdrive' && !p.auto) continue;
+        if (!p.ready() || p.conflict) continue;
+        const base = await DB.get('kv', p.key + ':base');
+        if (Store.get().updatedAt === base) continue;
+        scheduleFor(p);
+      }
+    } finally {
+      checking--;
+      if (!checking) { hurry = false; emit(); }
     }
   }
 
@@ -776,6 +846,7 @@ const Sync = (() => {
   }
 
   async function init() {
+    boardRules = (await DB.get('kv', 'boardSync')) || {};
     for (const p of providers) p.policy = (await DB.get('kv', p.key + ':policy')) || '';
     if (Native.available) await Disk.init(); else if (!Tg.available) await Folder.init();
     await GDrive.init();
@@ -795,7 +866,7 @@ const Sync = (() => {
   }
 
   return {
-    init, onStatus, exportFile, importFile, makeBundle, Folder, GDrive, Disk, Native, Tg, join, providers, overallStatus,
+    init, onStatus, exportFile, importFile, makeBundle, Folder, GDrive, Disk, Native, Tg, join, providers, overallStatus, pendingWork, flushNow, settled, boardRule, setBoardRule, ruleFilters: { outgoing, incoming },
     sync: (p, interactive = true) => runSync(p, { interactive }), addNew, wipe, ADD_NEW_HINT, POLICIES, setPolicy,
   };
 })();
