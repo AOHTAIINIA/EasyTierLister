@@ -563,6 +563,8 @@ body.is-dragging .card:hover { transform: none; }
 .help-table td:last-child { color: var(--muted); }
 
 .menu {
+
+  max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
   position: fixed; z-index: 150; min-width: 240px; padding: 4px; border-radius: 6px; background: var(--surface-2);
   border: 1px solid var(--line); box-shadow: var(--shadow); animation: menuIn .14s cubic-bezier(.2,.8,.2,1) both; transform-origin: top left;
 }
@@ -1262,14 +1264,40 @@ button.dk-card { cursor: pointer; }
 
 .base-color { gap: 10px; }
 
-.link-fields .lf-sample { padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; margin-bottom: 12px; }
-.lf-group { margin-top: 14px; }
-.lf-group .set-group-title { margin-bottom: 6px; }
-.lf-row { display: grid; grid-template-columns: auto minmax(0, auto) minmax(0, 1fr); }
-.lf-val { text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
-.lf-cover-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.lf-cover-row .lf-row { flex: 1; }
-.lf-thumb { width: 44px; height: 44px; border-radius: 5px; object-fit: cover; border: 1px solid var(--line); }
-.lf-remember { margin-top: 12px; grid-template-columns: auto auto auto; justify-content: start; }
+.link-fields { width: min(680px, 96vw); }
+.lf-builder { display: flex; flex-direction: column; gap: 10px; }
+.lf-card { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 14px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.lf-cover { width: 112px; height: 112px; border-radius: 6px; border: 1px dashed var(--line-3); background: var(--surface-2); display: grid; place-items: center; overflow: hidden; cursor: pointer; padding: 0; color: inherit; }
+.lf-cover.on { border-style: solid; }
+.lf-cover img { width: 100%; height: 100%; object-fit: cover; }
+.lf-card-main { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.lf-label { margin-top: 2px; }
+.lf-zone { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 38px; padding: 5px; border: 1px dashed var(--line-3); border-radius: 8px; cursor: pointer; }
+.lf-zone.active { border-color: var(--text); border-style: solid; }
+.lf-zone.over { background: var(--hover); }
+.lf-line { display: flex; gap: 6px; align-items: center; }
+.lf-line .lf-zone { flex: 1; }
+.lf-date { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.lf-block { display: inline-flex; align-items: center; height: 28px; padding: 0 11px; border-radius: 14px 6px 6px 14px; font-size: 13px; font-weight: 600; user-select: none; touch-action: none; cursor: grab; box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .18); }
+.lf-block.is-field { background: #4c97ff; color: #fff; }
+.lf-block.f-title { background: #9966ff; }
+.lf-block.f-year, .lf-block.f-duration { background: #ffab19; color: #222; }
+.lf-block.f-album, .lf-block.f-label { background: #59c059; color: #102010; }
+.lf-block.f-description, .lf-block.f-genre { background: #cf63cf; }
+.lf-block.is-text { background: var(--surface-2); color: var(--text); border: 1px solid var(--line-3); border-radius: 6px; font-weight: 500; }
+.lf-text { white-space: pre; }
+.lf-ghost { position: fixed; left: 0; top: 0; z-index: 400; pointer-events: none; opacity: .9; box-shadow: 0 8px 20px rgba(0, 0, 0, .35); }
+.lf-dragging { opacity: .35; }
+.lf-caret { width: 3px; height: 26px; border-radius: 2px; background: var(--text); }
+.lf-palette { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.lf-pal-item { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
+.lf-pal-val { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lf-ph { padding: 0 6px; }
+.lf-result { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); }
+.lf-result:empty { display: none; }
+.lf-res-title { font-weight: 700; }
+.lf-res-note { white-space: pre-wrap; margin-top: 4px; font-size: 13px; }
+@media (max-width: 600px) { .lf-card { grid-template-columns: 1fr; } .lf-cover { width: 96px; height: 96px; } }
+.lf-remember { margin-top: 12px; }
 .quick-add { min-height: 110px; }
 

@@ -125,6 +125,7 @@ const UI = (() => {
     let x = align === 'right' ? r.right - mw : r.left;
     let y = r.bottom + 6;
     if (y + mh > innerHeight - 8) y = Math.max(8, r.top - mh - 6);
+    y = Math.max(8, Math.min(y, innerHeight - 8 - mh));
     x = U.clamp(x, 8, innerWidth - mw - 8);
     el.style.left = x + 'px'; el.style.top = y + 'px';
     openMenu = el;

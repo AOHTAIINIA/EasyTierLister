@@ -7,10 +7,10 @@ const Privacy = (() => {
   const T = {
     ru: {
       title: 'Политика конфиденциальности',
-      updated: 'Обновлено 5 декабря 2026 г.',
+      updated: 'Обновлено 7 декабря 2026 г.',
       s: [
         ['Коротко', 'EasyTierLister не показывает рекламу, не собирает статистику и не продаёт данные. Своего сервера для хранения тирлистов у приложения нет.'],
-        ['Где хранятся тирлисты', 'Доски, карточки, описания, теги и картинки хранятся на вашем устройстве. Если вы выбрали папку на диске, копия сохраняется в неё. Если вы вошли через Google, копия сохраняется в папку «EasyTierLister» на вашем Google Диске.'],
+        ['Где хранятся тирлисты', 'Доски, карточки, описания, теги и картинки хранятся на вашем устройстве. Если вы выбрали папку на диске, копия сохраняется в неё. Если вы вошли через Google, копия сохраняется в папку «EasyTierLister» на вашем Google Диске. Если вы подключили Dropbox или Яндекс Диск, копия сохраняется в папку приложения в нём, и приложение видит только эту папку. Ключ входа в них хранится на вашем устройстве и не проходит через сервер бота.'],
         ['Доступ к Google', 'Приложение просит только доступ drive.file. Это значит, что оно видит лишь файлы, которые создало само. Остальные файлы на вашем Диске ему недоступны. Адрес почты нужен только для того, чтобы показать вам, какой аккаунт подключён. В программе для Windows ключ входа хранится на вашем компьютере в зашифрованном виде.'],
         ['Telegram-бот', 'Чтобы мини-приложение могло работать с Google Диском, сервер бота хранит ваш Telegram ID, адрес Google-почты и зашифрованный ключ доступа. Тирлисты через сервер не проходят: приложение работает с Google Диском напрямую. Бот не пишет адрес почты в чат.'],
         ['Игра с другом', 'В «Дураке» с другом через сервер бота проходят ходы, никнеймы и колода того, кто создал комнату (названия и уменьшенные картинки карт). Они хранятся только в памяти сервера и удаляются вместе с комнатой: когда игрок выходит, после 15 минут без активности и не позже чем через 3 часа.'],
@@ -21,10 +21,10 @@ const Privacy = (() => {
     },
     en: {
       title: 'Privacy policy',
-      updated: 'Updated December 5, 2026.',
+      updated: 'Updated December 7, 2026.',
       s: [
         ['In short', 'EasyTierLister shows no ads, collects no analytics and does not sell data. The app has no server of its own for storing tier lists.'],
-        ['Where tier lists are stored', 'Boards, cards, notes, tags and images are stored on your device. If you picked a folder on disk, a copy is saved there. If you signed in with Google, a copy is saved to the “EasyTierLister” folder on your Google Drive.'],
+        ['Where tier lists are stored', 'Boards, cards, notes, tags and images are stored on your device. If you picked a folder on disk, a copy is saved there. If you signed in with Google, a copy is saved to the “EasyTierLister” folder on your Google Drive. If you connected Dropbox or Yandex Disk, a copy is saved to the app folder there, and the app only sees that folder. The sign-in key for them is stored on your device and does not pass through the bot server.'],
         ['Google access', 'The app only asks for the drive.file scope. This means it can only see files it created itself. Other files on your Drive are not available to it. Your email address is only used to show which account is connected. In the Windows app, the sign-in key is stored on your computer in encrypted form.'],
         ['Telegram bot', 'So that the Mini App can work with Google Drive, the bot server stores your Telegram ID, your Google email address and an encrypted access key. Tier lists do not pass through the server: the app talks to Google Drive directly. The bot does not post your email address in the chat.'],
         ['Playing with a friend', 'In Durak with a friend, moves, nicknames and the deck of the player who created the room (card titles and small copies of the pictures) pass through the bot server. They are kept only in its memory and are deleted together with the room: when a player leaves, after 15 minutes of inactivity, and at most after 3 hours.'],
@@ -35,10 +35,10 @@ const Privacy = (() => {
     },
     es: {
       title: 'Política de privacidad',
-      updated: 'Actualizado el 5 de diciembre de 2026.',
+      updated: 'Actualizado el 7 de diciembre de 2026.',
       s: [
         ['En pocas palabras', 'EasyTierLister no muestra anuncios, no recoge estadísticas y no vende datos. La app no tiene servidor propio para guardar listas.'],
-        ['Dónde se guardan las listas', 'Tableros, tarjetas, notas, etiquetas e imágenes se guardan en tu dispositivo. Si elegiste una carpeta en el disco, se guarda una copia allí. Si iniciaste sesión con Google, se guarda una copia en la carpeta «EasyTierLister» de tu Google Drive.'],
+        ['Dónde se guardan las listas', 'Tableros, tarjetas, notas, etiquetas e imágenes se guardan en tu dispositivo. Si elegiste una carpeta en el disco, se guarda una copia allí. Si iniciaste sesión con Google, se guarda una copia en la carpeta «EasyTierLister» de tu Google Drive. Si conectaste Dropbox o Yandex Disk, se guarda una copia en la carpeta de la app allí, y la app solo ve esa carpeta. La clave de acceso se guarda en tu dispositivo y no pasa por el servidor del bot.'],
         ['Acceso a Google', 'La app solo pide el permiso drive.file. Es decir, solo ve los archivos que ella misma creó. El resto de archivos de tu Drive no le son accesibles. Tu correo solo se usa para mostrar qué cuenta está conectada. En la app para Windows, la clave de acceso se guarda cifrada en tu ordenador.'],
         ['Bot de Telegram', 'Para que la Mini App funcione con Google Drive, el servidor del bot guarda tu ID de Telegram, tu correo de Google y una clave de acceso cifrada. Las listas no pasan por el servidor: la app trabaja con Google Drive directamente. El bot no escribe tu correo en el chat.'],
         ['Jugar con un amigo', 'En Durak con un amigo, las jugadas, los apodos y la baraja de quien creó la sala (nombres y copias reducidas de las imágenes) pasan por el servidor del bot. Solo se guardan en su memoria y se borran junto con la sala: cuando un jugador sale, tras 15 minutos sin actividad y como máximo a las 3 horas.'],
@@ -49,10 +49,10 @@ const Privacy = (() => {
     },
     zh: {
       title: '隐私政策',
-      updated: '更新于 2026 年 12 月 5 日。',
+      updated: '更新于 2026 年 12 月 7 日。',
       s: [
         ['简要说明', 'EasyTierLister 不展示广告，不收集统计数据，也不出售数据。应用没有用来存放等级列表的服务器。'],
-        ['等级列表存放在哪里', '看板、卡片、说明、标签和图片保存在你的设备上。如果你选择了磁盘文件夹，会在那里保存一份副本。如果你用 Google 登录，会在你的 Google 云端硬盘的「EasyTierLister」文件夹中保存一份副本。'],
+        ['等级列表存放在哪里', '看板、卡片、说明、标签和图片保存在你的设备上。如果你选择了磁盘文件夹，会在那里保存一份副本。如果你用 Google 登录，会在你的 Google 云端硬盘的「EasyTierLister」文件夹中保存一份副本。如果你连接了 Dropbox 或 Yandex Disk，副本会保存在其中的应用文件夹里，应用只能看到这个文件夹。它们的登录密钥保存在你的设备上，不会经过机器人服务器。'],
         ['Google 访问权限', '应用只申请 drive.file 权限，也就是只能看到它自己创建的文件，你云端硬盘里的其他文件它都看不到。邮箱地址只用于显示当前连接的是哪个账号。Windows 版的登录密钥以加密形式保存在你的电脑上。'],
         ['Telegram 机器人', '为了让小程序能使用 Google 云端硬盘，机器人服务器会保存你的 Telegram ID、Google 邮箱和加密的访问密钥。等级列表不经过服务器，应用直接与 Google 云端硬盘通信。机器人不会在聊天中发送你的邮箱地址。'],
         ['与朋友对战', '与朋友玩傻瓜牌时，出牌、昵称以及创建房间者的牌组（卡牌名称和缩小的图片）会经过机器人服务器。这些数据只保存在服务器内存中，并随房间一起删除：玩家离开时、15 分钟无操作后，最迟 3 小时后。'],
@@ -63,10 +63,10 @@ const Privacy = (() => {
     },
     ja: {
       title: 'プライバシーポリシー',
-      updated: '2026年12月5日更新。',
+      updated: '2026年12月7日更新。',
       s: [
         ['概要', 'EasyTierLister は広告を表示せず、統計を集めず、データを販売しません。ティアリストを保存するための独自サーバーはありません。'],
-        ['ティアリストの保存場所', 'ボード、カード、メモ、タグ、画像はお使いのデバイスに保存されます。ディスク上のフォルダーを選んだ場合は、そこにコピーが保存されます。Google でログインした場合は、Google ドライブの「EasyTierLister」フォルダーにコピーが保存されます。'],
+        ['ティアリストの保存場所', 'ボード、カード、メモ、タグ、画像はお使いのデバイスに保存されます。ディスク上のフォルダーを選んだ場合は、そこにコピーが保存されます。Google でログインした場合は、Google ドライブの「EasyTierLister」フォルダーにコピーが保存されます。Dropbox や Yandex Disk を接続した場合は、そのアプリ用フォルダーにコピーが保存され、アプリが見られるのはそのフォルダーだけです。ログイン用のキーは端末に保存され、ボットのサーバーを通りません。'],
         ['Google へのアクセス', 'アプリが求めるのは drive.file の権限だけです。つまり、アプリ自身が作成したファイルしか見られません。ドライブ上のほかのファイルにはアクセスできません。メールアドレスは、どのアカウントが接続されているかを表示するためだけに使います。Windows 版では、ログイン用のキーはお使いのパソコンに暗号化して保存されます。'],
         ['Telegram ボット', 'ミニアプリが Google ドライブを使えるように、ボットのサーバーは Telegram ID、Google のメールアドレス、暗号化したアクセスキーを保存します。ティアリストはサーバーを経由せず、アプリが Google ドライブと直接やり取りします。ボットがチャットにメールアドレスを送ることはありません。'],
         ['友だちと対戦', '友だちとのドゥラークでは、手、ニックネーム、ルームを作った人のデッキ（カード名と縮小画像）がボットのサーバーを経由します。これらはサーバーのメモリにだけ保存され、ルームと一緒に削除されます。プレイヤーが退出したとき、15 分間操作がないとき、遅くとも 3 時間後です。'],
@@ -77,10 +77,10 @@ const Privacy = (() => {
     },
     ar: {
       title: 'سياسة الخصوصية',
-      updated: 'حُدّثت في 5 ديسمبر 2026.',
+      updated: 'حُدّثت في 7 ديسمبر 2026.',
       s: [
         ['باختصار', 'لا يعرض EasyTierLister إعلانات، ولا يجمع إحصاءات، ولا يبيع البيانات. ليس للتطبيق خادم خاص لتخزين قوائمك.'],
-        ['أين تُحفظ القوائم', 'تُحفظ اللوحات والبطاقات والملاحظات والوسوم والصور على جهازك. إن اخترت مجلدًا على القرص فتُحفظ نسخة فيه. وإن سجّلت الدخول بحساب Google فتُحفظ نسخة في مجلد «EasyTierLister» على Google Drive الخاص بك.'],
+        ['أين تُحفظ القوائم', 'تُحفظ اللوحات والبطاقات والملاحظات والوسوم والصور على جهازك. إن اخترت مجلدًا على القرص فتُحفظ نسخة فيه. وإن سجّلت الدخول بحساب Google فتُحفظ نسخة في مجلد «EasyTierLister» على Google Drive الخاص بك. إذا ربطت Dropbox أو Yandex Disk، تُحفظ نسخة في مجلد التطبيق هناك، ولا يرى التطبيق إلا ذلك المجلد. يُحفظ مفتاح تسجيل الدخول على جهازك ولا يمر عبر خادم البوت.'],
         ['الوصول إلى Google', 'يطلب التطبيق صلاحية drive.file فقط، أي أنه يرى الملفات التي أنشأها بنفسه فقط، ولا يصل إلى بقية ملفاتك على Drive. يُستخدم بريدك الإلكتروني فقط لإظهار الحساب المتصل. في برنامج Windows يُحفظ مفتاح الدخول على جهازك بشكل مشفّر.'],
         ['بوت Telegram', 'لكي يعمل التطبيق المصغّر مع Google Drive، يحفظ خادم البوت معرّفك في Telegram وبريدك في Google ومفتاح وصول مشفّرًا. القوائم لا تمر عبر الخادم: التطبيق يتواصل مع Google Drive مباشرة. لا يرسل البوت بريدك الإلكتروني في المحادثة.'],
         ['اللعب مع صديق', 'في دوراك مع صديق، تمرّ الحركات والأسماء المستعارة وأوراق من أنشأ الغرفة (أسماء الأوراق ونسخ مصغّرة من صورها) عبر خادم البوت. تُحفظ في ذاكرته فقط وتُحذف مع الغرفة: عند خروج أحد اللاعبين، أو بعد 15 دقيقة دون نشاط، وفي موعد أقصاه 3 ساعات.'],
@@ -91,10 +91,10 @@ const Privacy = (() => {
     },
     uk: {
       title: 'Політика конфіденційності',
-      updated: 'Оновлено 5 грудня 2026 р.',
+      updated: 'Оновлено 7 грудня 2026 р.',
       s: [
         ['Коротко', 'EasyTierLister не показує рекламу, не збирає статистику й не продає дані. Власного сервера для зберігання тірлістів застосунок не має.'],
-        ['Де зберігаються тірлісти', 'Дошки, картки, описи, теги й картинки зберігаються на вашому пристрої. Якщо ви вибрали папку на диску, копія зберігається в неї. Якщо ви увійшли через Google, копія зберігається в папку «EasyTierLister» на вашому Google Диску.'],
+        ['Де зберігаються тірлісти', 'Дошки, картки, описи, теги й картинки зберігаються на вашому пристрої. Якщо ви вибрали папку на диску, копія зберігається в неї. Якщо ви увійшли через Google, копія зберігається в папку «EasyTierLister» на вашому Google Диску. Якщо ви підключили Dropbox або Яндекс Диск, копія зберігається в папку застосунку в ньому, і застосунок бачить лише цю папку. Ключ входу до них зберігається на вашому пристрої й не проходить через сервер бота.'],
         ['Доступ до Google', 'Застосунок просить лише доступ drive.file. Це означає, що він бачить тільки файли, які створив сам. Інші файли на вашому Диску йому недоступні. Адреса пошти потрібна лише для того, щоб показати вам, який акаунт підключено. У програмі для Windows ключ входу зберігається на вашому комп’ютері в зашифрованому вигляді.'],
         ['Telegram-бот', 'Щоб мінізастосунок міг працювати з Google Диском, сервер бота зберігає ваш Telegram ID, адресу Google-пошти й зашифрований ключ доступу. Тірлісти через сервер не проходять: застосунок працює з Google Диском напряму. Бот не пише адресу пошти в чат.'],
         ['Гра з другом', 'У «Дурні» з другом через сервер бота проходять ходи, нікнейми й колода того, хто створив кімнату (назви та зменшені картинки карт). Вони зберігаються лише в пам’яті сервера й видаляються разом із кімнатою: коли гравець виходить, після 15 хвилин без активності й не пізніше ніж через 3 години.'],
@@ -105,10 +105,10 @@ const Privacy = (() => {
     },
     kk: {
       title: 'Құпиялылық саясаты',
-      updated: 'Жаңартылған күні: 2026 жылғы 5 желтоқсан.',
+      updated: 'Жаңартылған күні: 2026 жылғы 7 желтоқсан.',
       s: [
         ['Қысқаша', 'EasyTierLister жарнама көрсетпейді, статистика жинамайды және деректерді сатпайды. Қолданбаның тирлистерді сақтайтын өз сервері жоқ.'],
-        ['Тирлистер қайда сақталады', 'Тақталар, карточкалар, сипаттамалар, тегтер мен суреттер сіздің құрылғыңызда сақталады. Дискідегі қалтаны таңдасаңыз, көшірмесі соған сақталады. Google арқылы кірсеңіз, көшірмесі Google Дискіңіздегі «EasyTierLister» қалтасына сақталады.'],
+        ['Тирлистер қайда сақталады', 'Тақталар, карточкалар, сипаттамалар, тегтер мен суреттер сіздің құрылғыңызда сақталады. Дискідегі қалтаны таңдасаңыз, көшірмесі соған сақталады. Google арқылы кірсеңіз, көшірмесі Google Дискіңіздегі «EasyTierLister» қалтасына сақталады. Dropbox немесе Яндекс Дискіні қоссаңыз, көшірме ондағы қолданба қалтасына сақталады және қолданба тек сол қалтаны көреді. Оларға кіру кілті құрылғыңызда сақталады және бот серверінен өтпейді.'],
         ['Google-ға қол жеткізу', 'Қолданба тек drive.file рұқсатын сұрайды. Яғни ол тек өзі жасаған файлдарды ғана көреді. Дискіңіздегі басқа файлдар оған қолжетімсіз. Пошта мекенжайы тек қай аккаунт қосылғанын көрсету үшін керек. Windows бағдарламасында кіру кілті компьютеріңізде шифрланған түрде сақталады.'],
         ['Telegram боты', 'Шағын қолданба Google Дискімен жұмыс істей алуы үшін бот сервері Telegram ID-іңізді, Google пошта мекенжайыңызды және шифрланған қол жеткізу кілтін сақтайды. Тирлистер сервер арқылы өтпейді: қолданба Google Дискімен тікелей жұмыс істейді. Бот пошта мекенжайын чатқа жазбайды.'],
         ['Доспен ойын', 'Доспен «Ақымақ» ойынында бот сервері арқылы жүрістер, лақап аттар және бөлмені жасаған адамның колодасы (карталардың атаулары мен кішірейтілген суреттері) өтеді. Олар тек сервер жадында сақталады және бөлмемен бірге жойылады: ойыншы шыққанда, 15 минут белсенділік болмағанда және ең кешікке дейін 3 сағаттан кейін.'],
@@ -119,10 +119,10 @@ const Privacy = (() => {
     },
     pl: {
       title: 'Polityka prywatności',
-      updated: 'Zaktualizowano 5 grudnia 2026 r.',
+      updated: 'Zaktualizowano 7 grudnia 2026 r.',
       s: [
         ['W skrócie', 'EasyTierLister nie wyświetla reklam, nie zbiera statystyk i nie sprzedaje danych. Aplikacja nie ma własnego serwera do przechowywania tier list.'],
-        ['Gdzie są tier listy', 'Tablice, karty, opisy, tagi i obrazy są przechowywane na Twoim urządzeniu. Jeśli wybrałeś folder na dysku, kopia zapisuje się w nim. Jeśli zalogowałeś się przez Google, kopia zapisuje się w folderze „EasyTierLister” na Twoim Dysku Google.'],
+        ['Gdzie są tier listy', 'Tablice, karty, opisy, tagi i obrazy są przechowywane na Twoim urządzeniu. Jeśli wybrałeś folder na dysku, kopia zapisuje się w nim. Jeśli zalogowałeś się przez Google, kopia zapisuje się w folderze „EasyTierLister” na Twoim Dysku Google. Jeśli podłączysz Dropbox lub Yandex Disk, kopia zapisuje się w folderze aplikacji w tej usłudze, a aplikacja widzi tylko ten folder. Klucz logowania jest przechowywany na twoim urządzeniu i nie przechodzi przez serwer bota.'],
         ['Dostęp do Google', 'Aplikacja prosi tylko o zakres drive.file. Oznacza to, że widzi wyłącznie pliki, które sama utworzyła. Inne pliki na Twoim Dysku są dla niej niedostępne. Adres e-mail służy tylko do pokazania, które konto jest połączone. W programie dla Windows klucz logowania jest przechowywany na Twoim komputerze w postaci zaszyfrowanej.'],
         ['Bot w Telegramie', 'Aby mini aplikacja mogła działać z Dyskiem Google, serwer bota przechowuje Twój identyfikator Telegram, adres e-mail Google i zaszyfrowany klucz dostępu. Tier listy nie przechodzą przez serwer: aplikacja łączy się z Dyskiem Google bezpośrednio. Bot nie pisze adresu e-mail na czacie.'],
         ['Gra ze znajomym', 'W „Durniu” ze znajomym przez serwer bota przechodzą ruchy, pseudonimy i talia osoby, która utworzyła pokój (nazwy i pomniejszone obrazy kart). Są przechowywane tylko w pamięci serwera i usuwane razem z pokojem: gdy gracz wyjdzie, po 15 minutach bez aktywności i najpóźniej po 3 godzinach.'],
@@ -133,10 +133,10 @@ const Privacy = (() => {
     },
     de: {
       title: 'Datenschutzerklärung',
-      updated: 'Aktualisiert am 5. Dezember 2026.',
+      updated: 'Aktualisiert am 7. Dezember 2026.',
       s: [
         ['Kurz gesagt', 'EasyTierLister zeigt keine Werbung, sammelt keine Statistiken und verkauft keine Daten. Die App hat keinen eigenen Server zum Speichern von Tierlisten.'],
-        ['Wo die Tierlisten liegen', 'Boards, Karten, Notizen, Tags und Bilder werden auf deinem Gerät gespeichert. Hast du einen Ordner auf der Festplatte gewählt, wird dort eine Kopie gespeichert. Hast du dich mit Google angemeldet, wird eine Kopie im Ordner „EasyTierLister“ in deinem Google Drive gespeichert.'],
+        ['Wo die Tierlisten liegen', 'Boards, Karten, Notizen, Tags und Bilder werden auf deinem Gerät gespeichert. Hast du einen Ordner auf der Festplatte gewählt, wird dort eine Kopie gespeichert. Hast du dich mit Google angemeldet, wird eine Kopie im Ordner „EasyTierLister“ in deinem Google Drive gespeichert. Wenn du Dropbox oder Yandex Disk verbunden hast, wird eine Kopie im App-Ordner dort gespeichert, und die App sieht nur diesen Ordner. Der Anmeldeschlüssel dafür liegt auf deinem Gerät und läuft nicht über den Bot-Server.'],
         ['Zugriff auf Google', 'Die App fragt nur nach dem Bereich drive.file. Sie sieht also nur Dateien, die sie selbst erstellt hat. Andere Dateien in deinem Drive sind für sie nicht zugänglich. Deine E-Mail-Adresse dient nur dazu, das verbundene Konto anzuzeigen. Im Windows-Programm wird der Anmeldeschlüssel verschlüsselt auf deinem Computer gespeichert.'],
         ['Telegram-Bot', 'Damit die Mini-App mit Google Drive arbeiten kann, speichert der Bot-Server deine Telegram-ID, deine Google-E-Mail-Adresse und einen verschlüsselten Zugriffsschlüssel. Tierlisten laufen nicht über den Server: die App spricht direkt mit Google Drive. Der Bot schreibt deine E-Mail-Adresse nicht in den Chat.'],
         ['Spielen mit einem Freund', 'Bei „Durak“ mit einem Freund laufen Züge, Spitznamen und das Deck der Person, die den Raum erstellt hat (Kartennamen und verkleinerte Bilder), über den Bot-Server. Sie liegen nur in seinem Speicher und werden zusammen mit dem Raum gelöscht: wenn ein Spieler geht, nach 15 Minuten Inaktivität und spätestens nach 3 Stunden.'],
@@ -147,10 +147,10 @@ const Privacy = (() => {
     },
     et: {
       title: 'Privaatsuspoliitika',
-      updated: 'Uuendatud 5. detsembril 2026.',
+      updated: 'Uuendatud 7. detsembril 2026.',
       s: [
         ['Lühidalt', 'EasyTierLister ei näita reklaami, ei kogu statistikat ega müü andmeid. Rakendusel pole oma serverit edetabelite hoidmiseks.'],
-        ['Kus edetabelid on', 'Tahvlid, kaardid, kirjeldused, sildid ja pildid hoitakse sinu seadmes. Kui valisid kausta kettal, salvestatakse koopia sinna. Kui logisid sisse Google’iga, salvestatakse koopia sinu Google Drive’i kausta „EasyTierLister“.'],
+        ['Kus edetabelid on', 'Tahvlid, kaardid, kirjeldused, sildid ja pildid hoitakse sinu seadmes. Kui valisid kausta kettal, salvestatakse koopia sinna. Kui logisid sisse Google’iga, salvestatakse koopia sinu Google Drive’i kausta „EasyTierLister“. Kui ühendasid Dropboxi või Yandex Diski, salvestatakse koopia sealsesse rakenduse kausta ja rakendus näeb ainult seda kausta. Sisselogimisvõti hoitakse sinu seadmes ega läbi boti serverit.'],
         ['Ligipääs Google’ile', 'Rakendus küsib ainult õigust drive.file. See tähendab, et ta näeb ainult faile, mille ta ise lõi. Muud failid sinu Drive’is pole talle kättesaadavad. E-posti aadressi kasutatakse ainult selleks, et näidata, milline konto on ühendatud. Windowsi programmis hoitakse sisselogimisvõtit sinu arvutis krüpteeritult.'],
         ['Telegrami bot', 'Et miniäpp saaks Google Drive’iga töötada, hoiab boti server sinu Telegrami ID-d, Google’i e-posti aadressi ja krüpteeritud ligipääsuvõtit. Edetabelid serverit ei läbi: rakendus suhtleb Google Drive’iga otse. Bot ei kirjuta e-posti aadressi vestlusse.'],
         ['Mäng sõbraga', '„Durakis“ sõbraga liiguvad boti serveri kaudu käigud, hüüdnimed ja toa loonud mängija pakk (kaartide nimed ja vähendatud pildid). Neid hoitakse ainult serveri mälus ja kustutatakse koos toaga: kui mängija lahkub, pärast 15 minutit tegevusetust ja hiljemalt 3 tunni pärast.'],
@@ -161,10 +161,10 @@ const Privacy = (() => {
     },
     sr: {
       title: 'Политика приватности',
-      updated: 'Ажурирано 5. децембра 2026.',
+      updated: 'Ажурирано 7. децембра 2026.',
       s: [
         ['Укратко', 'EasyTierLister не приказује рекламе, не прикупља статистику и не продаје податке. Апликација нема свој сервер за чување тир листа.'],
-        ['Где се чувају тир листе', 'Табле, картице, описи, ознаке и слике чувају се на твом уређају. Ако си изабрао фасциклу на диску, копија се чува у њој. Ако си се пријавио преко Google-а, копија се чува у фасцикли „EasyTierLister” на твом Google диску.'],
+        ['Где се чувају тир листе', 'Табле, картице, описи, ознаке и слике чувају се на твом уређају. Ако си изабрао фасциклу на диску, копија се чува у њој. Ако си се пријавио преко Google-а, копија се чува у фасцикли „EasyTierLister” на твом Google диску. Ако си повезао Dropbox или Јандекс Диск, копија се чува у фасцикли апликације тамо и апликација види само ту фасциклу. Кључ за пријаву чува се на твом уређају и не пролази кроз сервер бота.'],
         ['Приступ Google-у', 'Апликација тражи само дозволу drive.file. То значи да види само датотеке које је сама направила. Остале датотеке на твом Диску јој нису доступне. Адреса е-поште служи само да се прикаже који је налог повезан. У програму за Windows кључ за пријаву чува се на твом рачунару у шифрованом облику.'],
         ['Telegram бот', 'Да би мини апликација могла да ради са Google диском, сервер бота чува твој Telegram ID, Google адресу е-поште и шифровани кључ за приступ. Тир листе не пролазе кроз сервер: апликација ради са Google диском директно. Бот не пише адресу е-поште у ћаскање.'],
         ['Игра са пријатељем', 'У „Дураку” са пријатељем кроз сервер бота пролазе потези, надимци и шпил онога ко је направио собу (називи и умањене слике карата). Чувају се само у меморији сервера и бришу се заједно са собом: кад играч изађе, после 15 минута неактивности и најкасније после 3 сата.'],
@@ -175,10 +175,10 @@ const Privacy = (() => {
     },
     cs: {
       title: 'Zásady ochrany soukromí',
-      updated: 'Aktualizováno 5. prosince 2026.',
+      updated: 'Aktualizováno 7. prosince 2026.',
       s: [
         ['Ve zkratce', 'EasyTierLister nezobrazuje reklamy, nesbírá statistiky a neprodává data. Aplikace nemá vlastní server na ukládání tier listů.'],
-        ['Kde jsou tier listy', 'Nástěnky, karty, popisy, štítky a obrázky se ukládají ve tvém zařízení. Pokud jsi vybral složku na disku, ukládá se do ní kopie. Pokud ses přihlásil přes Google, ukládá se kopie do složky „EasyTierLister“ na tvém Disku Google.'],
+        ['Kde jsou tier listy', 'Nástěnky, karty, popisy, štítky a obrázky se ukládají ve tvém zařízení. Pokud jsi vybral složku na disku, ukládá se do ní kopie. Pokud ses přihlásil přes Google, ukládá se kopie do složky „EasyTierLister“ na tvém Disku Google. Pokud jste připojili Dropbox nebo Yandex Disk, kopie se ukládá do složky aplikace v nich a aplikace vidí jen tuto složku. Přihlašovací klíč je uložen ve vašem zařízení a neprochází serverem bota.'],
         ['Přístup ke Googlu', 'Aplikace žádá jen o oprávnění drive.file. To znamená, že vidí jen soubory, které sama vytvořila. Ostatní soubory na tvém Disku pro ni nejsou dostupné. E-mailová adresa slouží jen k tomu, aby bylo vidět, který účet je připojený. V programu pro Windows je přihlašovací klíč uložen v počítači v šifrované podobě.'],
         ['Bot v Telegramu', 'Aby miniaplikace mohla pracovat s Diskem Google, server bota ukládá tvé Telegram ID, e-mailovou adresu Google a šifrovaný přístupový klíč. Tier listy přes server nejdou: aplikace komunikuje s Diskem Google přímo. Bot nepíše e-mailovou adresu do chatu.'],
         ['Hra s kamarádem', 'V „Durakovi“ s kamarádem jdou přes server bota tahy, přezdívky a balíček toho, kdo místnost vytvořil (názvy a zmenšené obrázky karet). Jsou jen v paměti serveru a mažou se spolu s místností: když hráč odejde, po 15 minutách nečinnosti a nejpozději po 3 hodinách.'],
@@ -189,10 +189,10 @@ const Privacy = (() => {
     },
     ko: {
       title: '개인정보 처리방침',
-      updated: '2026년 12월 5일 업데이트.',
+      updated: '2026년 12월 7일 업데이트.',
       s: [
         ['요약', 'EasyTierLister는 광고를 보여 주지 않고, 통계를 수집하지 않으며, 데이터를 팔지 않아요. 티어 리스트를 저장하는 자체 서버도 없어요.'],
-        ['티어 리스트 저장 위치', '보드, 카드, 설명, 태그, 이미지는 내 기기에 저장돼요. 디스크의 폴더를 골랐다면 그 폴더에 사본이 저장돼요. Google로 로그인했다면 Google 드라이브의 “EasyTierLister” 폴더에 사본이 저장돼요.'],
+        ['티어 리스트 저장 위치', '보드, 카드, 설명, 태그, 이미지는 내 기기에 저장돼요. 디스크의 폴더를 골랐다면 그 폴더에 사본이 저장돼요. Google로 로그인했다면 Google 드라이브의 “EasyTierLister” 폴더에 사본이 저장돼요. Dropbox나 Yandex Disk를 연결했다면 그 안의 앱 폴더에 사본이 저장되고, 앱은 그 폴더만 볼 수 있어요. 로그인 키는 기기에 저장되며 봇 서버를 거치지 않아요.'],
         ['Google 접근', '앱은 drive.file 권한만 요청해요. 즉 앱이 직접 만든 파일만 볼 수 있어요. 드라이브의 다른 파일에는 접근할 수 없어요. 이메일 주소는 어떤 계정이 연결됐는지 보여 주는 데만 쓰여요. Windows 프로그램에서는 로그인 키가 컴퓨터에 암호화되어 저장돼요.'],
         ['Telegram 봇', '미니 앱이 Google 드라이브와 작동하도록 봇 서버는 Telegram ID, Google 이메일 주소, 암호화된 접근 키를 저장해요. 티어 리스트는 서버를 거치지 않아요: 앱이 Google 드라이브와 직접 통신해요. 봇은 이메일 주소를 채팅에 쓰지 않아요.'],
         ['친구와 하기', '친구와 하는 “두락”에서는 수, 닉네임, 방을 만든 사람의 덱(카드 이름과 작게 줄인 그림)이 봇 서버를 거쳐요. 서버 메모리에만 있고 방과 함께 삭제돼요: 플레이어가 나갈 때, 15분 동안 활동이 없을 때, 늦어도 3시간 뒤에요.'],
@@ -203,10 +203,10 @@ const Privacy = (() => {
     },
     tr: {
       title: 'Gizlilik politikası',
-      updated: '5 Aralık 2026 tarihinde güncellendi.',
+      updated: '7 Aralık 2026 tarihinde güncellendi.',
       s: [
         ['Kısaca', 'EasyTierLister reklam göstermez, istatistik toplamaz ve veri satmaz. Uygulamanın seviye listelerini saklayan kendi sunucusu yoktur.'],
-        ['Seviye listeleri nerede saklanır', 'Panolar, kartlar, notlar, etiketler ve görseller cihazınızda saklanır. Diskte bir klasör seçtiyseniz oraya bir kopya kaydedilir. Google ile giriş yaptıysanız Google Drive’ınızdaki “EasyTierLister” klasörüne bir kopya kaydedilir.'],
+        ['Seviye listeleri nerede saklanır', 'Panolar, kartlar, notlar, etiketler ve görseller cihazınızda saklanır. Diskte bir klasör seçtiyseniz oraya bir kopya kaydedilir. Google ile giriş yaptıysanız Google Drive’ınızdaki “EasyTierLister” klasörüne bir kopya kaydedilir. Dropbox veya Yandex Disk bağladıysanız, oradaki uygulama klasörüne bir kopya kaydedilir ve uygulama yalnızca o klasörü görür. Bunların giriş anahtarı cihazınızda saklanır ve bot sunucusundan geçmez.'],
         ['Google erişimi', 'Uygulama yalnızca drive.file iznini ister. Yani yalnızca kendi oluşturduğu dosyaları görebilir. Drive’ınızdaki diğer dosyalara erişemez. E-posta adresiniz yalnızca hangi hesabın bağlı olduğunu göstermek için kullanılır. Windows uygulamasında giriş anahtarı bilgisayarınızda şifrelenmiş olarak saklanır.'],
         ['Telegram botu', 'Mini uygulamanın Google Drive ile çalışabilmesi için bot sunucusu Telegram kimliğinizi, Google e-posta adresinizi ve şifrelenmiş bir erişim anahtarını saklar. Seviye listeleri sunucudan geçmez: uygulama Google Drive ile doğrudan konuşur. Bot e-posta adresinizi sohbete yazmaz.'],
         ['Arkadaşla oynamak', 'Bir arkadaşla Durak oynarken hamleler, takma adlar ve odayı kuran oyuncunun destesi (kart adları ve görsellerin küçük kopyaları) bot sunucusundan geçer. Yalnızca sunucunun belleğinde tutulur ve odayla birlikte silinir: bir oyuncu çıktığında, 15 dakika hareketsizlikten sonra ve en geç 3 saat sonra.'],

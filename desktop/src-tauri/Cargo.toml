@@ -1,0 +1,37 @@
+[package]
+name = "easytierlister"
+version = "2.20.0"
+description = "EasyTierLister: tier lists for macOS and Linux"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+name = "easytierlister_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "json"] }
+futures-util = "0.3"
+tokio = { version = "1", features = ["net", "io-util", "time", "sync"] }
+regex = "1"
+base64 = "0.22"
+sha2 = "0.10"
+rand = "0.8"
+url = "2"
+dirs = "5"
+
+[profile.release]
+# small and fast binary
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

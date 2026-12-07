@@ -1,0 +1,63 @@
+name: Desktop (macOS, Linux)
+
+on:
+  push:
+    branches: [tauri]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            name: macOS
+            args: --target universal-apple-darwin --bundles app,dmg
+          - os: ubuntu-22.04
+            name: Linux
+            args: --bundles appimage,deb
+    runs-on: ${{ matrix.os }}
+    env:
+      GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - name: Rust targets for a universal macOS app
+        if: runner.os == 'macOS'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Tauri CLI
+        working-directory: desktop
+        run: npm install --no-audit --no-fund
+
+      - name: Icons
+        working-directory: desktop
+        run: npx tauri icon app-icon.png
+
+      - name: Build
+        working-directory: desktop
+        run: npx tauri build ${{ matrix.args }}
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: EasyTierLister-${{ matrix.name }}
+          path: |
+            desktop/src-tauri/target/**/release/bundle/dmg/*.dmg
+            desktop/src-tauri/target/**/release/bundle/appimage/*.AppImage
+            desktop/src-tauri/target/**/release/bundle/deb/*.deb
+          if-no-files-found: error

@@ -4,7 +4,7 @@ const App = (() => {
   const { h, ic, G } = U;
   const $ = s => document.querySelector(s);
 
-  const APP_VERSION = '2.18';
+  const APP_VERSION = '2.20';
   const BOT_URL = 'https://t.me/EasyTierLister_bot';
   const RELEASES_URL = Privacy.REPO + '/releases/latest';
 
@@ -467,7 +467,8 @@ const App = (() => {
     return h('div', { class: 'show-list fields-modes' },
       h('div', { class: 'menu-header' }, 'Syncing this board'),
       segControl([['all', 'Everything'], ['look', 'Without the look'], ['off', 'Only here']], Sync.boardRule(b.id), v => { Sync.setBoardRule(b.id, v); hint.textContent = I18n.tr(hints[v]); }),
-      hint);
+      hint,
+      h('div', { class: 'muted small show-hint' }, 'This choice is kept on this device: the phone and the computer can have different settings. It works when sync with Google Drive or a folder is on.'));
   }
   function boardMenu(anchor, b, align = 'right') {
     UI.menu(anchor, [
@@ -2018,8 +2019,7 @@ const App = (() => {
 
   function openLinkChoices() {
     const list = h('div', { class: 'set-card' });
-    const summary = c => [c.cover ? I18n.tr('cover') : null, c.date ? I18n.tr('date') : null, c.withArtist ? I18n.tr('artist in title') : null,
-      ...(c.note || []).map(k => Links.fieldLabel(k).toLowerCase())].filter(Boolean).join(', ') || I18n.tr('only the title and link');
+    const summary = c => Links.describe(c, null);
     const svcs = Links.list();
     const draw = () => {
       list.innerHTML = '';
@@ -2334,7 +2334,7 @@ const App = (() => {
       try { est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null; } catch (e) { est = null; }
       const F = Sync.Folder, G = Sync.GDrive;
       body.innerHTML = '';
-      body.append(
+      U.append(body, [
         h('section', { class: 'st-card' },
           h('h3', null, U.ic(U.G.folder, 'tile'), 'Local', h('span', { class: 'badge ok' }, 'always on')),
           h('p', null, `Boards: ${s.boards.length} · cards: ${items} · images: ${Store.referencedImages().size}` + (est ? ` · using ${U.fmtBytes(est.usage || 0)}` : '')),
@@ -2378,10 +2378,12 @@ const App = (() => {
                 h('label', { class: 'radio' }, h('input', { type: 'checkbox', checked: G.auto, onChange: e => G.setAuto(e.target.checked) }), h('span', null, 'Sync automatically after changes')),
                 G.status !== 'off' ? h('p', { class: 'muted small' }, 'Last sync: ' + U.fmtTime(G.lastSync) + (G.message ? ' · ' + G.message : '')) : null)),
 
+        Sync.clouds.map(c => cloudSection(c)),
+
         h('section', { class: 'st-card' },
           h('h3', null, U.ic(U.G.settings, 'tile'), 'Maintenance'),
           h('div', { class: 'row gap wrap' },
-            h('button', { class: 'btn', onClick: async () => { const n = await Img.gc(Store.referencedImages()); UI.toast(n ? `Unused images removed: ${n}` : 'No unused images'); draw(); } }, 'Clean up unused images'))));
+            h('button', { class: 'btn', onClick: async () => { const n = await Img.gc(Store.referencedImages()); UI.toast(n ? `Unused images removed: ${n}` : 'No unused images'); draw(); } }, 'Clean up unused images')))]);
     }
     draw();
     return m;
@@ -2518,6 +2520,25 @@ const App = (() => {
       Gd.configured && signed ? policyRow(Gd) : null,
       Gd.configured && signed ? h('p', { class: 'muted small' }, 'Last sync: ' + U.fmtTime(Gd.lastSync) + (Gd.message ? ' · ' + Gd.message : '')) : null,
       Gd.configured && !signed && !Sync.Tg.available ? h('p', null, h('button', { class: 'link-btn', onClick: () => openGoogleKeySetup() }, 'Replace app key…')) : null);
+  }
+
+  function cloudSection(P) {
+    const signed = P.signedIn;
+    const login = () => P.login().catch(e => UI.toast(e.message, { type: 'error' }));
+    return h('section', { class: 'st-card' },
+      h('h3', null, U.ic(U.G.cloud, 'tile'), P.name, statusBadge(P)),
+      h('p', { class: 'muted small' }, 'Tier lists are kept in the “Apps” folder of this cloud and are the same on every device where you connect it. The app only sees its own folder.'),
+      h('div', { class: 'row gap wrap' },
+        signed && P.label ? h('span', { class: 'pill' }, P.label) : null,
+        signed && P.status !== 'needs-login'
+          ? h('button', { class: 'btn', onClick: () => Sync.sync(P) }, U.ic(U.G.sync), ' Sync now')
+          : h('button', { class: 'btn primary', onClick: login }, signed ? 'Reconnect' : 'Connect'),
+        signed ? addNewBtn(P, 'Add new from the cloud') : null,
+        signed ? h('button', { class: 'btn ghost', onClick: () => signOut(P) }, 'Sign out') : null),
+      signed ? h('label', { class: 'radio' }, h('input', { type: 'checkbox', checked: P.auto, onChange: e => P.setAuto(e.target.checked) }), h('span', null, 'Sync automatically after changes')) : null,
+      signed ? policyRow(P) : null,
+      signed ? h('p', { class: 'muted small' }, 'Last sync: ' + U.fmtTime(P.lastSync) + (P.message ? ' · ' + P.message : '')) : null,
+      !signed ? h('p', { class: 'muted small' }, 'A sign-in page will open. Allow access and paste the code it shows into the app.') : null);
   }
 
   function diskSection(D, m) {
@@ -2785,7 +2806,7 @@ const App = (() => {
       }))) }, langName, ic(G.down));
 
     let perf = null;
-    if (Sync.Native.available) {
+    if (Sync.Native.available && Sync.Native.platform === 'windows') {
       const gpuNote = h('div', { class: 'set-note hidden' }, ic(G.info), h('span', null, 'The app needs to restart'), h('div', { class: 'spacer' }),
         h('button', { class: 'btn small primary', onClick: () => Sync.Native.call('restart').catch(e => UI.toast(e.message, { type: 'error' })) }, ic(G.restart), ' Restart'));
       const cur = gpuPending != null ? gpuPending : (nativeInfo ? (nativeInfo.gpuSaved != null ? nativeInfo.gpuSaved : nativeInfo.gpu) : true);
@@ -2837,7 +2858,7 @@ const App = (() => {
         row(G.link, 'Link details', 'What goes into a card from Spotify, YouTube, Steam and other links', h('button', { class: 'btn', onClick: () => openLinkChoices() }, 'Set up')),
         row(G.folder, 'Storage', 'Storage, sync, export and import', h('button', { class: 'btn', onClick: () => openStorage() }, 'Open')),
         row(G.tag, 'Tags', null, h('button', { class: 'btn', onClick: () => openTags() }, 'Open')),
-        row(G.del, 'Delete all data', Sync.Native.available ? 'Tier lists, files on Google Drive, Google sign-in and the program itself' : 'Tier lists, files on Google Drive and Google sign-in',
+        row(G.del, 'Delete all data', Sync.Native.platform === 'windows' ? 'Tier lists, files on Google Drive, Google sign-in and the program itself' : 'Tier lists, files on Google Drive and Google sign-in',
           h('button', { class: 'btn danger', onClick: () => openWipe() }, 'Delete…'))),
       group('About',
         row(G.keyboard, 'Shortcuts and tips', null, h('button', { class: 'btn', onClick: () => openHelp() }, 'Open')),
@@ -2875,7 +2896,7 @@ const App = (() => {
 
         gOn ? check('google', tg ? 'Google sign-in and the link in the bot' : 'Google sign-in', 'Sign out and revoke the app\'s access to the account', native) : null,
         folderPath ? check('folder', 'Files in the folder on disk', folderPath) : null,
-        native ? check('exe', 'The EasyTierLister.exe file itself', 'The program will close and delete itself') : null,
+        native && Sync.Native.platform === 'windows' ? check('exe', 'The EasyTierLister.exe file itself', 'The program will close and delete itself') : null,
         gReady ? h('p', { class: 'muted small' }, 'If you are signed in to this Google account on another device, delete the data there too. Otherwise it will upload its copy to Drive again.') : null,
       ],
       footer: [

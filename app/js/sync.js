@@ -162,13 +162,32 @@ const Sync = (() => {
         if (m.ok) p.res(m.result); else p.rej(new Error(m.error || 'App error'));
       });
     }
-    const call = (cmd, args) => new Promise((res, rej) => {
-      if (!wv) return rej(new Error('Available only in EasyTierLister.exe'));
-      const id = ++seq;
-      pending.set(id, { res, rej });
-      wv.postMessage(JSON.stringify({ id, cmd, args: args || {} }));
-    });
-    return { available: !!wv, call };
+
+    const tauri = !wv && window.__TAURI__ && window.__TAURI__.core;
+    const call = (cmd, args) => {
+      if (tauri) return tauri.invoke('native', { cmd, args: args || {} }).catch(e => { throw new Error(String(e && e.message || e)); });
+      return new Promise((res, rej) => {
+        if (!wv) return rej(new Error('Available only in EasyTierLister.exe'));
+        const id = ++seq;
+        pending.set(id, { res, rej });
+        wv.postMessage(JSON.stringify({ id, cmd, args: args || {} }));
+      });
+    };
+    if (tauri) {
+
+      window.open = url => { if (/^https?:/i.test(String(url))) call('openUrl', { url: String(url) }); return null; };
+      document.addEventListener('click', e => {
+        const a = e.target.closest && e.target.closest('a[href]');
+        if (a && a.target === '_blank' && /^https?:/i.test(a.href)) { e.preventDefault(); call('openUrl', { url: a.href }); }
+      }, true);
+
+      window.__TAURI__.event.listen('etl-close', () => {
+        let r = 'close';
+        try { r = typeof App !== 'undefined' && App.beforeClose ? App.beforeClose() : 'close'; } catch (e) { r = 'close'; }
+        call(r === 'wait' ? 'closeWait' : 'closeNow').catch(() => {});
+      });
+    }
+    return { available: !!(wv || tauri), platform: tauri ? 'tauri' : wv ? 'windows' : '', call };
   })();
 
   const Tg = (() => {
@@ -562,7 +581,200 @@ const Sync = (() => {
     },
   });
 
-  const providers = Native.available ? [Disk, GDrive] : Tg.available ? [GDrive] : [Folder, GDrive];
+  const DROPBOX_KEY = '';
+  const YANDEX_ID = '';
+  const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+  function openExternal(url) {
+    const w = window.Telegram && window.Telegram.WebApp;
+    if (Tg.available && w && w.openLink) w.openLink(url); else window.open(url, '_blank', 'noopener');
+  }
+  const fail2 = async (svc, r) => { throw new Error(svc + ': ' + r.status + ' ' + (await r.text()).slice(0, 200)); };
+
+  function cloudProvider(key, name, api) {
+    return makeProvider(key, name, Object.assign({
+      auth: null, auto: true, imgIndex: null, stateCache: null, refreshP: null,
+      get supported() { return !!api.clientId; },
+      get signedIn() { return !!this.auth; },
+      get label() { return (this.auth && this.auth.account) || ''; },
+      async init() {
+        if (!this.supported) return;
+        this.auth = (await DB.get('kv', key + ':auth')) || null;
+        this.auto = (await DB.get('kv', key + ':auto')) !== false;
+        this.lastSync = (await DB.get('kv', key + ':lastSync')) || 0;
+        if (this.auth) { this.status = 'ok'; emit(); runSync(this); }
+      },
+      async setAuto(v) { this.auto = v; await DB.put('kv', key + ':auto', v); emit(); },
+      async saveAuth(a) { this.auth = a; await DB.put('kv', key + ':auth', a); },
+
+      async login() {
+        const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
+        openExternal(await api.authUrl(verifier));
+        const code = await UI.prompt(api.codePrompt, '', { title: name, placeholder: '…' });
+        if (!code || !code.trim()) return null;
+        const a = await api.exchange(code.trim(), verifier);
+        a.account = await api.account(a).catch(() => '');
+        await this.saveAuth(a);
+        this.imgIndex = null; this.stateCache = null;
+        this.status = 'ok'; this.message = ''; emit();
+        return runSync(this, { interactive: true, first: !(await DB.get('kv', key + ':base')) });
+      },
+      async disconnect() {
+        const a = this.auth;
+        this.auth = null; this.status = 'off'; this.imgIndex = null; this.stateCache = null;
+        await DB.put('kv', key + ':auth', null);
+        await DB.put('kv', key + ':base', null);
+        emit();
+        if (a && api.revoke) api.revoke(a).catch(() => {});
+      },
+      ready() { return !!this.auth && ['ok', 'conflict', 'error'].includes(this.status); },
+
+      async token() {
+        const a = this.auth;
+        if (!a) throw new Error(I18n.tr('Please sign in again'));
+        if (a.exp && a.refresh && Date.now() > a.exp - 60000) {
+          if (!this.refreshP) this.refreshP = api.refresh(a).then(n => this.saveAuth(Object.assign({}, a, n))).finally(() => { this.refreshP = null; });
+          await this.refreshP;
+        }
+        return this.auth.access;
+      },
+      async req(url, opts = {}) {
+        const r = await fetch(url, Object.assign({}, opts, { headers: Object.assign({ Authorization: api.authHeader(await this.token()) }, opts.headers || {}) }));
+        if (r.status === 401) { this.status = 'needs-login'; emit(); throw new Error(`${name}: please sign in again.`); }
+        return r;
+      },
+      async readState() {
+        const files = await api.listAll.call(this);
+        const f = files.find(x => x.name === STATE_FILE);
+        if (!f) { this.stateCache = null; return null; }
+
+        if (!(this.stateCache && this.stateCache.ver === f.ver)) {
+          const r = await api.download.call(this, STATE_FILE);
+          if (!r) return null;
+          this.stateCache = { ver: f.ver, json: await r.text() };
+        }
+        return JSON.parse(this.stateCache.json);
+      },
+      async writeState(json) {
+        this.stateCache = null;
+        await api.put.call(this, STATE_FILE, new Blob([json], { type: 'application/json' }));
+      },
+      async listImages() {
+        const files = await api.listAll.call(this);
+        this.imgIndex = new Map(files.filter(f => /^img_/.test(f.name) && f.size > 0).map(f => [f.name.replace(/\.[^.]+$/, ''), f]));
+        return this.imgIndex;
+      },
+      async writeImage(id, blob) {
+        const n = id + '.' + Img.extOf(blob);
+        await api.put.call(this, n, blob);
+        if (this.imgIndex) this.imgIndex.set(id, { name: n, size: blob.size });
+      },
+      async readImage(id) {
+        const f = this.imgIndex && this.imgIndex.get(id);
+        if (!f) return null;
+        const r = await api.download.call(this, f.name);
+        if (!r) return null;
+        const b = await r.blob();
+        return new Blob([b], { type: Img.typeOfExt(f.name.split('.').pop().toLowerCase()) });
+      },
+    }));
+  }
+
+  const DBX = 'https://api.dropboxapi.com/', DBX_C = 'https://content.dropboxapi.com/2/files/';
+  async function dbxToken(params) {
+    const r = await fetch(DBX + 'oauth2/token', { method: 'POST', body: new URLSearchParams(Object.assign({ client_id: DROPBOX_KEY }, params)) });
+    if (!r.ok) await fail2('Dropbox', r);
+    return r.json();
+  }
+  const Dropbox = cloudProvider('dropbox', 'Dropbox', {
+    clientId: DROPBOX_KEY,
+    codePrompt: 'Allow access on the Dropbox page and paste the code it shows here',
+    async authUrl(verifier) {
+      const ch = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+      return 'https://www.dropbox.com/oauth2/authorize?' + new URLSearchParams({ client_id: DROPBOX_KEY, response_type: 'code', code_challenge: ch, code_challenge_method: 'S256', token_access_type: 'offline' });
+    },
+    async exchange(code, verifier) {
+      const j = await dbxToken({ grant_type: 'authorization_code', code, code_verifier: verifier });
+      return { access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in || 14400) * 1000 };
+    },
+    async refresh(a) {
+      const j = await dbxToken({ grant_type: 'refresh_token', refresh_token: a.refresh });
+      return { access: j.access_token, exp: Date.now() + (j.expires_in || 14400) * 1000 };
+    },
+    authHeader: t => 'Bearer ' + t,
+    async account(a) {
+      const r = await fetch(DBX + '2/users/get_current_account', { method: 'POST', headers: { Authorization: 'Bearer ' + a.access } });
+      return r.ok ? ((await r.json()).email || '') : '';
+    },
+    revoke: a => fetch(DBX + '2/auth/token/revoke', { method: 'POST', headers: { Authorization: 'Bearer ' + a.access } }),
+
+    async listAll() {
+      const call = async (path, body) => {
+        const r = await this.req(DBX + '2/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        if (!r.ok) await fail2('Dropbox', r);
+        return r.json();
+      };
+      let j = await call('files/list_folder', { path: '', limit: 2000 });
+      const out = j.entries.slice();
+      while (j.has_more) { j = await call('files/list_folder/continue', { cursor: j.cursor }); out.push(...j.entries); }
+      return out.filter(e => e['.tag'] === 'file').map(e => ({ name: e.name, size: e.size, ver: e.rev }));
+    },
+    async download(n) {
+      const r = await this.req(DBX_C + 'download', { method: 'POST', headers: { 'Dropbox-API-Arg': JSON.stringify({ path: '/' + n }) } });
+      if (r.status === 409) return null;
+      if (!r.ok) await fail2('Dropbox', r);
+      return r;
+    },
+    async put(n, blob) {
+      const r = await this.req(DBX_C + 'upload', { method: 'POST', headers: { 'Dropbox-API-Arg': JSON.stringify({ path: '/' + n, mode: 'overwrite', mute: true }), 'Content-Type': 'application/octet-stream' }, body: blob });
+      if (!r.ok) await fail2('Dropbox', r);
+    },
+  });
+
+  const YD = 'https://cloud-api.yandex.net/v1/disk';
+  const Yandex = cloudProvider('ydisk', 'Yandex Disk', {
+    clientId: YANDEX_ID,
+    codePrompt: 'Allow access on the Yandex page and paste the token it shows here',
+    async authUrl() { return 'https://oauth.yandex.ru/authorize?' + new URLSearchParams({ response_type: 'token', client_id: YANDEX_ID, force_confirm: 'yes' }); },
+
+    async exchange(code) {
+      const m = /access_token=([^&\s]+)/.exec(code);
+      const access = (m ? decodeURIComponent(m[1]) : code).replace(/\s+/g, '');
+      const r = await fetch(YD + '/?fields=user', { headers: { Authorization: 'OAuth ' + access } });
+      if (!r.ok) throw new Error(I18n.tr('This token did not work. Copy the whole token from the Yandex page'));
+      return { access, exp: 0 };
+    },
+    authHeader: t => 'OAuth ' + t,
+    async account(a) {
+      const r = await fetch(YD + '/?fields=user', { headers: { Authorization: 'OAuth ' + a.access } });
+      const u = r.ok ? (await r.json()).user || {} : {};
+      return u.display_name || u.login || '';
+    },
+
+    async listAll() {
+      const r = await this.req(YD + '/resources?path=' + encodeURIComponent('app:/') + '&limit=10000&fields=_embedded.items.name,_embedded.items.size,_embedded.items.md5,_embedded.items.type');
+      if (r.status === 404) return [];
+      if (!r.ok) await fail2('Yandex Disk', r);
+      return (((await r.json())._embedded || {}).items || []).filter(x => x.type === 'file').map(x => ({ name: x.name, size: x.size, ver: x.md5 }));
+    },
+    async download(n) {
+      const r = await this.req(YD + '/resources/download?path=' + encodeURIComponent('app:/' + n));
+      if (r.status === 404) return null;
+      if (!r.ok) await fail2('Yandex Disk', r);
+      const d = await fetch((await r.json()).href);
+      if (!d.ok) await fail2('Yandex Disk', d);
+      return d;
+    },
+    async put(n, blob) {
+      const r = await this.req(YD + '/resources/upload?overwrite=true&path=' + encodeURIComponent('app:/' + n));
+      if (!r.ok) await fail2('Yandex Disk', r);
+      const u = await fetch((await r.json()).href, { method: 'PUT', body: blob });
+      if (!u.ok) await fail2('Yandex Disk', u);
+    },
+  });
+
+  const clouds = [Dropbox, Yandex].filter(p => p.supported);
+  const providers = (Native.available ? [Disk, GDrive] : Tg.available ? [GDrive] : [Folder, GDrive]).concat(clouds);
 
   const LOOK_KEYS = ['bg', 'cover', 'coverPos', 'coverHeight', 'accent', 'captions', 'cardSize', 'labelWidth', 'labelStyle', 'hide', 'icon', 'iconImage', 'emoji'];
   let boardRules = {};
@@ -826,7 +1038,7 @@ const Sync = (() => {
     checking++;
     try {
       for (const p of providers) {
-        if (p.key === 'gdrive' && !p.auto) continue;
+        if (p.auto === false) continue;
         if (!p.ready() || p.conflict) continue;
         const base = await DB.get('kv', p.key + ':base');
         if (Store.get().updatedAt === base) continue;
@@ -840,7 +1052,7 @@ const Sync = (() => {
 
   async function checkRemote() {
     for (const p of providers) {
-      if (p.key === 'gdrive' && !p.auto) continue;
+      if (p.auto === false) continue;
       if (p.ready() && !p.busy && !p.conflict) await runSync(p);
     }
   }
@@ -850,6 +1062,7 @@ const Sync = (() => {
     for (const p of providers) p.policy = (await DB.get('kv', p.key + ':policy')) || '';
     if (Native.available) await Disk.init(); else if (!Tg.available) await Folder.init();
     await GDrive.init();
+    for (const c of clouds) await c.init();
     Store.onSaved(onLocalSaved);
     if (Native.available ? Disk.ready() : Folder.ready()) runSync(Native.available ? Disk : Folder);
     let lastFocus = Date.now();
@@ -866,7 +1079,7 @@ const Sync = (() => {
   }
 
   return {
-    init, onStatus, exportFile, importFile, makeBundle, Folder, GDrive, Disk, Native, Tg, join, providers, overallStatus, pendingWork, flushNow, settled, boardRule, setBoardRule, ruleFilters: { outgoing, incoming },
+    init, onStatus, exportFile, importFile, makeBundle, Folder, GDrive, Disk, Dropbox, Yandex, clouds, Native, Tg, join, providers, overallStatus, pendingWork, flushNow, settled, boardRule, setBoardRule, ruleFilters: { outgoing, incoming },
     sync: (p, interactive = true) => runSync(p, { interactive }), addNew, wipe, ADD_NEW_HINT, POLICIES, setPolicy,
   };
 })();
