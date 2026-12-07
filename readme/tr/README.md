@@ -1,6 +1,6 @@
 <p align="center"><img src="../../docs/logo.png" width="120" alt="EasyTierLister"></p>
 <h1 align="center">EasyTierLister</h1>
-<p align="center">Windows ve Telegram için seviye listeleri</p>
+<p align="center">Windows, macOS, Linux ve Telegram için seviye listeleri</p>
 <p align="center"><a href="../../README.md">English</a> · <a href="../../readme/ru/README.md">Русский</a> · <a href="../../readme/uk/README.md">Українська</a> · <a href="../../readme/kk/README.md">Қазақша</a> · <a href="../../readme/pl/README.md">Polski</a> · <a href="../../readme/de/README.md">Deutsch</a> · <a href="../../readme/cs/README.md">Čeština</a> · <a href="../../readme/sr/README.md">Српски</a> · <a href="../../readme/et/README.md">Eesti</a> · <a href="../../readme/es/README.md">Español</a> · <a href="../../readme/zh/README.md">中文</a> · <a href="../../readme/ja/README.md">日本語</a> · <a href="../../readme/ko/README.md">한국어</a> · <a href="../../readme/ar/README.md">العربية</a> · Türkçe</p>
 
 <p align="center"><img src="../../docs/screenshots/board.png" alt="EasyTierLister"></p>
@@ -8,8 +8,9 @@
 EasyTierLister şarkılar, filmler, oyunlar ve her şey için bir seviye listesi (tier list) uygulamasıdır. Windows sürümü tek bir `EasyTierLister.exe` dosyasıdır, kurulum gerekmez.
 
 - **Windows:** `EasyTierLister.exe` dosyasını [Releases](https://github.com/AOHTAIINIA/EasyTierLister/releases/latest) bölümünden indirin. Windows 10 veya 11.
+- **macOS ve Linux:** test sürümleri aynı [Releases](https://github.com/AOHTAIINIA/EasyTierLister/releases/latest) sayfasında: macOS için `.dmg` (Intel ve Apple Silicon), Linux için `.AppImage` veya `.deb`.
 - **Telegram:** [@EasyTierLister_bot](https://t.me/EasyTierLister_bot), aynı uygulamanın Telegram içindeki hâlidir.
-- **Eşitleme:** programda ve Telegram’da aynı Google hesabıyla giriş yapın, seviye listeleriniz her yerde aynı olur.
+- **Eşitleme:** tüm cihazlarınızda aynı Google Drive, Dropbox veya Yandex Disk hesabıyla giriş yapın, seviye listeleriniz her yerde aynı olur.
 
 **Diller:** English, Русский, Українська, Қазақша, Polski, Deutsch, Čeština, Српски, Eesti, Español, 中文, 日本語, 한국어, العربية, Türkçe. Uygulama sistem dilini kullanır; listede yoksa İngilizce açılır.
 
@@ -19,14 +20,15 @@ EasyTierLister şarkılar, filmler, oyunlar ve her şey için bir seviye listesi
 - Ctrl+V görsel, bağlantı veya ad listesi yapıştırır. Kartlar ve seviyeler sürüklenebilir; kart, seviye veya panoya sağ tıklayınca menü açılır.
 - Kartları tıklayarak, Ctrl veya Shift ile (telefonda “Birkaç tane seç” düğmesiyle) seçin ve hepsini birden taşıyın, etiketleyin, kopyalayın ya da silin.
 - Her kartta açıklama, etiketler, bağlantılar, görsel ve tarih vardır. Spotify, Apple Music, YouTube, Yandex Music, SoundCloud, Steam ve diğer sitelerin bağlantılarından ad, kapak ve başka bilgiler gelir; karta hangilerinin gireceğini siz seçersiniz.
+- Bir bağlantı istediğiniz gibi karta dönüşür: başlık ve açıklama Scratch’teki gibi bloklardan (başlık, sanatçı, albüm, yıl ve daha fazlası) oluşturulur.
 - Her pano kartlarda neyin görüneceğine kendisi karar verir: kartın üstünde, yalnızca içinde ya da hiç.
 - Akıllı filtre: `#etiket`, `tier:S,A`, `has:link`, `rating>1100`, `year>2000`, `"ifade"`, `-kelime`, `A | B` ve tüm panolarda arama.
 - Düellolar: Elo puanı, “Tepenin kralı” (sıralara göre ya da eleme turnuvası) ve bota veya arkadaşa karşı kart oyunu “Durak”; deste sizin seviye listenizden oluşur. Düellodan sonra kartlar sonuçlara göre seviyelere dağıtılabilir.
-- Panoları birleştirme, PNG ve JSON dışa aktarma, Google Drive veya herhangi bir klasörle eşitleme; her pano için ayrı eşitleme ayarı.
+- Panoları birleştirme, PNG ve JSON dışa aktarma, Google Drive, Dropbox, Yandex Disk veya herhangi bir klasörle eşitleme; her pano için ayrı eşitleme ayarı.
 
-**Gizlilik.** Reklam ve istatistik yok. Seviye listeleri cihazınızda ve giriş yaptıysanız Google Drive’ınızdaki `EasyTierLister` klasöründe durur; uygulama yalnızca kendi oluşturduğu dosyaları görür. Ayarlar → “Tüm verileri sil” her şeyi siler. Arkadaşla Durak oynarken hamleler ve deste yalnızca oda açıkken bot sunucusundan geçer. Telegram’da bağlantı bilgilerini bot sunucusu alır ve siteye yalnızca bağlantıyı gönderir. Tam politika uygulamada: Ayarlar → Gizlilik.
+**Gizlilik.** Reklam ve istatistik yok. Seviye listeleri cihazınızda ve giriş yaptıysanız Google Drive’ınızdaki `EasyTierLister` klasöründe durur; uygulama yalnızca kendi oluşturduğu dosyaları görür. Dropbox veya Yandex Disk’te yalnızca buluttaki uygulama klasöründe dururlar. Ayarlar → “Tüm verileri sil” her şeyi siler. Arkadaşla Durak oynarken hamleler ve deste yalnızca oda açıkken bot sunucusundan geçer. Telegram’da bağlantı bilgilerini bot sunucusu alır ve siteye yalnızca bağlantıyı gönderir. Tam politika uygulamada: Ayarlar → Gizlilik.
 
-**Kendiniz derleyin.** `powershell -ExecutionPolicy Bypass -File launcher\build.ps1` çalıştırın. Yalnızca Windows gerekir; WebView2 SDK ilk derlemede nuget.org’dan indirilir. Kendi derlemenizde Google ile giriş için “Desktop app” türünde bir OAuth istemcisinin JSON dosyasını `launcher\google-client.json` konumuna koyun ve yayımlamayın.
+**Kendiniz derleyin.** `powershell -ExecutionPolicy Bypass -File launcher\build.ps1` çalıştırın. Yalnızca Windows gerekir; WebView2 SDK ilk derlemede nuget.org’dan indirilir. Kendi derlemenizde Google ile giriş için “Desktop app” türünde bir OAuth istemcisinin JSON dosyasını `launcher\google-client.json` konumuna koyun ve yayımlamayın. macOS ve Linux uygulaması [`tauri`](https://github.com/AOHTAIINIA/EasyTierLister/tree/tauri) dalındaki `desktop/` klasöründedir ve GitHub Actions tarafından Tauri ile derlenir.
 
 | | |
 | --- | --- |

@@ -1,6 +1,6 @@
 <p align="center"><img src="../../docs/logo.png" width="120" alt="EasyTierLister"></p>
 <h1 align="center">EasyTierLister</h1>
-<p align="center">Edetabelid Windowsile ja Telegramile</p>
+<p align="center">Edetabelid Windowsile, macOS-ile, Linuxile ja Telegramile</p>
 <p align="center"><a href="../../README.md">English</a> · <a href="../../readme/ru/README.md">Русский</a> · <a href="../../readme/uk/README.md">Українська</a> · <a href="../../readme/kk/README.md">Қазақша</a> · <a href="../../readme/pl/README.md">Polski</a> · <a href="../../readme/de/README.md">Deutsch</a> · <a href="../../readme/cs/README.md">Čeština</a> · <a href="../../readme/sr/README.md">Српски</a> · Eesti · <a href="../../readme/es/README.md">Español</a> · <a href="../../readme/zh/README.md">中文</a> · <a href="../../readme/ja/README.md">日本語</a> · <a href="../../readme/ko/README.md">한국어</a> · <a href="../../readme/ar/README.md">العربية</a> · <a href="../../readme/tr/README.md">Türkçe</a></p>
 
 <p align="center"><img src="../../docs/screenshots/board.png" alt="EasyTierLister"></p>
@@ -8,8 +8,9 @@
 EasyTierLister on rakendus edetabelite jaoks: laulud, filmid, mängud ja kõik muu. Windowsi versioon on üks fail `EasyTierLister.exe`, midagi pole vaja paigaldada.
 
 - **Windows:** laadi `EasyTierLister.exe` alla jaotisest [Releases](https://github.com/AOHTAIINIA/EasyTierLister/releases/latest). Vaja on Windows 10 või 11.
+- **macOS ja Linux:** testversioonid on samades [Releases](https://github.com/AOHTAIINIA/EasyTierLister/releases/latest): macOS-ile `.dmg` (Intel ja Apple Silicon), Linuxile `.AppImage` või `.deb`.
 - **Telegram:** [@EasyTierLister_bot](https://t.me/EasyTierLister_bot) on sama rakendus otse Telegramis.
-- **Sünkroonimine:** logi programmis ja Telegramis sisse sama Google’i kontoga ning edetabelid on igal pool samad.
+- **Sünkroonimine:** logi kõigis seadmetes sisse samasse Google Drive’i, Dropboxi või Yandex Diski ning edetabelid on igal pool samad.
 
 **Keeled:** English, Русский, Українська, Қазақша, Polski, Deutsch, Čeština, Српски, Eesti, Español, 中文, 日本語, 한국어, العربية, Türkçe. Rakendus kasutab süsteemi keelt; kui seda loendis pole, lülitub sisse inglise keel.
 
@@ -19,14 +20,15 @@ EasyTierLister on rakendus edetabelite jaoks: laulud, filmid, mängud ja kõik m
 - Ctrl+V kleebib pildi, lingid või nimede loendi. Kaarte ja terveid tasemeid saab lohistada, paremklõps kaardil, tasemel või tahvlil avab menüü.
 - Vali kaardid klõpsuga, Ctrl või Shiftiga (telefonis nupuga „Vali mitu”) ning liiguta, sildista, kopeeri või kustuta neid korraga.
 - Igal kaardil on kirjeldus, sildid, lingid, pilt ja kuupäev. YouTube’i, Spotify, Steami, SoundCloudi ja Vimeo linkide pealkirjad ja kaanepildid täituvad ise.
+- Lingist saab kaart täpselt nii, nagu soovid: pealkiri ja kirjeldus pannakse kokku plokkidest (pealkiri, esitaja, album, aasta ja muu), nagu Scratchis.
 - Iga tahvel otsustab ise, mida kaartidel näidata: kaardil, ainult sees või mitte kusagil.
 - Nutikas filter: `#silt`, `tier:S,A`, `has:link`, `rating>1100`, `year>2000`, `"fraas"`, `-sõna`, `A | B` ja otsing kõigilt tahvlitelt korraga.
 - Lahingud: Elo reiting, „Mäekuningas” (kohtade järgi või väljalangemisturniirina) ja kaardimäng „Durak” boti või sõbra vastu, pakk tuleb sinu edetabelist. Pärast lahingut saab kaardid tasemetesse jagada.
-- Tahvlite ühendamine, eksport PNG ja JSON vormingusse, sünkroonimine Google Drive’i või mis tahes kausta kaudu.
+- Tahvlite ühendamine, eksport PNG ja JSON vormingusse, sünkroonimine Google Drive’i, Dropboxi, Yandex Diski või mis tahes kausta kaudu.
 
-**Privaatsus.** Ei mingit reklaami ega statistikat. Edetabelid jäävad sinu seadmesse ja sisselogimisel sinu Google Drive’i kausta `EasyTierLister`; rakendus näeb ainult faile, mille ta ise lõi. Seaded → „Kustuta kõik andmed” eemaldab kõik. „Durakis” sõbraga liiguvad käigud ja pakk boti serveri kaudu ainult siis, kui tuba on avatud. Telegramis küsib Spotify ja Steami andmeid boti server, mis saadab teenusele ainult lingi. Täielik poliitika on rakenduses: Seaded → Privaatsus.
+**Privaatsus.** Ei mingit reklaami ega statistikat. Edetabelid jäävad sinu seadmesse ja sisselogimisel sinu Google Drive’i kausta `EasyTierLister`; rakendus näeb ainult faile, mille ta ise lõi. Dropboxis ja Yandex Diskis on need ainult rakenduse enda kaustas pilves. Seaded → „Kustuta kõik andmed” eemaldab kõik. „Durakis” sõbraga liiguvad käigud ja pakk boti serveri kaudu ainult siis, kui tuba on avatud. Telegramis küsib Spotify ja Steami andmeid boti server, mis saadab teenusele ainult lingi. Täielik poliitika on rakenduses: Seaded → Privaatsus.
 
-**Ehita ise.** Käivita `powershell -ExecutionPolicy Bypass -File launcher\build.ps1`. Vaja on ainult Windowsi; WebView2 SDK laaditakse esimesel ehitamisel alla nuget.org-ist. Et sinu versioonis töötaks Google’iga sisselogimine, pane „Desktop app” tüüpi OAuth-kliendi JSON faili `launcher\google-client.json` ja ära seda avalda.
+**Ehita ise.** Käivita `powershell -ExecutionPolicy Bypass -File launcher\build.ps1`. Vaja on ainult Windowsi; WebView2 SDK laaditakse esimesel ehitamisel alla nuget.org-ist. Et sinu versioonis töötaks Google’iga sisselogimine, pane „Desktop app” tüüpi OAuth-kliendi JSON faili `launcher\google-client.json` ja ära seda avalda. macOS-i ja Linuxi rakendus on harus [`tauri`](https://github.com/AOHTAIINIA/EasyTierLister/tree/tauri) kaustas `desktop/` ning selle ehitab GitHub Actions Tauri abil.
 
 | | |
 | --- | --- |

@@ -1,6 +1,6 @@
 <p align="center"><img src="../../docs/logo.png" width="120" alt="EasyTierLister"></p>
 <h1 align="center">EasyTierLister</h1>
-<p align="center">Тирлисты для Windows и Telegram</p>
+<p align="center">Тирлисты для Windows, macOS, Linux и Telegram</p>
 <p align="center"><a href="../../README.md">English</a> · Русский · <a href="../../readme/uk/README.md">Українська</a> · <a href="../../readme/kk/README.md">Қазақша</a> · <a href="../../readme/pl/README.md">Polski</a> · <a href="../../readme/de/README.md">Deutsch</a> · <a href="../../readme/cs/README.md">Čeština</a> · <a href="../../readme/sr/README.md">Српски</a> · <a href="../../readme/et/README.md">Eesti</a> · <a href="../../readme/es/README.md">Español</a> · <a href="../../readme/zh/README.md">中文</a> · <a href="../../readme/ja/README.md">日本語</a> · <a href="../../readme/ko/README.md">한국어</a> · <a href="../../readme/ar/README.md">العربية</a> · <a href="../../readme/tr/README.md">Türkçe</a></p>
 
 <p align="center"><img src="../../docs/screenshots/board.png" alt="EasyTierLister"></p>
@@ -8,8 +8,9 @@
 EasyTierLister - приложение для тирлистов: песни, фильмы, игры и всё остальное. Версия для Windows - один файл `EasyTierLister.exe`, устанавливать ничего не нужно.
 
 - **Windows:** скачайте `EasyTierLister.exe` в разделе [Releases](https://github.com/AOHTAIINIA/EasyTierLister/releases/latest). Нужен Windows 10 или 11.
+- **macOS и Linux:** тестовые сборки там же, в [Releases](https://github.com/AOHTAIINIA/EasyTierLister/releases/latest): `.dmg` для macOS (Intel и Apple Silicon), `.AppImage` или `.deb` для Linux.
 - **Telegram:** [@EasyTierLister_bot](https://t.me/EasyTierLister_bot) - то же приложение прямо в Telegram.
-- **Синхронизация:** войдите в один и тот же аккаунт Google в программе и в Telegram, и тирлисты будут одинаковыми везде.
+- **Синхронизация:** войдите в один и тот же Google Диск, Dropbox или Яндекс Диск на всех устройствах, и тирлисты будут одинаковыми везде.
 
 **Языки:** English, Русский, Українська, Қазақша, Polski, Deutsch, Čeština, Српски, Eesti, Español, 中文, 日本語, 한국어, العربية, Türkçe. Приложение берёт язык системы, а если его нет в списке, включает английский.
 
@@ -19,14 +20,15 @@ EasyTierLister - приложение для тирлистов: песни, ф�
 - Ctrl+V вставляет картинку, ссылки или список названий. Карточки и целые тиры перетаскиваются, по правой кнопке у карточки, тира и доски есть меню.
 - Карточки выделяются кликом, с Ctrl или Shift (на телефоне - кнопкой «Выбрать несколько»), и их можно разом переместить, пометить тегом, скопировать или удалить.
 - У карточки есть описание, теги, ссылки, картинка и дата. Для YouTube, Spotify, Steam, SoundCloud и Vimeo название и обложка подтягиваются сами.
+- Ссылка превращается в карточку так, как вы хотите: название и описание собираются из блоков (название, исполнитель, альбом, год и другое), как в Scratch.
 - Каждая доска сама решает, что видно у карточек: на карточке, только внутри или нигде.
 - Умный фильтр: `#тег`, `tier:S,A`, `has:link`, `rating>1100`, `year>2000`, `"фраза"`, `-слово`, `A | B` и поиск сразу по всем доскам.
 - Битвы: рейтинг Elo, «Царь горы» (по местам или турниром на выбывание) и «Дурак» против бота или друга, колода собирается из вашего тирлиста. По итогам битвы карточки можно разложить по тирам.
-- Объединение досок, экспорт в PNG и JSON, синхронизация через Google Диск или любую папку.
+- Объединение досок, экспорт в PNG и JSON, синхронизация через Google Диск, Dropbox, Яндекс Диск или любую папку.
 
-**Конфиденциальность.** Рекламы и статистики нет. Тирлисты хранятся на вашем устройстве и, если вы вошли через Google, в папке `EasyTierLister` на вашем Google Диске; приложение видит только файлы, которые создало само. Настройки → «Удалить все данные» удаляет всё. В «Дураке» с другом ходы и колода проходят через сервер бота, только пока открыта комната. В Telegram данные о треках Spotify и играх Steam запрашивает сервер бота, он отправляет сервису только ссылку. Полная политика - в приложении: Настройки → Конфиденциальность.
+**Конфиденциальность.** Рекламы и статистики нет. Тирлисты хранятся на вашем устройстве и, если вы вошли через Google, в папке `EasyTierLister` на вашем Google Диске; приложение видит только файлы, которые создало само. С Dropbox и Яндекс Диском они лежат только в папке приложения в облаке. Настройки → «Удалить все данные» удаляет всё. В «Дураке» с другом ходы и колода проходят через сервер бота, только пока открыта комната. В Telegram данные о треках Spotify и играх Steam запрашивает сервер бота, он отправляет сервису только ссылку. Полная политика - в приложении: Настройки → Конфиденциальность.
 
-**Сборка.** Запустите `powershell -ExecutionPolicy Bypass -File launcher\build.ps1`. Нужен только Windows, WebView2 SDK скачается с nuget.org при первой сборке. Чтобы в своей сборке работал вход через Google, положите JSON клиента OAuth типа «Desktop app» в `launcher\google-client.json` и не публикуйте его.
+**Сборка.** Запустите `powershell -ExecutionPolicy Bypass -File launcher\build.ps1`. Нужен только Windows, WebView2 SDK скачается с nuget.org при первой сборке. Чтобы в своей сборке работал вход через Google, положите JSON клиента OAuth типа «Desktop app» в `launcher\google-client.json` и не публикуйте его. Приложение для macOS и Linux лежит в `desktop/` в ветке [`tauri`](https://github.com/AOHTAIINIA/EasyTierLister/tree/tauri), его собирает GitHub Actions с помощью Tauri.
 
 | | |
 | --- | --- |

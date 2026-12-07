@@ -1,6 +1,6 @@
 <p align="center"><img src="../../docs/logo.png" width="120" alt="EasyTierLister"></p>
 <h1 align="center">EasyTierLister</h1>
-<p align="center">Windows와 Telegram용 티어 리스트</p>
+<p align="center">Windows, macOS, Linux와 Telegram용 티어 리스트</p>
 <p align="center"><a href="../../README.md">English</a> · <a href="../../readme/ru/README.md">Русский</a> · <a href="../../readme/uk/README.md">Українська</a> · <a href="../../readme/kk/README.md">Қазақша</a> · <a href="../../readme/pl/README.md">Polski</a> · <a href="../../readme/de/README.md">Deutsch</a> · <a href="../../readme/cs/README.md">Čeština</a> · <a href="../../readme/sr/README.md">Српски</a> · <a href="../../readme/et/README.md">Eesti</a> · <a href="../../readme/es/README.md">Español</a> · <a href="../../readme/zh/README.md">中文</a> · <a href="../../readme/ja/README.md">日本語</a> · 한국어 · <a href="../../readme/ar/README.md">العربية</a> · <a href="../../readme/tr/README.md">Türkçe</a></p>
 
 <p align="center"><img src="../../docs/screenshots/board.png" alt="EasyTierLister"></p>
@@ -8,8 +8,9 @@
 EasyTierLister는 노래, 영화, 게임 등 무엇이든 순위를 매기는 티어 리스트 앱이에요. Windows 버전은 `EasyTierLister.exe` 파일 하나뿐이고 설치할 필요가 없어요.
 
 - **Windows:** [Releases](https://github.com/AOHTAIINIA/EasyTierLister/releases/latest)에서 `EasyTierLister.exe`를 내려받으세요. Windows 10 또는 11.
+- **macOS와 Linux:** 테스트 버전도 같은 [Releases](https://github.com/AOHTAIINIA/EasyTierLister/releases/latest)에 있어요. macOS는 `.dmg`(Intel과 Apple Silicon), Linux는 `.AppImage` 또는 `.deb`예요.
 - **Telegram:** [@EasyTierLister_bot](https://t.me/EasyTierLister_bot)은 Telegram 안에서 쓰는 같은 앱이에요.
-- **동기화:** 프로그램과 Telegram에서 같은 Google 계정으로 로그인하면 티어 리스트가 어디서나 같아져요.
+- **동기화:** 모든 기기에서 같은 Google 드라이브, Dropbox 또는 Yandex Disk에 로그인하면 티어 리스트가 어디서나 같아져요.
 
 **언어:** English, Русский, Українська, Қазақша, Polski, Deutsch, Čeština, Српски, Eesti, Español, 中文, 日本語, 한국어, العربية, Türkçe. 앱은 시스템 언어를 쓰고, 목록에 없으면 영어를 써요.
 
@@ -19,14 +20,15 @@ EasyTierLister는 노래, 영화, 게임 등 무엇이든 순위를 매기는 �
 - Ctrl+V로 이미지, 링크, 이름 목록을 붙여넣어요. 카드와 티어 전체를 끌어 옮길 수 있고, 카드·티어·보드를 오른쪽 클릭하면 메뉴가 열려요.
 - 클릭, Ctrl, Shift로 카드를 선택하고(휴대폰에서는 “여러 개 선택” 버튼) 한꺼번에 옮기거나 태그를 달거나 복사하거나 삭제해요.
 - 카드마다 설명, 태그, 링크, 이미지, 날짜가 있어요. YouTube, Spotify, Steam, SoundCloud, Vimeo 링크는 제목과 커버가 자동으로 채워져요.
+- 링크를 원하는 모양의 카드로 만들 수 있어요. 제목과 설명을 Scratch처럼 블록(제목, 아티스트, 앨범, 연도 등)으로 조립해요.
 - 각 보드가 카드에 무엇을 보여 줄지 정해요: 카드에, 카드 안에만, 또는 보이지 않게.
 - 스마트 필터: `#태그`, `tier:S,A`, `has:link`, `rating>1100`, `year>2000`, `"문구"`, `-단어`, `A | B`, 그리고 모든 보드 한꺼번에 검색.
 - 대결: Elo 점수, “언덕의 왕”(순위별 또는 토너먼트), 봇이나 친구와 하는 카드 게임 “두락”(덱은 내 티어 리스트로 만들어요). 대결 결과로 카드를 티어에 나눌 수 있어요.
-- 보드 합치기, PNG와 JSON 내보내기, Google 드라이브나 원하는 폴더로 동기화.
+- 보드 합치기, PNG와 JSON 내보내기, Google 드라이브, Dropbox, Yandex Disk나 원하는 폴더로 동기화.
 
-**개인정보.** 광고도 통계도 없어요. 티어 리스트는 내 기기에 저장되고, 로그인하면 내 Google 드라이브의 `EasyTierLister` 폴더에도 저장돼요. 앱은 직접 만든 파일만 볼 수 있어요. 설정 → “모든 데이터 삭제”로 전부 지워요. 친구와 하는 “두락”에서는 수와 덱이 방이 열려 있는 동안에만 봇 서버를 거쳐요. Telegram에서는 Spotify와 Steam 정보를 봇 서버가 가져오고, 서비스에는 링크만 보내요. 전체 정책은 앱 안에 있어요: 설정 → 개인정보.
+**개인정보.** 광고도 통계도 없어요. 티어 리스트는 내 기기에 저장되고, 로그인하면 내 Google 드라이브의 `EasyTierLister` 폴더에도 저장돼요. 앱은 직접 만든 파일만 볼 수 있어요. Dropbox나 Yandex Disk에서는 클라우드의 앱 전용 폴더에만 저장돼요. 설정 → “모든 데이터 삭제”로 전부 지워요. 친구와 하는 “두락”에서는 수와 덱이 방이 열려 있는 동안에만 봇 서버를 거쳐요. Telegram에서는 Spotify와 Steam 정보를 봇 서버가 가져오고, 서비스에는 링크만 보내요. 전체 정책은 앱 안에 있어요: 설정 → 개인정보.
 
-**직접 빌드.** `powershell -ExecutionPolicy Bypass -File launcher\build.ps1`을 실행하세요. Windows만 있으면 되고, 처음 빌드할 때 nuget.org에서 WebView2 SDK를 받아요. 직접 만든 빌드에서 Google 로그인을 쓰려면 “Desktop app” 유형 OAuth 클라이언트 JSON을 `launcher\google-client.json`에 넣고 공개하지 마세요.
+**직접 빌드.** `powershell -ExecutionPolicy Bypass -File launcher\build.ps1`을 실행하세요. Windows만 있으면 되고, 처음 빌드할 때 nuget.org에서 WebView2 SDK를 받아요. 직접 만든 빌드에서 Google 로그인을 쓰려면 “Desktop app” 유형 OAuth 클라이언트 JSON을 `launcher\google-client.json`에 넣고 공개하지 마세요. macOS와 Linux 앱은 [`tauri`](https://github.com/AOHTAIINIA/EasyTierLister/tree/tauri) 브랜치의 `desktop/`에 있고, GitHub Actions가 Tauri로 빌드해요.
 
 | | |
 | --- | --- |
