@@ -85,7 +85,7 @@ const UI = (() => {
     });
   }
 
-  function prompt(text, value = '', { title = 'Input', ok = 'OK', placeholder = '' } = {}) {
+  function prompt(text, value = '', { title = 'Input', ok = 'OK', placeholder = '', extra = null } = {}) {
     return new Promise(res => {
       let done = false;
       const inp = h('input', { class: 'input', value, placeholder });
@@ -93,7 +93,7 @@ const UI = (() => {
       inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); fin(inp.value); } });
       const m = modal({ dup: true,
         title, cls: 'small',
-        body: [text ? h('p', { class: 'confirm-text' }, text) : null, inp],
+        body: [text ? h('p', { class: 'confirm-text' }, text) : null, extra ? h('div', { class: 'prompt-extra' }, extra) : null, inp],
         footer: [h('button', { class: 'btn', onClick: () => fin(null) }, 'Cancel'), h('button', { class: 'btn primary', onClick: () => fin(inp.value) }, ok)],
         onClose: () => { if (!done) { done = true; res(null); } },
       });

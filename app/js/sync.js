@@ -176,10 +176,13 @@ const Sync = (() => {
     if (tauri) {
 
       window.open = url => { if (/^https?:/i.test(String(url))) call('openUrl', { url: String(url) }); return null; };
-      document.addEventListener('click', e => {
+
+      const outside = e => {
         const a = e.target.closest && e.target.closest('a[href]');
-        if (a && a.target === '_blank' && /^https?:/i.test(a.href)) { e.preventDefault(); call('openUrl', { url: a.href }); }
-      }, true);
+        if (a && /^https?:/i.test(a.href) && a.origin !== location.origin) { e.preventDefault(); call('openUrl', { url: a.href }); }
+      };
+      document.addEventListener('click', outside, true);
+      document.addEventListener('auxclick', outside, true);
 
       window.__TAURI__.event.listen('etl-close', () => {
         let r = 'close';
@@ -306,7 +309,7 @@ const Sync = (() => {
   const GAuth = Native.available ? Native : (Tg.available ? Tg : null);
 
   const SEP = Native.platform === 'tauri' ? '/' : '\\';
-  const join = (...p) => p.filter(Boolean).join(SEP).replace(/[\\/]{2,}/g, SEP);
+  const join = (...p) => p.filter(Boolean).join(SEP).replace(/(?!^)[\\/]{2,}/g, SEP);
 
   const Disk = makeProvider('native', 'Folder', {
     supported: Native.available, path: '', imgIndex: null,
@@ -614,11 +617,16 @@ const Sync = (() => {
         const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
         const url = await api.authUrl(verifier);
 
-        if (Tg.available) UI.gesture(I18n.tr('Sign-in page is ready'), I18n.tr('Open'), () => openExternal(url)); else openExternal(url);
-        const code = await UI.prompt(api.codePrompt, '', { title: name, placeholder: '…' });
+        if (!Tg.available) openExternal(url);
+        const open = h('button', { class: 'btn', onClick: () => openExternal(url) }, I18n.tr('Open the sign-in page'));
+        const code = await UI.prompt(api.codePrompt, '', { title: name, placeholder: '…', extra: open });
         if (!code || !code.trim()) return null;
         const a = await api.exchange(code.trim(), verifier);
         if (!a.account) a.account = await api.account(a).catch(() => '');
+
+        const prev = await DB.get('kv', key + ':account');
+        if (!a.account || prev !== a.account) await DB.put('kv', key + ':base', null);
+        await DB.put('kv', key + ':account', a.account || '');
         await this.saveAuth(a);
         await DB.put('kv', 'storage:chosen', true);
         this.imgIndex = null; this.stateCache = null;
@@ -628,6 +636,8 @@ const Sync = (() => {
       async disconnect() {
         const a = this.auth;
         await this.saveAuth(null);
+
+        try { await this.running; } catch (e) {  }
         this.status = 'off'; this.imgIndex = null; this.stateCache = null;
         await DB.put('kv', key + ':base', null);
         emit();
@@ -637,19 +647,31 @@ const Sync = (() => {
 
       async wipeRemote() { await api.removeAll(this.req.bind(this)); this.stateCache = null; this.imgIndex = null; },
 
-      async token() {
+      async token(force) {
         const a = this.auth;
         if (!a) throw new Error(I18n.tr('Please sign in again'));
-        if (a.exp && a.refresh && Date.now() > a.exp - 60000) {
-          if (!this.refreshP) this.refreshP = api.refresh(a).then(n => this.saveAuth(Object.assign({}, a, n))).finally(() => { this.refreshP = null; });
+        if (a.refresh && (force || (a.exp && Date.now() > a.exp - 60000))) {
+          if (!this.refreshP) {
+            this.refreshP = api.refresh(a)
+
+              .then(n => { if (this.auth === a) return this.saveAuth(Object.assign({}, a, n)); })
+              .catch(e => { if (e.status === 400 || e.status === 401) this.needsLogin(); throw e; })
+              .finally(() => { this.refreshP = null; });
+          }
           await this.refreshP;
         }
+        if (!this.auth) throw new Error(I18n.tr('Please sign in again'));
         return this.auth.access;
       },
 
+      needsLogin() { this.status = 'needs-login'; emit(); throw new Error(`${name}: please sign in again.`); },
+
       async req(url, opts = {}, allow = []) {
-        const r = await fetch(url, Object.assign({}, opts, { headers: Object.assign({ Authorization: api.authHeader(await this.token()) }, opts.headers || {}) }));
-        if (r.status === 401) { this.status = 'needs-login'; emit(); throw new Error(`${name}: please sign in again.`); }
+        const send = async force => fetch(url, Object.assign({}, opts, { headers: Object.assign({ Authorization: api.authHeader(await this.token(force)) }, opts.headers || {}) }));
+        let r = await send(false);
+
+        if (r.status === 401 && this.auth && this.auth.refresh) r = await send(true);
+        if (r.status === 401) this.needsLogin();
         if (!r.ok && !allow.includes(r.status)) throw await httpError(name, r);
         return r;
       },
@@ -693,7 +715,7 @@ const Sync = (() => {
   const DBX = 'https://api.dropboxapi.com/', DBX_C = 'https://content.dropboxapi.com/2/files/';
   async function dbxToken(params) {
     const r = await fetch(DBX + 'oauth2/token', { method: 'POST', body: new URLSearchParams(Object.assign({ client_id: DROPBOX_KEY }, params)) });
-    if (!r.ok) throw await httpError('Dropbox', r);
+    if (!r.ok) throw Object.assign(await httpError('Dropbox', r), { status: r.status });
     const j = await r.json();
     return { access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in || 14400) * 1000 };
   }

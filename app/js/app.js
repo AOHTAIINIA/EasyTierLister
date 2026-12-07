@@ -2436,7 +2436,7 @@ const App = (() => {
         if (o.kind === 'pick') {
           const picked = await Sync.Native.call('pickFolder', { initial: info.documents, title: I18n.tr('Choose a folder for your tier lists') });
           if (!picked) return;
-          const ours = /(^|\\)(EasyTierLister|EasyTierLister)$/i.test(picked) || await Sync.Native.call('exists', { path: Sync.join(picked, 'tierlists-state.json') });
+          const ours = /(^|[\\/])EasyTierLister$/i.test(picked) || await Sync.Native.call('exists', { path: Sync.join(picked, 'tierlists-state.json') });
           path = ours ? picked : Sync.join(picked, 'EasyTierLister');
         }
         m.close();

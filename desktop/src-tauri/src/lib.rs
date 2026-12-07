@@ -8,7 +8,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::LazyLock;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, WebviewWindow, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewWindow, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
@@ -68,11 +68,32 @@ fn image_file(a: &Value) -> Result<PathBuf, String> {
     Ok(p)
 }
 pub(crate) fn write_atomic(p: &Path, data: &[u8]) -> Result<(), String> {
+    write_file(p, data, false)
+}
+// readable only by the current user from the first byte (sign-in keys)
+pub(crate) fn write_private(p: &Path, data: &[u8]) -> Result<(), String> {
+    write_file(p, data, true)
+}
+// a temporary file next to it, then rename: a crash never leaves half a file
+fn write_file(p: &Path, data: &[u8], private: bool) -> Result<(), String> {
+    use std::io::Write;
     if let Some(d) = p.parent() {
         fs::create_dir_all(d).map_err(err)?;
     }
     let tmp = PathBuf::from(format!("{}.tmp", p.display()));
-    fs::write(&tmp, data).map_err(err)?;
+    let _ = fs::remove_file(&tmp);
+    let mut o = fs::OpenOptions::new();
+    o.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        o.mode(if private { 0o600 } else { 0o644 });
+    }
+    #[cfg(not(unix))]
+    let _ = private;
+    let mut f = o.open(&tmp).map_err(err)?;
+    f.write_all(data).map_err(err)?;
+    drop(f);
     fs::rename(&tmp, p).map_err(err)
 }
 
@@ -118,6 +139,8 @@ fn detect_clouds() -> Vec<Value> {
             let p = e.path();
             if n.starts_with("GoogleDrive") {
                 add("gdrive", "Google Drive", p.join("My Drive"));
+                // the same folder on a Mac in Russian
+                add("gdrive", "Google Drive", p.join("\u{41c}\u{43e}\u{439} \u{434}\u{438}\u{441}\u{43a}"));
             } else if n.starts_with("Dropbox") {
                 add("dropbox", "Dropbox", p);
             } else if n.starts_with("OneDrive") {
@@ -260,7 +283,10 @@ async fn native(app: AppHandle, window: WebviewWindow, cmd: String, args: Option
         }
         "openFolder" => {
             let p = path_arg(&a)?;
-            if p.is_dir() {
+            // a macOS app or bundle is a folder too: opening it would start a program, so only plain folders
+            let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+            let bundle = ["app", "bundle", "framework", "plugin", "kext", "pkg", "mpkg", "workflow", "action", "prefpane", "saver", "service", "appex"].contains(&ext.as_str());
+            if p.is_dir() && !bundle {
                 let _ = app.opener().open_path(p.to_string_lossy(), None::<&str>);
             }
             Ok(json!(true))
@@ -322,6 +348,19 @@ async fn native(app: AppHandle, window: WebviewWindow, cmd: String, args: Option
     }
 }
 
+// ask the page to save and finish sync; if it does not answer in 2.5 s (frozen, still loading) close anyway
+fn ask_close(app: &AppHandle) {
+    let ask = CLOSE_ASK.fetch_add(1, Ordering::SeqCst) + 1;
+    let _ = app.emit("etl-close", ());
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(2500)).await;
+        if CLOSE_ASK.load(Ordering::SeqCst) == ask {
+            close_now(&app);
+        }
+    });
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -329,22 +368,21 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![native])
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
-                if CLOSE_OK.load(Ordering::SeqCst) {
-                    return;
+                if !CLOSE_OK.load(Ordering::SeqCst) {
+                    api.prevent_close();
+                    ask_close(window.app_handle());
                 }
-                api.prevent_close();
-                // ask the page; if it does not answer in 2.5 s (frozen, still loading) close anyway
-                let ask = CLOSE_ASK.fetch_add(1, Ordering::SeqCst) + 1;
-                let _ = window.emit("etl-close", ());
-                let app = window.app_handle().clone();
-                tauri::async_runtime::spawn(async move {
-                    tokio::time::sleep(Duration::from_millis(2500)).await;
-                    if CLOSE_ASK.load(Ordering::SeqCst) == ask {
-                        close_now(&app);
-                    }
-                });
             }
         })
-        .run(tauri::generate_context!())
-        .expect("error while running EasyTierLister");
+        .build(tauri::generate_context!())
+        .expect("error while starting EasyTierLister")
+        // Cmd+Q and the app menu quit the whole app without closing the window: the same check first
+        .run(|app, event| {
+            if let RunEvent::ExitRequested { code: None, api, .. } = event {
+                if !CLOSE_OK.load(Ordering::SeqCst) {
+                    api.prevent_exit();
+                    ask_close(app);
+                }
+            }
+        });
 }

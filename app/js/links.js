@@ -22,9 +22,15 @@ const Links = (() => {
   const noteLine = (k, svc) => (k === 'description' ? [F(k)] : [T(fieldLabel(k, svc) + ': '), F(k)]);
 
   function upgrade(c, svc) {
-    if (c.v === 2 && Array.isArray(c.title)) return c;
-    return { v: 2, cover: c.cover !== false, date: !!c.date, title: titleLine(c.withArtist), note: (c.note || []).map(k => noteLine(k, svc)) };
+    if (c.v === 2 && Array.isArray(c.title)) return Array.isArray(c.lines) ? c : Object.assign({}, c, { lines: (c.note || []).filter(Array.isArray) });
+    return { v: 2, cover: c.cover !== false, date: !!c.date, title: titleLine(c.withArtist), lines: (c.note || []).map(k => noteLine(k, svc)) };
   }
+
+  const OLD_KEYS = ['artist', 'album', 'label', 'genre', 'duration', 'description'];
+  const legacy = c => ({
+    withArtist: c.title.some(b => b.f === 'artist'),
+    note: c.lines.map(l => (l.find(b => b.f) || {}).f).filter(k => OLD_KEYS.includes(k)),
+  });
 
   function defaults(svc) {
     const music = MUSIC.has(svc);
@@ -35,7 +41,7 @@ const Links = (() => {
   const choiceFor = svc => saved(svc) || defaults(svc);
   function saveChoice(svc, c) {
     const all = Object.assign({}, Store.get().settings.linkChoices);
-    if (c) all[svc] = c; else delete all[svc];
+    if (c) all[svc] = Object.assign({}, c, legacy(c)); else delete all[svc];
     Store.setSyncedSetting('linkChoices', all);
   }
 
@@ -180,38 +186,41 @@ const Links = (() => {
 
     const ti = blocks.findIndex(b => b.f === 'title'), ai = blocks.findIndex(b => b.f === 'artist');
     if (ti >= 0 && ai >= 0 && vals[ai] && vals[ti].toLowerCase().split(/\s+[-–—]\s+/).includes(vals[ai].toLowerCase())) vals[ai] = '';
-    const hasField = blocks.some(b => b.f);
-    if (hasField && !vals.some(v => v)) return '';
-    let out = '';
+    if (blocks.some(b => b.f) && !vals.some(v => v)) return '';
+
+    let out = '', gap = '', shown = false, seenField = false, lastEmpty = false;
     blocks.forEach((b, i) => {
-      if (b.f) { out += vals[i]; return; }
-      let l = i - 1, r = i + 1;
-      while (l >= 0 && !blocks[l].f) l--;
-      while (r < blocks.length && !blocks[r].f) r++;
-      if ((l < 0 || vals[l]) && (r >= blocks.length || vals[r])) out += b.t;
+      if (!b.f) { gap += b.t; return; }
+      lastEmpty = !vals[i];
+      if (lastEmpty) { gap = ''; seenField = true; return; }
+      if (shown || !seenField) out += gap;
+      out += vals[i]; gap = ''; shown = true; seenField = true;
     });
+    if (!seenField || !lastEmpty) out += gap;
     return out.replace(/\s+/g, ' ').trim();
   }
 
   function toCard(rec, c) {
     const title = renderLine(c.title, rec) || clean(rec.title);
-    const note = c.note.map(line => renderLine(line, rec)).filter(Boolean).join('\n');
+    const note = c.lines.map(line => renderLine(line, rec)).filter(Boolean).join('\n');
     return { title, thumb: c.cover ? rec.cover || '' : '', date: c.date ? normDate(rec.date) : '', note };
   }
 
   function describe(c, svc) {
     const line = blocks => blocks.map(b => (b.f ? '[' + fieldLabel(b.f, svc) + ']' : b.t)).join('').trim();
-    return [line(c.title), ...c.note.map(line).filter(Boolean).map(x => I18n.tr('description') + ': ' + x),
+    return [line(c.title), ...c.lines.map(line).filter(Boolean).map(x => I18n.tr('description') + ': ' + x),
       c.cover ? I18n.tr('cover') : null, c.date ? I18n.tr('date') : null].filter(Boolean).join(' · ');
   }
 
   const SEPS = [' - ', ' · ', ', ', ' / ', ': ', ' (', ')'];
   function ask(svc, sample) {
     return new Promise(res => {
-      const copy = c => ({ v: 2, cover: c.cover, date: c.date, title: c.title.slice(), note: c.note.map(l => l.slice()) });
+      const copy = c => ({ v: 2, cover: c.cover, date: c.date, title: c.title.slice(), lines: c.lines.map(l => l.slice()) });
       let st = copy(choiceFor(svc.id));
       let active = 'title';
-      const zoneList = id => (id === 'title' ? st.title : st.note[+id.slice(5)]);
+      const zoneList = id => (id === 'title' ? st.title : st.lines[+id.slice(5)]);
+
+      const lineAfterRemove = (cur, i) => { const j = cur === 'title' ? -1 : +cur.slice(5); return j === i ? 'title' : j > i ? 'note:' + (j - 1) : cur; };
       const val = k => (sample ? fieldValue(sample, k) : '');
       const fieldsHere = TFIELDS.filter(k => !sample || val(k));
 
@@ -285,7 +294,7 @@ const Links = (() => {
       }
 
       function zoneEl(id, blocks, placeholder) {
-        const z = h('div', { class: 'lf-zone' + (active === id ? ' active' : ''), dataset: { zone: id }, onClick: e => { if (e.target === z) { active = id; draw(); } } },
+        const z = h('div', { class: 'lf-zone' + (active === id ? ' active' : ''), dataset: { zone: id }, onClick: e => { if (!e.target.closest('.lf-block')) { active = id; draw(); } } },
           blocks.map((b, i) => blockEl(b, { title: I18n.tr('Drag, or tap to remove'), onPointerdown: e => startDrag(e, b, id, i) })));
         if (!blocks.length) z.appendChild(h('span', { class: 'lf-ph muted small' }, placeholder));
         return z;
@@ -304,9 +313,9 @@ const Links = (() => {
               h('label', { class: 'lf-date' }, h('input', { type: 'checkbox', checked: st.date, onChange: e => { st.date = e.target.checked; renderResult(); } }),
                 h('span', null, 'Release date as the card date'), sample && val('year') ? h('span', { class: 'muted small' }, ' (' + (normDate(sample.date) || '') + ')') : null),
               h('div', { class: 'lf-label muted small' }, 'Description'),
-              st.note.map((line, i) => h('div', { class: 'lf-line' }, zoneEl('note:' + i, line, 'Empty line'),
-                h('button', { class: 'icon-btn sm', title: I18n.tr('Remove line'), onClick: () => { st.note.splice(i, 1); if (active === 'note:' + i) active = 'title'; draw(); } }, '✕'))),
-              h('button', { class: 'btn small ghost', onClick: () => { st.note.push([]); active = 'note:' + (st.note.length - 1); draw(); } }, '+ ', h('span', null, 'Description line')))),
+              st.lines.map((line, i) => h('div', { class: 'lf-line' }, zoneEl('note:' + i, line, 'Empty line'),
+                h('button', { class: 'icon-btn sm', title: I18n.tr('Remove line'), onClick: () => { st.lines.splice(i, 1); active = lineAfterRemove(active, i); draw(); } }, '✕'))),
+              h('button', { class: 'btn small ghost', onClick: () => { st.lines.push([]); active = 'note:' + (st.lines.length - 1); draw(); } }, '+ ', h('span', null, 'Description line')))),
 
           h('div', { class: 'lf-label muted small' }, 'Blocks'),
           h('div', { class: 'lf-palette' },
@@ -333,7 +342,7 @@ const Links = (() => {
       const finish = () => {
         if (done) return;
         done = true; m.close();
-        const choice = { v: 2, cover: st.cover, date: st.date, title: st.title.length ? st.title : [F('title')], note: st.note.filter(l => l.length) };
+        const choice = { v: 2, cover: st.cover, date: st.date, title: st.title.length ? st.title : [F('title')], lines: st.lines.filter(l => l.length) };
         if (!sample || remember.checked) saveChoice(svc.id, choice);
         res(choice);
       };

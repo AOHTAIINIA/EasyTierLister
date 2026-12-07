@@ -1,6 +1,6 @@
 // Google sign-in for the desktop app: the system browser, the code comes back to 127.0.0.1, PKCE.
 // The refresh key is kept in the app data folder, readable only by the current user.
-use crate::{arg, data_dir, err, read_json, write_atomic};
+use crate::{arg, data_dir, err, read_json, write_atomic, write_private};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use rand::RngCore;
 use serde_json::{json, Value};
@@ -47,13 +47,7 @@ fn saved(app: &AppHandle) -> Value {
 }
 fn save(app: &AppHandle, v: &Value) -> Result<(), String> {
     let p = token_file(app);
-    write_atomic(&p, v.to_string().as_bytes())?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(&p, fs::Permissions::from_mode(0o600));
-    }
-    Ok(())
+    write_private(&p, v.to_string().as_bytes())
 }
 fn clear_local(app: &AppHandle) {
     *ACCESS.lock().unwrap() = None;

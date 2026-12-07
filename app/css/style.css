@@ -1300,4 +1300,5 @@ button.dk-card { cursor: pointer; }
 @media (max-width: 600px) { .lf-card { grid-template-columns: 1fr; } .lf-cover { width: 96px; height: 96px; } }
 .lf-remember { margin-top: 12px; }
 .quick-add { min-height: 110px; }
+.prompt-extra { margin-bottom: 10px; }
 
