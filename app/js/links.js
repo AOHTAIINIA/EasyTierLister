@@ -13,41 +13,24 @@ const Links = (() => {
 
   const list = () => U.linkServices().concat([WEB]).map(named);
 
-  const FIELDS = [
-    ['artist', 'Artist or author'],
-    ['album', 'Album'],
-    ['label', 'Label'],
-    ['genre', 'Genre'],
-    ['duration', 'Duration'],
-    ['description', 'Description'],
-  ];
-
+  const LABELS = { title: 'Title|name', artist: 'Artist or author', album: 'Album', label: 'Label', genre: 'Genre', duration: 'Duration', year: 'Year', description: 'Description' };
   const GAME_LABELS = { artist: 'Developer', label: 'Publisher' };
-  const fieldLabel = (k, svc) => I18n.tr((svc === 'steam' && GAME_LABELS[k]) || (FIELDS.find(x => x[0] === k) || [k, k])[1]);
-
-  const TFIELDS = ['title', 'artist', 'album', 'label', 'genre', 'duration', 'year', 'description'];
-  const TLABELS = { title: 'Title|name', year: 'Year' };
-  const tlabel = (k, svc) => (TLABELS[k] ? I18n.tr(TLABELS[k]) : fieldLabel(k, svc));
+  const TFIELDS = Object.keys(LABELS);
+  const fieldLabel = (k, svc) => I18n.tr((svc === 'steam' && GAME_LABELS[k]) || LABELS[k] || k);
   const F = k => ({ f: k }), T = t => ({ t });
+  const titleLine = withArtist => (withArtist ? [F('title'), T(' - '), F('artist')] : [F('title')]);
+  const noteLine = (k, svc) => (k === 'description' ? [F(k)] : [T(fieldLabel(k, svc) + ': '), F(k)]);
+
+  function upgrade(c, svc) {
+    if (c.v === 2 && Array.isArray(c.title)) return c;
+    return { v: 2, cover: c.cover !== false, date: !!c.date, title: titleLine(c.withArtist), note: (c.note || []).map(k => noteLine(k, svc)) };
+  }
 
   function defaults(svc) {
     const music = MUSIC.has(svc);
-    return {
-      v: 2, cover: true, date: music || svc === 'steam',
-      title: music ? [F('title'), T(' - '), F('artist')] : [F('title')],
-      note: music ? [[T(fieldLabel('album', svc) + ': '), F('album')]] : [],
-    };
+    return upgrade({ cover: true, date: music || svc === 'steam', withArtist: music, note: music ? ['album'] : [] }, svc);
   }
 
-  function upgrade(c, svc) {
-    if (!c) return defaults(svc);
-    if (c.v === 2 && Array.isArray(c.title)) return c;
-    return {
-      v: 2, cover: c.cover !== false, date: !!c.date,
-      title: c.withArtist ? [F('title'), T(' - '), F('artist')] : [F('title')],
-      note: (c.note || []).map(k => (k === 'description' ? [F('description')] : [T(fieldLabel(k, svc) + ': '), F(k)])),
-    };
-  }
   const saved = svc => { const c = (Store.get().settings.linkChoices || {})[svc]; return c ? upgrade(c, svc) : null; };
   const choiceFor = svc => saved(svc) || defaults(svc);
   function saveChoice(svc, c) {
@@ -190,7 +173,7 @@ const Links = (() => {
     } catch (e) { return null; }
   }
 
-  const fieldValue = (rec, k) => (k === 'year' ? (normDate(rec.date) || '').slice(0, 4) : k === 'title' ? clean(rec.title) : clean(rec[k]));
+  const fieldValue = (rec, k) => (k === 'year' ? (normDate(rec.date) || '').slice(0, 4) : clean(rec[k]));
 
   function renderLine(blocks, rec) {
     const vals = blocks.map(b => (b.f ? fieldValue(rec, b.f) : null));
@@ -210,16 +193,14 @@ const Links = (() => {
     return out.replace(/\s+/g, ' ').trim();
   }
 
-  function toCard(rec, c, svc) {
-    c = upgrade(c, svc);
+  function toCard(rec, c) {
     const title = renderLine(c.title, rec) || clean(rec.title);
     const note = c.note.map(line => renderLine(line, rec)).filter(Boolean).join('\n');
     return { title, thumb: c.cover ? rec.cover || '' : '', date: c.date ? normDate(rec.date) : '', note };
   }
 
   function describe(c, svc) {
-    c = upgrade(c, svc);
-    const line = blocks => blocks.map(b => (b.f ? '[' + tlabel(b.f, svc) + ']' : b.t)).join('').trim();
+    const line = blocks => blocks.map(b => (b.f ? '[' + fieldLabel(b.f, svc) + ']' : b.t)).join('').trim();
     return [line(c.title), ...c.note.map(line).filter(Boolean).map(x => I18n.tr('description') + ': ' + x),
       c.cover ? I18n.tr('cover') : null, c.date ? I18n.tr('date') : null].filter(Boolean).join(' · ');
   }
@@ -227,15 +208,15 @@ const Links = (() => {
   const SEPS = [' - ', ' · ', ', ', ' / ', ': ', ' (', ')'];
   function ask(svc, sample) {
     return new Promise(res => {
-      const cur = choiceFor(svc.id);
-      const st = { cover: cur.cover, date: cur.date, title: cur.title.slice(), note: cur.note.map(l => l.slice()) };
+      const copy = c => ({ v: 2, cover: c.cover, date: c.date, title: c.title.slice(), note: c.note.map(l => l.slice()) });
+      let st = copy(choiceFor(svc.id));
       let active = 'title';
       const zoneList = id => (id === 'title' ? st.title : st.note[+id.slice(5)]);
       const val = k => (sample ? fieldValue(sample, k) : '');
       const fieldsHere = TFIELDS.filter(k => !sample || val(k));
 
       const blockEl = (b, extra = {}) => h('span', Object.assign({ class: 'lf-block ' + (b.f ? 'is-field f-' + b.f : 'is-text') }, extra),
-        b.f ? tlabel(b.f, svc.id) : h('span', { class: 'lf-text', textContent: b.t.replace(/ /g, '\u00a0') || '\u00a0' }));
+        b.f ? fieldLabel(b.f, svc.id) : h('span', { class: 'lf-text', textContent: b.t || ' ' }));
       const box = h('div', { class: 'lf-builder' });
       const result = h('div', { class: 'lf-result' });
 
@@ -243,7 +224,7 @@ const Links = (() => {
       function startDrag(e, block, from, index) {
         if (e.button > 0) return;
         const x0 = e.clientX, y0 = e.clientY, src = e.currentTarget;
-        drag = { block, from, index, moved: false, src, x0, y0, ghost: null, target: null, at: 0 };
+        drag = { block, from, index, moved: false, ghost: null, target: null, at: 0 };
         const move = ev => {
           if (!drag) return;
           if (!drag.moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
@@ -265,13 +246,13 @@ const Links = (() => {
           if (!d.moved) { tap(d); return; }
           if (ev.type === 'pointercancel') { draw(); return; }
           if (d.from) zoneList(d.from).splice(d.index, 1);
-          if (d.target) {
-            let at = d.at;
-            if (d.from === d.target && d.index < at) at--;
-            zoneList(d.target).splice(at, 0, Object.assign({}, d.block));
-            active = d.target;
-          }
-          draw();
+          if (!d.target) { draw(); return; }
+          let at = d.at;
+          if (d.from === d.target && d.index < at) at--;
+          active = d.target;
+
+          if (d.block.custom) askText(t => zoneList(d.target).splice(at, 0, T(t)));
+          else { zoneList(d.target).splice(at, 0, Object.assign({}, d.block)); draw(); }
         };
 
         document.addEventListener('pointermove', move); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
@@ -279,17 +260,15 @@ const Links = (() => {
 
       function tap(d) {
         if (d.from) zoneList(d.from).splice(d.index, 1);
-        else if (d.block.custom) {
-          return UI.prompt('Own text', '', { title: 'Text' }).then(v => { if (v) { zoneList(active).push(T(v)); draw(); } });
-        } else zoneList(active).push(Object.assign({}, d.block));
+        else if (d.block.custom) return askText(t => zoneList(active).push(T(t)));
+        else zoneList(active).push(Object.assign({}, d.block));
         draw();
       }
+      const askText = put => UI.prompt('Own text', '', { title: 'Text' }).then(v => { if (v) put(v); draw(); });
       function clearMarks() { box.querySelectorAll('.lf-zone.over').forEach(z => z.classList.remove('over')); box.querySelectorAll('.lf-caret').forEach(c => c.remove()); }
       function markTarget(x, y) {
         clearMarks();
-        drag.ghost.style.visibility = 'hidden';
         const under = document.elementFromPoint(x, y);
-        drag.ghost.style.visibility = '';
         const zone = under && under.closest && under.closest('.lf-zone');
         drag.target = zone && box.contains(zone) ? zone.dataset.zone : null;
         if (!zone || !drag.target) return;
@@ -335,7 +314,7 @@ const Links = (() => {
               sample ? h('span', { class: 'lf-pal-val muted small', textContent: val(k) }) : null))),
           h('div', { class: 'lf-palette' },
             SEPS.map(t => blockEl(T(t), { onPointerdown: e => startDrag(e, T(t), null, 0) })),
-            h('span', { class: 'lf-block is-text lf-custom', onPointerdown: e => startDrag(e, Object.assign(T(''), { custom: true }), null, 0) }, '+ ', h('span', null, 'Own text'))),
+            h('span', { class: 'lf-block is-text', onPointerdown: e => startDrag(e, Object.assign(T(''), { custom: true }), null, 0) }, '+ ', h('span', null, 'Own text'))),
           h('div', { class: 'muted small' }, 'Drag a block into the title or a description line. On a phone you can just tap it: the block goes into the selected line. Tap a block in a line to remove it.'),
         ]);
         renderResult();
@@ -343,7 +322,7 @@ const Links = (() => {
       function renderResult() {
         result.innerHTML = '';
         if (!sample) return;
-        const c = toCard(sample, { v: 2, cover: st.cover, date: st.date, title: st.title, note: st.note }, svc.id);
+        const c = toCard(sample, st);
         U.append(result, [h('div', { class: 'lf-label muted small' }, 'Result'),
           h('div', { class: 'lf-res-title', textContent: c.title || '—' }),
           c.date ? h('div', { class: 'muted small', textContent: c.date }) : null,
@@ -363,7 +342,7 @@ const Links = (() => {
         title: svc.name, cls: 'link-fields',
         body: [box, result, sample ? h('label', { class: 'show-row lf-remember' }, remember, h('span', null, 'Remember the choice for'), ' ' + svc.name) : null],
         footer: [
-          h('button', { class: 'btn ghost', onClick: () => { const d = defaults(svc.id); Object.assign(st, { cover: d.cover, date: d.date, title: d.title, note: d.note }); active = 'title'; draw(); } }, 'Restore defaults'),
+          h('button', { class: 'btn ghost', onClick: () => { st = copy(defaults(svc.id)); active = 'title'; draw(); } }, 'Restore defaults'),
           h('div', { class: 'spacer' }),
           h('button', { class: 'btn primary', onClick: finish }, sample ? 'Add' : 'Save')],
         onClose: () => { if (!done) { done = true; res(null); } },
@@ -373,6 +352,6 @@ const Links = (() => {
 
   const resolveChoice = async (svc, sample) => saved(svc.id) || (await ask(svc, sample)) || defaults(svc.id);
 
-  return { service, list, defaults, choiceFor, saved, saveChoice, toCard, describe, ask, resolveChoice, fromPage, fromOembed, apple, normDate, fieldLabel };
+  return { service, list, defaults, choiceFor, saved, saveChoice, toCard, describe, ask, resolveChoice, fromPage, fromOembed, apple, normDate };
 })();
 

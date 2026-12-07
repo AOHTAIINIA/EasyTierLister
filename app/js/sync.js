@@ -126,7 +126,7 @@ const Sync = (() => {
       const idx = new Map();
       for await (const [fname, fh] of dir.entries()) {
         if (fh.kind !== 'file') continue;
-        idx.set(fname.replace(/\.[^.]+$/, ''), fh);
+        idx.set(Img.idOfName(fname), fh);
       }
       this.imgIndex = idx;
       return idx;
@@ -305,7 +305,8 @@ const Sync = (() => {
 
   const GAuth = Native.available ? Native : (Tg.available ? Tg : null);
 
-  const join = (...p) => p.filter(Boolean).join('\\').replace(/\\{2,}/g, '\\');
+  const SEP = Native.platform === 'tauri' ? '/' : '\\';
+  const join = (...p) => p.filter(Boolean).join(SEP).replace(/[\\/]{2,}/g, SEP);
 
   const Disk = makeProvider('native', 'Folder', {
     supported: Native.available, path: '', imgIndex: null,
@@ -344,7 +345,7 @@ const Sync = (() => {
     async writeState(json) { await Native.call('writeText', { path: join(this.path, STATE_FILE), text: json }); },
     async listImages() {
       const names = await Native.call('list', { path: join(this.path, 'images') });
-      this.imgIndex = new Map((names || []).filter(n => !/\.tmp$/i.test(n)).map(n => [n.replace(/\.[^.]+$/, ''), n]));
+      this.imgIndex = new Map((names || []).filter(n => !/\.tmp$/i.test(n)).map(n => [Img.idOfName(n), n]));
       return this.imgIndex;
     },
     async writeImage(id, blob) {
@@ -358,7 +359,7 @@ const Sync = (() => {
       if (!name) return null;
       const b64 = await Native.call('readBase64', { path: join(this.path, 'images', name) });
       if (!b64) return null;
-      const type = Img.typeOfExt(name.split('.').pop().toLowerCase());
+      const type = Img.typeOfName(name);
       return (await fetch('data:' + type + ';base64,' + b64)).blob();
     },
     openInExplorer() { if (this.path) Native.call('openFolder', { path: this.path }).catch(() => {}); },
@@ -558,7 +559,7 @@ const Sync = (() => {
       const files = await this.list(`'${folder}' in parents and name contains 'img_' and trashed=false`);
 
       files.filter(f => f.size === '0').forEach(f => this.req(API + '/' + f.id, { method: 'DELETE' }).catch(() => {}));
-      this.imgIndex = new Map(files.filter(f => f.size !== '0').map(f => [f.name.replace(/\.[^.]+$/, ''), f]));
+      this.imgIndex = new Map(files.filter(f => f.size !== '0').map(f => [Img.idOfName(f.name), f]));
       return this.imgIndex;
     },
 
@@ -581,15 +582,17 @@ const Sync = (() => {
     },
   });
 
-  const DROPBOX_KEY = '';
-  const YANDEX_ID = '';
+  const DROPBOX_KEY = '7p7lbuimmc774n2';
+  const YANDEX_ID = 'ceb815077cad4ad19e641de1eda45a96';
   const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
   function openExternal(url) {
-    const w = window.Telegram && window.Telegram.WebApp;
-    if (Tg.available && w && w.openLink) w.openLink(url); else window.open(url, '_blank', 'noopener');
+    const w = Tg.available && Tg.webApp;
+    if (!w) window.open(url, '_blank', 'noopener');
+    else if (/^https:\/\/t\.me\//.test(url)) w.openTelegramLink(url);
+    else w.openLink(url);
   }
-  const fail2 = async (svc, r) => { throw new Error(svc + ': ' + r.status + ' ' + (await r.text()).slice(0, 200)); };
+  const httpError = async (svc, r) => new Error(svc + ': ' + r.status + ' ' + (await r.text()).slice(0, 200));
 
   function cloudProvider(key, name, api) {
     return makeProvider(key, name, Object.assign({
@@ -609,25 +612,30 @@ const Sync = (() => {
 
       async login() {
         const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
-        openExternal(await api.authUrl(verifier));
+        const url = await api.authUrl(verifier);
+
+        if (Tg.available) UI.gesture(I18n.tr('Sign-in page is ready'), I18n.tr('Open'), () => openExternal(url)); else openExternal(url);
         const code = await UI.prompt(api.codePrompt, '', { title: name, placeholder: '…' });
         if (!code || !code.trim()) return null;
         const a = await api.exchange(code.trim(), verifier);
-        a.account = await api.account(a).catch(() => '');
+        if (!a.account) a.account = await api.account(a).catch(() => '');
         await this.saveAuth(a);
+        await DB.put('kv', 'storage:chosen', true);
         this.imgIndex = null; this.stateCache = null;
         this.status = 'ok'; this.message = ''; emit();
         return runSync(this, { interactive: true, first: !(await DB.get('kv', key + ':base')) });
       },
       async disconnect() {
         const a = this.auth;
-        this.auth = null; this.status = 'off'; this.imgIndex = null; this.stateCache = null;
-        await DB.put('kv', key + ':auth', null);
+        await this.saveAuth(null);
+        this.status = 'off'; this.imgIndex = null; this.stateCache = null;
         await DB.put('kv', key + ':base', null);
         emit();
         if (a && api.revoke) api.revoke(a).catch(() => {});
       },
       ready() { return !!this.auth && ['ok', 'conflict', 'error'].includes(this.status); },
+
+      async wipeRemote() { await api.removeAll(this.req.bind(this)); this.stateCache = null; this.imgIndex = null; },
 
       async token() {
         const a = this.auth;
@@ -638,44 +646,46 @@ const Sync = (() => {
         }
         return this.auth.access;
       },
-      async req(url, opts = {}) {
+
+      async req(url, opts = {}, allow = []) {
         const r = await fetch(url, Object.assign({}, opts, { headers: Object.assign({ Authorization: api.authHeader(await this.token()) }, opts.headers || {}) }));
         if (r.status === 401) { this.status = 'needs-login'; emit(); throw new Error(`${name}: please sign in again.`); }
+        if (!r.ok && !allow.includes(r.status)) throw await httpError(name, r);
         return r;
       },
       async readState() {
-        const files = await api.listAll.call(this);
-        const f = files.find(x => x.name === STATE_FILE);
-        if (!f) { this.stateCache = null; return null; }
+        const req = this.req.bind(this);
 
-        if (!(this.stateCache && this.stateCache.ver === f.ver)) {
-          const r = await api.download.call(this, STATE_FILE);
+        const ver = await api.stat(req, STATE_FILE);
+        if (!ver) { this.stateCache = null; return null; }
+        if (!(this.stateCache && this.stateCache.ver === ver)) {
+          const r = await api.download(req, STATE_FILE);
           if (!r) return null;
-          this.stateCache = { ver: f.ver, json: await r.text() };
+          this.stateCache = { ver, json: await r.text() };
         }
         return JSON.parse(this.stateCache.json);
       },
       async writeState(json) {
         this.stateCache = null;
-        await api.put.call(this, STATE_FILE, new Blob([json], { type: 'application/json' }));
+        const ver = await api.put(this.req.bind(this), STATE_FILE, new Blob([json], { type: 'application/json' }));
+        if (ver) this.stateCache = { ver, json };
       },
       async listImages() {
-        const files = await api.listAll.call(this);
-        this.imgIndex = new Map(files.filter(f => /^img_/.test(f.name) && f.size > 0).map(f => [f.name.replace(/\.[^.]+$/, ''), f]));
+        const files = await api.listAll(this.req.bind(this));
+        this.imgIndex = new Map(files.filter(f => /^img_/.test(f.name) && f.size > 0).map(f => [Img.idOfName(f.name), f]));
         return this.imgIndex;
       },
       async writeImage(id, blob) {
         const n = id + '.' + Img.extOf(blob);
-        await api.put.call(this, n, blob);
+        await api.put(this.req.bind(this), n, blob);
         if (this.imgIndex) this.imgIndex.set(id, { name: n, size: blob.size });
       },
       async readImage(id) {
         const f = this.imgIndex && this.imgIndex.get(id);
         if (!f) return null;
-        const r = await api.download.call(this, f.name);
+        const r = await api.download(this.req.bind(this), f.name, f);
         if (!r) return null;
-        const b = await r.blob();
-        return new Blob([b], { type: Img.typeOfExt(f.name.split('.').pop().toLowerCase()) });
+        return new Blob([await r.blob()], { type: Img.typeOfName(f.name) });
       },
     }));
   }
@@ -683,9 +693,11 @@ const Sync = (() => {
   const DBX = 'https://api.dropboxapi.com/', DBX_C = 'https://content.dropboxapi.com/2/files/';
   async function dbxToken(params) {
     const r = await fetch(DBX + 'oauth2/token', { method: 'POST', body: new URLSearchParams(Object.assign({ client_id: DROPBOX_KEY }, params)) });
-    if (!r.ok) await fail2('Dropbox', r);
-    return r.json();
+    if (!r.ok) throw await httpError('Dropbox', r);
+    const j = await r.json();
+    return { access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in || 14400) * 1000 };
   }
+  const dbxJson = (req, path, body, allow) => req(DBX + '2/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, allow);
   const Dropbox = cloudProvider('dropbox', 'Dropbox', {
     clientId: DROPBOX_KEY,
     codePrompt: 'Allow access on the Dropbox page and paste the code it shows here',
@@ -693,14 +705,9 @@ const Sync = (() => {
       const ch = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
       return 'https://www.dropbox.com/oauth2/authorize?' + new URLSearchParams({ client_id: DROPBOX_KEY, response_type: 'code', code_challenge: ch, code_challenge_method: 'S256', token_access_type: 'offline' });
     },
-    async exchange(code, verifier) {
-      const j = await dbxToken({ grant_type: 'authorization_code', code, code_verifier: verifier });
-      return { access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in || 14400) * 1000 };
-    },
-    async refresh(a) {
-      const j = await dbxToken({ grant_type: 'refresh_token', refresh_token: a.refresh });
-      return { access: j.access_token, exp: Date.now() + (j.expires_in || 14400) * 1000 };
-    },
+    exchange: (code, verifier) => dbxToken({ grant_type: 'authorization_code', code, code_verifier: verifier }),
+
+    refresh: a => dbxToken({ grant_type: 'refresh_token', refresh_token: a.refresh }).then(n => ({ access: n.access, exp: n.exp })),
     authHeader: t => 'Bearer ' + t,
     async account(a) {
       const r = await fetch(DBX + '2/users/get_current_account', { method: 'POST', headers: { Authorization: 'Bearer ' + a.access } });
@@ -708,30 +715,38 @@ const Sync = (() => {
     },
     revoke: a => fetch(DBX + '2/auth/token/revoke', { method: 'POST', headers: { Authorization: 'Bearer ' + a.access } }),
 
-    async listAll() {
-      const call = async (path, body) => {
-        const r = await this.req(DBX + '2/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-        if (!r.ok) await fail2('Dropbox', r);
-        return r.json();
-      };
-      let j = await call('files/list_folder', { path: '', limit: 2000 });
+    async listAll(req) {
+      let j = await (await dbxJson(req, 'files/list_folder', { path: '', limit: 2000 })).json();
       const out = j.entries.slice();
-      while (j.has_more) { j = await call('files/list_folder/continue', { cursor: j.cursor }); out.push(...j.entries); }
+      while (j.has_more) { j = await (await dbxJson(req, 'files/list_folder/continue', { cursor: j.cursor })).json(); out.push(...j.entries); }
       return out.filter(e => e['.tag'] === 'file').map(e => ({ name: e.name, size: e.size, ver: e.rev }));
     },
-    async download(n) {
-      const r = await this.req(DBX_C + 'download', { method: 'POST', headers: { 'Dropbox-API-Arg': JSON.stringify({ path: '/' + n }) } });
-      if (r.status === 409) return null;
-      if (!r.ok) await fail2('Dropbox', r);
-      return r;
+    async stat(req, n) {
+      const r = await dbxJson(req, 'files/get_metadata', { path: '/' + n }, [409]);
+      return r.status === 409 ? null : (await r.json()).rev;
     },
-    async put(n, blob) {
-      const r = await this.req(DBX_C + 'upload', { method: 'POST', headers: { 'Dropbox-API-Arg': JSON.stringify({ path: '/' + n, mode: 'overwrite', mute: true }), 'Content-Type': 'application/octet-stream' }, body: blob });
-      if (!r.ok) await fail2('Dropbox', r);
+    async download(req, n) {
+      const r = await req(DBX_C + 'download', { method: 'POST', headers: { 'Dropbox-API-Arg': JSON.stringify({ path: '/' + n }) } }, [409]);
+      return r.status === 409 ? null : r;
+    },
+    async removeAll(req) {
+      const names = (await this.listAll(req)).map(f => ({ path: '/' + f.name }));
+      for (let i = 0; i < names.length; i += 1000) await dbxJson(req, 'files/delete_batch', { entries: names.slice(i, i + 1000) });
+    },
+    async put(req, n, blob) {
+      const r = await req(DBX_C + 'upload', { method: 'POST', headers: { 'Dropbox-API-Arg': JSON.stringify({ path: '/' + n, mode: 'overwrite', mute: true }), 'Content-Type': 'application/octet-stream' }, body: blob });
+      return (await r.json()).rev;
     },
   });
 
   const YD = 'https://cloud-api.yandex.net/v1/disk';
+  const ydPath = n => encodeURIComponent('app:/' + n);
+
+  async function ydHref(href, opts) {
+    const r = await fetch(href, opts);
+    if (!r.ok) throw await httpError('Yandex Disk', r);
+    return r;
+  }
   const Yandex = cloudProvider('ydisk', 'Yandex Disk', {
     clientId: YANDEX_ID,
     codePrompt: 'Allow access on the Yandex page and paste the token it shows here',
@@ -742,34 +757,33 @@ const Sync = (() => {
       const access = (m ? decodeURIComponent(m[1]) : code).replace(/\s+/g, '');
       const r = await fetch(YD + '/?fields=user', { headers: { Authorization: 'OAuth ' + access } });
       if (!r.ok) throw new Error(I18n.tr('This token did not work. Copy the whole token from the Yandex page'));
-      return { access, exp: 0 };
+      const u = (await r.json()).user || {};
+      return { access, exp: 0, account: u.display_name || u.login || '' };
     },
     authHeader: t => 'OAuth ' + t,
-    async account(a) {
-      const r = await fetch(YD + '/?fields=user', { headers: { Authorization: 'OAuth ' + a.access } });
-      const u = r.ok ? (await r.json()).user || {} : {};
-      return u.display_name || u.login || '';
-    },
+    account: async () => '',
 
-    async listAll() {
-      const r = await this.req(YD + '/resources?path=' + encodeURIComponent('app:/') + '&limit=10000&fields=_embedded.items.name,_embedded.items.size,_embedded.items.md5,_embedded.items.type');
+    async listAll(req) {
+      const f = ['name', 'size', 'md5', 'type', 'file'].map(k => '_embedded.items.' + k).join(',');
+      const r = await req(YD + '/resources?path=' + ydPath('') + '&limit=10000&fields=' + f, {}, [404]);
       if (r.status === 404) return [];
-      if (!r.ok) await fail2('Yandex Disk', r);
-      return (((await r.json())._embedded || {}).items || []).filter(x => x.type === 'file').map(x => ({ name: x.name, size: x.size, ver: x.md5 }));
+      return (((await r.json())._embedded || {}).items || []).filter(x => x.type === 'file').map(x => ({ name: x.name, size: x.size, ver: x.md5, url: x.file }));
     },
-    async download(n) {
-      const r = await this.req(YD + '/resources/download?path=' + encodeURIComponent('app:/' + n));
-      if (r.status === 404) return null;
-      if (!r.ok) await fail2('Yandex Disk', r);
-      const d = await fetch((await r.json()).href);
-      if (!d.ok) await fail2('Yandex Disk', d);
-      return d;
+    async stat(req, n) {
+      const r = await req(YD + '/resources?path=' + ydPath(n) + '&fields=md5', {}, [404]);
+      return r.status === 404 ? null : (await r.json()).md5;
     },
-    async put(n, blob) {
-      const r = await this.req(YD + '/resources/upload?overwrite=true&path=' + encodeURIComponent('app:/' + n));
-      if (!r.ok) await fail2('Yandex Disk', r);
-      const u = await fetch((await r.json()).href, { method: 'PUT', body: blob });
-      if (!u.ok) await fail2('Yandex Disk', u);
+    async download(req, n, f) {
+
+      if (f && f.url) { const d = await fetch(f.url).catch(() => null); if (d && d.ok) return d; }
+      const r = await req(YD + '/resources/download?path=' + ydPath(n), {}, [404]);
+      return r.status === 404 ? null : ydHref((await r.json()).href);
+    },
+    removeAll: req => req(YD + '/resources?permanently=true&path=' + ydPath(''), { method: 'DELETE' }, [404]),
+    async put(req, n, blob) {
+      const r = await req(YD + '/resources/upload?overwrite=true&path=' + ydPath(n));
+      await ydHref((await r.json()).href, { method: 'PUT', body: blob });
+      return n === STATE_FILE ? this.stat(req, n) : null;
     },
   });
 
@@ -1005,6 +1019,11 @@ const Sync = (() => {
       }
     }
     if (opts.google && GDrive.status !== 'off') await step('Google', () => GDrive.disconnect());
+
+    for (const c of clouds.filter(c => c.signedIn)) {
+      if (opts['cloud:' + c.key]) await step(c.name, () => c.wipeRemote());
+      await step(c.name, () => c.disconnect());
+    }
     await step('Data', async () => { try { Store.flush(); } catch (e) {  } await DB.destroy(); });
     try { localStorage.clear(); sessionStorage.clear(); } catch (e) {  }
     return errors;
@@ -1079,7 +1098,7 @@ const Sync = (() => {
   }
 
   return {
-    init, onStatus, exportFile, importFile, makeBundle, Folder, GDrive, Disk, Dropbox, Yandex, clouds, Native, Tg, join, providers, overallStatus, pendingWork, flushNow, settled, boardRule, setBoardRule, ruleFilters: { outgoing, incoming },
+    init, onStatus, exportFile, importFile, makeBundle, Folder, GDrive, Disk, Dropbox, Yandex, clouds, Native, Tg, join, openExternal, providers, overallStatus, pendingWork, flushNow, settled, boardRule, setBoardRule, ruleFilters: { outgoing, incoming },
     sync: (p, interactive = true) => runSync(p, { interactive }), addNew, wipe, ADD_NEW_HINT, POLICIES, setPolicy,
   };
 })();

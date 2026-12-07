@@ -10,8 +10,7 @@ const App = (() => {
 
   function extLink(href, text) {
     return h('a', { href, target: '_blank', rel: 'noopener noreferrer', onClick: e => {
-      const w = Sync.Tg.available && Sync.Tg.webApp;
-      if (w) { e.preventDefault(); if (/^https:\/\/t\.me\//.test(href)) w.openTelegramLink(href); else w.openLink(href); }
+      if (Sync.Tg.available) { e.preventDefault(); Sync.openExternal(href); }
     } }, text);
   }
 
@@ -1659,7 +1658,7 @@ const App = (() => {
   }
 
   async function cardFromLink(x, choice, svc) {
-    const c = x.rec ? Links.toCard(x.rec, choice, svc) : {};
+    const c = x.rec ? Links.toCard(x.rec, choice) : {};
     const img = c.thumb ? await imageFromRemote(c.thumb) : {};
     const out = { title: x.title || c.title || U.titleFromUrl(x.url), links: [{ url: x.url, title: '' }] };
     if (c.note) out.note = c.note;
@@ -1860,7 +1859,7 @@ const App = (() => {
       const rec = await fetchMeta(full);
       if (!rec || !get()) return;
       const svcId = Links.service(full).id;
-      const meta = Links.toCard(rec, Links.choiceFor(svcId), svcId);
+      const meta = Links.toCard(rec, Links.choiceFor(svcId));
       const patch = {};
       if (!get().title && meta.title) { patch.title = meta.title; titleInp.value = meta.title; }
       if (!(get().note || '').trim() && meta.note) patch.note = meta.note;
@@ -2019,7 +2018,6 @@ const App = (() => {
 
   function openLinkChoices() {
     const list = h('div', { class: 'set-card' });
-    const summary = c => Links.describe(c, null);
     const svcs = Links.list();
     const draw = () => {
       list.innerHTML = '';
@@ -2027,7 +2025,7 @@ const App = (() => {
         const own = Links.saved(svc.id);
         list.appendChild(h('div', { class: 'set-row' },
           h('div', { class: 'set-text' }, h('div', { class: 'set-title', textContent: svc.name }),
-            h('div', { class: 'set-desc muted small' }, own ? summary(own) : [h('span', null, 'Ask at the first link'), ' (', summary(Links.defaults(svc.id)), ')'])),
+            h('div', { class: 'set-desc muted small' }, own ? Links.describe(own, svc.id) : [h('span', null, 'Ask at the first link'), ' (', Links.describe(Links.defaults(svc.id), svc.id), ')'])),
           h('div', { class: 'row gap' },
             own ? h('button', { class: 'btn small ghost', onClick: () => { Links.saveChoice(svc.id, null); draw(); } }, 'Reset') : null,
             h('button', { class: 'btn small', onClick: async () => { if (await Links.ask(svc, null)) draw(); } }, 'Change'))));
@@ -2354,7 +2352,7 @@ const App = (() => {
               h('button', { class: 'btn' + (F.handle ? '' : ' primary'), onClick: () => F.connect().catch(e => { if (e.name !== 'AbortError') UI.toast(e.message, { type: 'error' }); }) }, F.handle ? 'Choose another folder' : 'Connect folder…'),
               F.handle && F.status !== 'needs-permission' ? h('button', { class: 'btn', onClick: () => Sync.sync(F) }, ic(U.G.sync), ' Sync now') : null,
               F.handle ? h('button', { class: 'btn ghost', onClick: () => F.disconnect() }, 'Disconnect') : null),
-          F.handle ? h('p', { class: 'muted small' }, 'Last sync: ' + U.fmtTime(F.lastSync) + (F.message ? ' · ' + F.message : '')) : null),
+          F.handle ? syncedLine(F) : null),
 
         G.native ? googleSection(G) : h('section', { class: 'st-card' },
           h('h3', null, U.ic(U.G.sync, 'tile'), 'Google Drive (direct)', statusBadge(G)),
@@ -2375,10 +2373,10 @@ const App = (() => {
                     ? h('button', { class: 'btn', onClick: () => Sync.sync(G) }, ic(U.G.sync), ' Sync now')
                     : h('button', { class: 'btn primary', onClick: () => G.login().catch(e => UI.toast(e.message, { type: 'error' })) }, 'Sign in to Google'),
                   G.status !== 'off' ? h('button', { class: 'btn ghost', onClick: () => signOut(G) }, 'Disconnect') : null),
-                h('label', { class: 'radio' }, h('input', { type: 'checkbox', checked: G.auto, onChange: e => G.setAuto(e.target.checked) }), h('span', null, 'Sync automatically after changes')),
-                G.status !== 'off' ? h('p', { class: 'muted small' }, 'Last sync: ' + U.fmtTime(G.lastSync) + (G.message ? ' · ' + G.message : '')) : null)),
+                autoRow(G),
+                G.status !== 'off' ? syncedLine(G) : null)),
 
-        Sync.clouds.map(c => cloudSection(c)),
+        Sync.clouds.map(cloudSection),
 
         h('section', { class: 'st-card' },
           h('h3', null, U.ic(U.G.settings, 'tile'), 'Maintenance'),
@@ -2516,9 +2514,9 @@ const App = (() => {
               : h('button', { class: 'btn primary', onClick: () => googleLogin() }, 'Sign in with Google'),
             signed ? addNewBtn(Gd, 'Add new from the cloud') : null,
             signed ? h('button', { class: 'btn ghost', onClick: () => signOut(Gd) }, 'Sign out') : null),
-      Gd.configured && signed ? h('label', { class: 'radio' }, h('input', { type: 'checkbox', checked: Gd.auto, onChange: e => Gd.setAuto(e.target.checked) }), h('span', null, 'Sync automatically after changes')) : null,
+      Gd.configured && signed ? autoRow(Gd) : null,
       Gd.configured && signed ? policyRow(Gd) : null,
-      Gd.configured && signed ? h('p', { class: 'muted small' }, 'Last sync: ' + U.fmtTime(Gd.lastSync) + (Gd.message ? ' · ' + Gd.message : '')) : null,
+      Gd.configured && signed ? syncedLine(Gd) : null,
       Gd.configured && !signed && !Sync.Tg.available ? h('p', null, h('button', { class: 'link-btn', onClick: () => openGoogleKeySetup() }, 'Replace app key…')) : null);
   }
 
@@ -2535,10 +2533,7 @@ const App = (() => {
           : h('button', { class: 'btn primary', onClick: login }, signed ? 'Reconnect' : 'Connect'),
         signed ? addNewBtn(P, 'Add new from the cloud') : null,
         signed ? h('button', { class: 'btn ghost', onClick: () => signOut(P) }, 'Sign out') : null),
-      signed ? h('label', { class: 'radio' }, h('input', { type: 'checkbox', checked: P.auto, onChange: e => P.setAuto(e.target.checked) }), h('span', null, 'Sync automatically after changes')) : null,
-      signed ? policyRow(P) : null,
-      signed ? h('p', { class: 'muted small' }, 'Last sync: ' + U.fmtTime(P.lastSync) + (P.message ? ' · ' + P.message : '')) : null,
-      !signed ? h('p', { class: 'muted small' }, 'A sign-in page will open. Allow access and paste the code it shows into the app.') : null);
+      signed ? [autoRow(P), policyRow(P), syncedLine(P)] : h('p', { class: 'muted small' }, 'A sign-in page will open. Allow access and paste the code it shows into the app.'));
   }
 
   function diskSection(D, m) {
@@ -2555,8 +2550,11 @@ const App = (() => {
         D.path ? h('button', { class: 'btn', onClick: () => D.openInExplorer() }, U.ic(U.G.folder), ' Open folder') : null,
         D.path ? h('button', { class: 'btn ghost', onClick: () => D.disconnect() }, 'Disconnect') : null),
       D.path ? policyRow(D) : null,
-      D.path ? h('p', { class: 'muted small' }, 'Last sync: ' + U.fmtTime(D.lastSync) + (D.message ? ' · ' + D.message : '')) : null);
+      D.path ? syncedLine(D) : null);
   }
+
+  const autoRow = p => h('label', { class: 'radio' }, h('input', { type: 'checkbox', checked: p.auto, onChange: e => p.setAuto(e.target.checked) }), h('span', null, 'Sync automatically after changes'));
+  const syncedLine = p => h('p', { class: 'muted small' }, 'Last sync: ' + U.fmtTime(p.lastSync) + (p.message ? ' · ' + p.message : ''));
 
   function policyRow(p) {
     const sel = h('select', { class: 'input select', onChange: e => Sync.setPolicy(p, e.target.value) },
@@ -2615,7 +2613,7 @@ const App = (() => {
     if (bannerClosed === p.key + ':' + p.status) { banner.classList.add('hidden'); return; }
     banner.classList.remove('hidden');
     const text = { conflict: `${p.name}: data changed both here and in the cloud.`, 'needs-permission': `${p.name}: allow folder access again.`, 'needs-login': `${p.name}: please sign in again.` }[p.status];
-    const act = { conflict: ['Resolve', () => Sync.sync(p)], 'needs-permission': ['Allow', () => p.reauth()], 'needs-login': ['Sign in', () => googleLogin()] }[p.status];
+    const act = { conflict: ['Resolve', () => Sync.sync(p)], 'needs-permission': ['Allow', () => p.reauth()], 'needs-login': ['Sign in', () => (p === Sync.GDrive ? googleLogin() : p.login()).catch(e => UI.toast(e.message, { type: 'error' }))] }[p.status];
     banner.append(U.ic(U.G.cloud), h('span', null, text), h('button', { class: 'btn small primary', onClick: act[1] }, act[0]), h('button', { class: 'icon-btn sm', title: 'Hide', onClick: () => { bannerClosed = p.key + ':' + p.status; banner.classList.add('hidden'); } }, '✕'));
   }
   let bannerClosed = '';
@@ -2806,7 +2804,7 @@ const App = (() => {
       }))) }, langName, ic(G.down));
 
     let perf = null;
-    if (Sync.Native.available && Sync.Native.platform === 'windows') {
+    if (Sync.Native.platform === 'windows') {
       const gpuNote = h('div', { class: 'set-note hidden' }, ic(G.info), h('span', null, 'The app needs to restart'), h('div', { class: 'spacer' }),
         h('button', { class: 'btn small primary', onClick: () => Sync.Native.call('restart').catch(e => UI.toast(e.message, { type: 'error' })) }, ic(G.restart), ' Restart'));
       const cur = gpuPending != null ? gpuPending : (nativeInfo ? (nativeInfo.gpuSaved != null ? nativeInfo.gpuSaved : nativeInfo.gpu) : true);
@@ -2896,7 +2894,8 @@ const App = (() => {
 
         gOn ? check('google', tg ? 'Google sign-in and the link in the bot' : 'Google sign-in', 'Sign out and revoke the app\'s access to the account', native) : null,
         folderPath ? check('folder', 'Files in the folder on disk', folderPath) : null,
-        native && Sync.Native.platform === 'windows' ? check('exe', 'The EasyTierLister.exe file itself', 'The program will close and delete itself') : null,
+        Sync.clouds.filter(c => c.signedIn).map(c => { opt['cloud:' + c.key] = true; return check('cloud:' + c.key, c.name, 'The app folder with everything in it. You will be signed out either way'); }),
+        Sync.Native.platform === 'windows' ? check('exe', 'The EasyTierLister.exe file itself', 'The program will close and delete itself') : null,
         gReady ? h('p', { class: 'muted small' }, 'If you are signed in to this Google account on another device, delete the data there too. Otherwise it will upload its copy to Drive again.') : null,
       ],
       footer: [
@@ -3201,7 +3200,7 @@ const App = (() => {
     Img.gc(Store.referencedImages()).catch(() => {});
     Sync.init().then(async () => {
       if (Sync.Native.available && !Sync.Disk.path && !(await DB.get('kv', 'storage:chosen'))) openStorageSetup(true);
-      else if (Sync.Tg.available && Sync.GDrive.status === 'off' && !(await DB.get('kv', 'storage:chosen'))) openStorageSetup(true);
+      else if (Sync.Tg.available && Sync.providers.every(p => p.status === 'off') && !(await DB.get('kv', 'storage:chosen'))) openStorageSetup(true);
     }).catch(e => console.error(e));
     window.__ready = true;
   }

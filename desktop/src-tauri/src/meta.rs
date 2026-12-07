@@ -21,31 +21,22 @@ static LD_JSON: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"(?is)<script[^>]*type=["']application/ld\+json["'][^>]*>(.*?)</script>"#).unwrap());
 static USEFUL_META: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(?:(?:og|twitter|music|video|article):.+|author|description|datepublished)$").unwrap());
-static ENTITY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"&(#x[0-9a-fA-F]+|#[0-9]+|amp|lt|gt|quot|apos|nbsp);").unwrap());
+static ATTR: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"(?is)([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))"#).unwrap());
 
+// every named and numeric HTML entity, like WebUtility.HtmlDecode in the Windows app
 fn decode(s: &str) -> String {
-    ENTITY
-        .replace_all(s, |c: &regex::Captures| {
-            let e = &c[1];
-            let ch = if let Some(h) = e.strip_prefix("#x") {
-                u32::from_str_radix(h, 16).ok().and_then(char::from_u32)
-            } else if let Some(d) = e.strip_prefix('#') {
-                d.parse().ok().and_then(char::from_u32)
-            } else {
-                Some(match e { "amp" => '&', "lt" => '<', "gt" => '>', "quot" => '"', "apos" => '\'', _ => ' ' })
-            };
-            ch.map(String::from).unwrap_or_default()
-        })
-        .into_owned()
+    html_escape::decode_html_entities(s).into_owned()
 }
 
-// attribute value of one tag: name="…", name='…' or name=…
-fn attr(tag: &str, name: &str) -> String {
-    let re = Regex::new(&format!(r#"(?is)\b{}\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))"#, regex::escape(name))).unwrap();
-    re.captures(tag)
-        .and_then(|c| c.get(1).or(c.get(2)).or(c.get(3)))
-        .map(|m| decode(m.as_str()).trim().to_string())
-        .unwrap_or_default()
+// attributes of one tag: name="…", name='…' or name=…; names in lower case
+fn attrs(tag: &str) -> std::collections::HashMap<String, String> {
+    ATTR.captures_iter(tag)
+        .filter_map(|c| {
+            let v = c.get(2).or(c.get(3)).or(c.get(4))?;
+            Some((c[1].to_lowercase(), decode(v.as_str()).trim().to_string()))
+        })
+        .collect()
 }
 
 fn metas(html: &str, limit: usize) -> Map<String, Value> {
@@ -54,16 +45,13 @@ fn metas(html: &str, limit: usize) -> Map<String, Value> {
         if out.len() >= limit {
             break;
         }
-        let t = m.as_str();
-        let mut key = attr(t, "property");
-        if key.is_empty() { key = attr(t, "name"); }
-        if key.is_empty() { key = attr(t, "itemprop"); }
-        let key = key.to_lowercase();
+        let at = attrs(m.as_str());
+        let get = |k: &str| at.get(k).map(String::as_str).filter(|v| !v.is_empty());
+        let key = get("property").or_else(|| get("name")).or_else(|| get("itemprop")).unwrap_or("").to_lowercase();
         if !USEFUL_META.is_match(&key) || out.contains_key(&key) {
             continue;
         }
-        let content = attr(t, "content");
-        if !content.is_empty() {
+        if let Some(content) = get("content") {
             out.insert(key, json!(content.chars().take(2000).collect::<String>()));
         }
     }
@@ -120,39 +108,46 @@ fn client(ua: &str, pin: Option<(&str, SocketAddr)>) -> Result<reqwest::Client, 
     b.build().map_err(err)
 }
 
+struct Fetched {
+    code: u16,
+    url: String,
+    content_type: String,
+    body: Vec<u8>,
+}
+fn no_page(code: u16, url: &url::Url) -> Result<Fetched, String> {
+    Ok(Fetched { code, url: url.to_string(), content_type: String::new(), body: vec![] })
+}
+
 // GET a public page: manual redirects (at most 4), every hop checked and pinned
-async fn get_public(start: &str, ua: &str, accept: &str, limit: usize) -> Result<(u16, String, String, Vec<u8>), String> {
+async fn get_public(start: &str, ua: &str, accept: &str, limit: usize) -> Result<Fetched, String> {
     let mut url = url::Url::parse(start).map_err(|_| "Not a link to a page".to_string())?;
     for _ in 0..4 {
         if url.scheme() != "http" && url.scheme() != "https" {
-            return Ok((400, url.to_string(), String::new(), vec![]));
+            return no_page(400, &url);
         }
         let host = url.host_str().unwrap_or("").to_string();
         let port = url.port_or_known_default().unwrap_or(443);
         let Some(addr) = resolve_public(host.trim_matches(&['[', ']'][..]), port).await else {
-            return Ok((403, url.to_string(), String::new(), vec![]));
+            return no_page(403, &url);
         };
         let c = client(ua, Some((&host, addr)))?;
         let resp = match c.get(url.clone()).header("Accept", accept).header("Accept-Language", "en,ru;q=0.8").send().await {
             Ok(r) => r,
-            Err(_) => return Ok((0, url.to_string(), String::new(), vec![])),
+            Err(_) => return no_page(0, &url),
         };
         let code = resp.status().as_u16();
         if (300..400).contains(&code) {
             let loc = resp.headers().get("location").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
             match url.join(&loc) {
                 Ok(next) if !loc.is_empty() => { url = next; continue; }
-                _ => return Ok((code, url.to_string(), String::new(), vec![])),
+                _ => return no_page(code, &url),
             }
         }
-        let ct = resp.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-        if code != 200 {
-            return Ok((code, url.to_string(), ct, vec![]));
-        }
-        let body = read_limited(resp, limit).await?;
-        return Ok((200, url.to_string(), ct, body));
+        let content_type = resp.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+        let body = if code == 200 { read_limited(resp, limit).await? } else { vec![] };
+        return Ok(Fetched { code, url: url.to_string(), content_type, body });
     }
-    Ok((310, url.to_string(), String::new(), vec![]))
+    no_page(310, &url)
 }
 
 pub async fn page_limited(url: &str) -> Result<Value, String> {
@@ -163,14 +158,14 @@ pub async fn page_limited(url: &str) -> Result<Value, String> {
 }
 
 async fn page(url: &str) -> Result<Value, String> {
-    let (code, final_url, ct, body) = get_public(url, BROWSER_UA, "text/html,application/xhtml+xml", 1_500_000).await?;
-    if code != 200 {
-        return Ok(json!({ "status": code }));
+    let f = get_public(url, BROWSER_UA, "text/html,application/xhtml+xml", 1_500_000).await?;
+    if f.code != 200 {
+        return Ok(json!({ "status": f.code }));
     }
-    if !ct.to_lowercase().contains("html") {
+    if !f.content_type.to_lowercase().contains("html") {
         return Ok(json!({ "status": 415 }));
     }
-    let html = String::from_utf8_lossy(&body).to_string();
+    let html = String::from_utf8_lossy(&f.body);
     let title = TITLE.captures(&html).map(|c| decode(&c[1]).trim().to_string()).unwrap_or_default();
     let ld: Vec<Value> = LD_JSON
         .captures_iter(&html)
@@ -179,11 +174,7 @@ async fn page(url: &str) -> Result<Value, String> {
         .take(3)
         .map(Value::from)
         .collect();
-    Ok(json!({ "status": 200, "url": final_url, "title": title, "meta": metas(&html, 60), "jsonld": ld }))
-}
-
-fn meta_of(html: &str, key: &str) -> String {
-    metas(html, 200).get(key).and_then(|v| v.as_str()).unwrap_or("").to_string()
+    Ok(json!({ "status": 200, "url": f.url, "title": title, "meta": metas(&html, 60), "jsonld": ld }))
 }
 
 // Spotify page: title, "Artist · Album · Song · 1987" and the cover (only open.spotify.com, no sign-in)
@@ -191,15 +182,13 @@ pub async fn spotify(url: &str) -> Result<Value, String> {
     let c = SPOTIFY_URL.captures(url).ok_or("Not a Spotify link")?;
     let page = format!("https://open.spotify.com/{}/{}", c[1].to_lowercase(), &c[2]);
     // a full browser user agent gets an empty player without the track details
-    let (code, _, _, body) = get_public(&page, SHORT_UA, "text/html", 2_000_000).await?;
-    if code != 200 {
-        return Ok(json!({ "status": code }));
+    let f = get_public(&page, SHORT_UA, "text/html", 2_000_000).await?;
+    if f.code != 200 {
+        return Ok(json!({ "status": f.code }));
     }
-    let html = String::from_utf8_lossy(&body);
-    Ok(json!({
-        "status": 200, "title": meta_of(&html, "og:title"), "description": meta_of(&html, "og:description"),
-        "image": meta_of(&html, "og:image"), "date": meta_of(&html, "music:release_date"),
-    }))
+    let m = metas(&String::from_utf8_lossy(&f.body), 200);
+    let get = |k: &str| m.get(k).cloned().unwrap_or_else(|| json!(""));
+    Ok(json!({ "status": 200, "title": get("og:title"), "description": get("og:description"), "image": get("og:image"), "date": get("music:release_date") }))
 }
 
 fn names(v: Option<&Value>, field: Option<&str>) -> String {
@@ -218,22 +207,26 @@ pub async fn steam(id: &str) -> Result<Value, String> {
         return Err("Not a Steam game".into());
     }
     let api = format!("https://store.steampowered.com/api/appdetails?l=english&filters=basic,release_date,developers,publishers,genres&appids={id}");
-    let (code, _, _, body) = get_public(&api, SHORT_UA, "application/json", 2_000_000).await?;
-    if code != 200 {
-        return Ok(json!({ "status": code }));
+    let capsule = format!("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{id}/library_600x900.jpg");
+    // the game details and the check for the vertical cover go at the same time
+    let has_capsule = async {
+        match client(SHORT_UA, None) {
+            Ok(c) => c.head(&capsule).send().await.map(|r| r.status().as_u16() == 200).unwrap_or(false),
+            Err(_) => false,
+        }
+    };
+    let (f, has_capsule) = tokio::join!(get_public(&api, SHORT_UA, "application/json", 2_000_000), has_capsule);
+    let f = f?;
+    if f.code != 200 {
+        return Ok(json!({ "status": f.code }));
     }
-    let root: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    let root: Value = serde_json::from_slice(&f.body).unwrap_or(Value::Null);
     let data = &root[id]["data"];
     if !data.is_object() {
         return Ok(json!({ "status": 404 }));
     }
     static TAGS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<[^>]+>").unwrap());
     let desc = decode(&TAGS.replace_all(data["short_description"].as_str().unwrap_or(""), "")).trim().to_string();
-    let capsule = format!("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{id}/library_600x900.jpg");
-    let has_capsule = match client(SHORT_UA, None) {
-        Ok(c) => c.head(&capsule).send().await.map(|r| r.status().as_u16() == 200).unwrap_or(false),
-        Err(_) => false,
-    };
     Ok(json!({
         "status": 200,
         "name": data["name"].as_str().unwrap_or(""),

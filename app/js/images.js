@@ -146,6 +146,9 @@ const Img = (() => {
   const extOf = blob => ({ 'image/webp': 'webp', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/svg+xml': 'svg', 'image/avif': 'avif' }[blob.type] || 'bin');
   const typeOfExt = ext => ({ webp: 'image/webp', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', svg: 'image/svg+xml', avif: 'image/avif' }[ext] || 'application/octet-stream');
 
-  return { compress, save, putRaw, preloadAll, getBlob, url, urlSync, has, attach, forItem, srcFor, drawCover, load, tryLocalize, remove, gc, extOf, typeOfExt };
+  const idOfName = n => n.replace(/\.[^.]+$/, '');
+  const typeOfName = n => typeOfExt(n.split('.').pop().toLowerCase());
+
+  return { compress, save, putRaw, preloadAll, getBlob, url, urlSync, has, attach, forItem, srcFor, drawCover, load, tryLocalize, remove, gc, extOf, typeOfExt, idOfName, typeOfName };
 })();
 

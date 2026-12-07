@@ -67,7 +67,7 @@ fn image_file(a: &Value) -> Result<PathBuf, String> {
     }
     Ok(p)
 }
-fn write_atomic(p: &Path, data: &[u8]) -> Result<(), String> {
+pub(crate) fn write_atomic(p: &Path, data: &[u8]) -> Result<(), String> {
     if let Some(d) = p.parent() {
         fs::create_dir_all(d).map_err(err)?;
     }
@@ -80,8 +80,17 @@ fn write_atomic(p: &Path, data: &[u8]) -> Result<(), String> {
 fn settings_path(app: &AppHandle) -> PathBuf {
     data_dir(app).join("settings.json")
 }
+// a JSON file of the app, or None if it is missing or broken
+pub(crate) fn read_json(p: &Path) -> Option<Value> {
+    fs::read_to_string(p).ok().and_then(|s| serde_json::from_str(&s).ok())
+}
 fn read_settings(app: &AppHandle) -> Value {
-    fs::read_to_string(settings_path(app)).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_else(|| json!({}))
+    read_json(&settings_path(app)).unwrap_or_else(|| json!({}))
+}
+fn set_download_dir(app: &AppHandle, dir: Option<&str>) -> Result<(), String> {
+    let mut st = read_settings(app);
+    st["downloadDir"] = json!(dir);
+    write_settings(app, &st)
 }
 fn write_settings(app: &AppHandle, v: &Value) -> Result<(), String> {
     write_atomic(&settings_path(app), v.to_string().as_bytes())
@@ -142,8 +151,13 @@ fn close_now(app: &AppHandle) {
     }
 }
 
-fn pick_folder(app: &AppHandle, title: &str) -> Option<String> {
-    app.dialog().file().set_title(title).blocking_pick_folder().and_then(|f| f.into_path().ok()).map(|p| p.to_string_lossy().to_string())
+// the system folder dialog; the answer comes back through a channel, so no worker thread waits for it
+async fn pick_folder(app: &AppHandle, title: &str) -> Option<String> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog().file().set_title(title).pick_folder(move |f| {
+        let _ = tx.send(f);
+    });
+    rx.await.ok().flatten().and_then(|f| f.into_path().ok()).map(|p| p.to_string_lossy().to_string())
 }
 
 #[tauri::command]
@@ -153,8 +167,6 @@ async fn native(app: AppHandle, window: WebviewWindow, cmd: String, args: Option
         "info" => Ok(json!({
             "documents": dirs::document_dir().map(|p| p.to_string_lossy().to_string()),
             "suggestions": detect_clouds(),
-            "appData": data_dir(&app).to_string_lossy(),
-            "platform": std::env::consts::OS,
         })),
         "exists" => {
             let p = path_arg(&a)?;
@@ -196,18 +208,16 @@ async fn native(app: AppHandle, window: WebviewWindow, cmd: String, args: Option
         // folder for saved files (PNG, exports): chosen only in the system dialog, new files with safe names only
         "pickDownloadDir" => {
             let title = arg(&a, "title").unwrap_or("Where to save images and files").to_string();
-            let picked = pick_folder(&app, &title);
-            let mut st = read_settings(&app);
-            if let Some(p) = &picked {
-                st["downloadDir"] = json!(p);
-                write_settings(&app, &st)?;
+            match pick_folder(&app, &title).await {
+                Some(p) => {
+                    set_download_dir(&app, Some(&p))?;
+                    Ok(json!(p))
+                }
+                None => Ok(json!(download_dir(&app))),
             }
-            Ok(json!(picked.or_else(|| download_dir(&app))))
         }
         "clearDownloadDir" => {
-            let mut st = read_settings(&app);
-            st["downloadDir"] = Value::Null;
-            write_settings(&app, &st)?;
+            set_download_dir(&app, None)?;
             Ok(json!(true))
         }
         "saveDownload" => {
@@ -246,7 +256,7 @@ async fn native(app: AppHandle, window: WebviewWindow, cmd: String, args: Option
         }
         "pickFolder" => {
             let title = arg(&a, "title").unwrap_or("Choose a folder for your tier lists").to_string();
-            Ok(json!(pick_folder(&app, &title)))
+            Ok(json!(pick_folder(&app, &title).await))
         }
         "openFolder" => {
             let p = path_arg(&a)?;
@@ -263,19 +273,12 @@ async fn native(app: AppHandle, window: WebviewWindow, cmd: String, args: Option
             }
             Ok(json!(true))
         }
-        "getNative" => Ok(json!({
-            "gpu": Value::Null, "gpuSaved": Value::Null, "platform": std::env::consts::OS,
-            "dataDir": data_dir(&app).to_string_lossy(), "downloadDir": download_dir(&app),
-        })),
-        "setNative" => Ok(json!(true)),
+        "getNative" => Ok(json!({ "dataDir": data_dir(&app).to_string_lossy(), "downloadDir": download_dir(&app) })),
         "setZoom" => {
             if let Some(z) = a.get("value").and_then(|v| v.as_f64()) {
                 let _ = window.set_zoom(z.clamp(0.5, 2.0));
             }
             Ok(json!(true))
-        }
-        "restart" => {
-            app.restart();
         }
         "closeNow" => {
             close_now(&app);
@@ -291,7 +294,7 @@ async fn native(app: AppHandle, window: WebviewWindow, cmd: String, args: Option
         "pageMeta" => meta::page_limited(arg(&a, "url").unwrap_or("")).await,
         "googleStatus" => Ok(google::status(&app)),
         "googleConfig" => google::save_config(&app, arg(&a, "json").unwrap_or("")),
-        "googleSignIn" => google::sign_in(&app, arg(&a, "lang").unwrap_or("en")).await,
+        "googleSignIn" => google::sign_in(&app).await,
         "googleToken" => google::token(&app, a.get("force").and_then(|v| v.as_bool()).unwrap_or(false)).await,
         "googleSignOut" => google::sign_out(&app).await,
         "removeAppFiles" => {

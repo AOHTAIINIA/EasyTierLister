@@ -564,7 +564,7 @@ body.is-dragging .card:hover { transform: none; }
 
 .menu {
 
-  max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
   position: fixed; z-index: 150; min-width: 240px; padding: 4px; border-radius: 6px; background: var(--surface-2);
   border: 1px solid var(--line); box-shadow: var(--shadow); animation: menuIn .14s cubic-bezier(.2,.8,.2,1) both; transform-origin: top left;
 }
