@@ -126,7 +126,7 @@ const Sync = (() => {
       const idx = new Map();
       for await (const [fname, fh] of dir.entries()) {
         if (fh.kind !== 'file') continue;
-        idx.set(fname.replace(/\.[^.]+$/, ''), fh);
+        idx.set(Img.idOfName(fname), fh);
       }
       this.imgIndex = idx;
       return idx;
@@ -162,13 +162,35 @@ const Sync = (() => {
         if (m.ok) p.res(m.result); else p.rej(new Error(m.error || 'App error'));
       });
     }
-    const call = (cmd, args) => new Promise((res, rej) => {
-      if (!wv) return rej(new Error('Available only in EasyTierLister.exe'));
-      const id = ++seq;
-      pending.set(id, { res, rej });
-      wv.postMessage(JSON.stringify({ id, cmd, args: args || {} }));
-    });
-    return { available: !!wv, call };
+
+    const tauri = !wv && window.__TAURI__ && window.__TAURI__.core;
+    const call = (cmd, args) => {
+      if (tauri) return tauri.invoke('native', { cmd, args: args || {} }).catch(e => { throw new Error(String(e && e.message || e)); });
+      return new Promise((res, rej) => {
+        if (!wv) return rej(new Error('Available only in EasyTierLister.exe'));
+        const id = ++seq;
+        pending.set(id, { res, rej });
+        wv.postMessage(JSON.stringify({ id, cmd, args: args || {} }));
+      });
+    };
+    if (tauri) {
+
+      window.open = url => { if (/^https?:/i.test(String(url))) call('openUrl', { url: String(url) }); return null; };
+
+      const outside = e => {
+        const a = e.target.closest && e.target.closest('a[href]');
+        if (a && /^https?:/i.test(a.href) && a.origin !== location.origin) { e.preventDefault(); call('openUrl', { url: a.href }); }
+      };
+      document.addEventListener('click', outside, true);
+      document.addEventListener('auxclick', outside, true);
+
+      window.__TAURI__.event.listen('etl-close', () => {
+        let r = 'close';
+        try { r = typeof App !== 'undefined' && App.beforeClose ? App.beforeClose() : 'close'; } catch (e) { r = 'close'; }
+        call(r === 'wait' ? 'closeWait' : 'closeNow').catch(() => {});
+      });
+    }
+    return { available: !!(wv || tauri), platform: tauri ? 'tauri' : wv ? 'windows' : '', call };
   })();
 
   const Tg = (() => {
@@ -286,7 +308,8 @@ const Sync = (() => {
 
   const GAuth = Native.available ? Native : (Tg.available ? Tg : null);
 
-  const join = (...p) => p.filter(Boolean).join('\\').replace(/\\{2,}/g, '\\');
+  const SEP = Native.platform === 'tauri' ? '/' : '\\';
+  const join = (...p) => p.filter(Boolean).join(SEP).replace(/(?!^)[\\/]{2,}/g, SEP);
 
   const Disk = makeProvider('native', 'Folder', {
     supported: Native.available, path: '', imgIndex: null,
@@ -325,7 +348,7 @@ const Sync = (() => {
     async writeState(json) { await Native.call('writeText', { path: join(this.path, STATE_FILE), text: json }); },
     async listImages() {
       const names = await Native.call('list', { path: join(this.path, 'images') });
-      this.imgIndex = new Map((names || []).filter(n => !/\.tmp$/i.test(n)).map(n => [n.replace(/\.[^.]+$/, ''), n]));
+      this.imgIndex = new Map((names || []).filter(n => !/\.tmp$/i.test(n)).map(n => [Img.idOfName(n), n]));
       return this.imgIndex;
     },
     async writeImage(id, blob) {
@@ -339,7 +362,7 @@ const Sync = (() => {
       if (!name) return null;
       const b64 = await Native.call('readBase64', { path: join(this.path, 'images', name) });
       if (!b64) return null;
-      const type = Img.typeOfExt(name.split('.').pop().toLowerCase());
+      const type = Img.typeOfName(name);
       return (await fetch('data:' + type + ';base64,' + b64)).blob();
     },
     openInExplorer() { if (this.path) Native.call('openFolder', { path: this.path }).catch(() => {}); },
@@ -539,7 +562,7 @@ const Sync = (() => {
       const files = await this.list(`'${folder}' in parents and name contains 'img_' and trashed=false`);
 
       files.filter(f => f.size === '0').forEach(f => this.req(API + '/' + f.id, { method: 'DELETE' }).catch(() => {}));
-      this.imgIndex = new Map(files.filter(f => f.size !== '0').map(f => [f.name.replace(/\.[^.]+$/, ''), f]));
+      this.imgIndex = new Map(files.filter(f => f.size !== '0').map(f => [Img.idOfName(f.name), f]));
       return this.imgIndex;
     },
 
@@ -562,7 +585,232 @@ const Sync = (() => {
     },
   });
 
-  const providers = Native.available ? [Disk, GDrive] : Tg.available ? [GDrive] : [Folder, GDrive];
+  const DROPBOX_KEY = '7p7lbuimmc774n2';
+  const YANDEX_ID = 'ceb815077cad4ad19e641de1eda45a96';
+  const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+  function openExternal(url) {
+    const w = Tg.available && Tg.webApp;
+    if (!w) window.open(url, '_blank', 'noopener');
+    else if (/^https:\/\/t\.me\//.test(url)) w.openTelegramLink(url);
+    else w.openLink(url);
+  }
+  const httpError = async (svc, r) => new Error(svc + ': ' + r.status + ' ' + (await r.text()).slice(0, 200));
+
+  function cloudProvider(key, name, api) {
+    return makeProvider(key, name, Object.assign({
+      auth: null, auto: true, imgIndex: null, stateCache: null, refreshP: null,
+      get supported() { return !!api.clientId; },
+      get signedIn() { return !!this.auth; },
+      get label() { return (this.auth && this.auth.account) || ''; },
+      async init() {
+        if (!this.supported) return;
+        this.auth = (await DB.get('kv', key + ':auth')) || null;
+        this.auto = (await DB.get('kv', key + ':auto')) !== false;
+        this.lastSync = (await DB.get('kv', key + ':lastSync')) || 0;
+        if (this.auth) { this.status = 'ok'; emit(); runSync(this); }
+      },
+      async setAuto(v) { this.auto = v; await DB.put('kv', key + ':auto', v); emit(); },
+      async saveAuth(a) { this.auth = a; await DB.put('kv', key + ':auth', a); },
+
+      async login() {
+        const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
+        const url = await api.authUrl(verifier);
+
+        if (!Tg.available) openExternal(url);
+        const open = h('button', { class: 'btn', onClick: () => openExternal(url) }, I18n.tr('Open the sign-in page'));
+        const code = await UI.prompt(api.codePrompt, '', { title: name, placeholder: '…', extra: open });
+        if (!code || !code.trim()) return null;
+        const a = await api.exchange(code.trim(), verifier);
+        if (!a.account) a.account = await api.account(a).catch(() => '');
+
+        const prev = await DB.get('kv', key + ':account');
+        if (!a.account || prev !== a.account) await DB.put('kv', key + ':base', null);
+        await DB.put('kv', key + ':account', a.account || '');
+        await this.saveAuth(a);
+        await DB.put('kv', 'storage:chosen', true);
+        this.imgIndex = null; this.stateCache = null;
+        this.status = 'ok'; this.message = ''; emit();
+        return runSync(this, { interactive: true, first: !(await DB.get('kv', key + ':base')) });
+      },
+      async disconnect() {
+        const a = this.auth;
+        await this.saveAuth(null);
+
+        try { await this.running; } catch (e) {  }
+        this.status = 'off'; this.imgIndex = null; this.stateCache = null;
+        await DB.put('kv', key + ':base', null);
+        emit();
+        if (a && api.revoke) api.revoke(a).catch(() => {});
+      },
+      ready() { return !!this.auth && ['ok', 'conflict', 'error'].includes(this.status); },
+
+      async wipeRemote() { await api.removeAll(this.req.bind(this)); this.stateCache = null; this.imgIndex = null; },
+
+      async token(force) {
+        const a = this.auth;
+        if (!a) throw new Error(I18n.tr('Please sign in again'));
+        if (a.refresh && (force || (a.exp && Date.now() > a.exp - 60000))) {
+          if (!this.refreshP) {
+            this.refreshP = api.refresh(a)
+
+              .then(n => { if (this.auth === a) return this.saveAuth(Object.assign({}, a, n)); })
+              .catch(e => { if (e.status === 400 || e.status === 401) this.needsLogin(); throw e; })
+              .finally(() => { this.refreshP = null; });
+          }
+          await this.refreshP;
+        }
+        if (!this.auth) throw new Error(I18n.tr('Please sign in again'));
+        return this.auth.access;
+      },
+
+      needsLogin() { this.status = 'needs-login'; emit(); throw new Error(`${name}: please sign in again.`); },
+
+      async req(url, opts = {}, allow = []) {
+        const send = async force => fetch(url, Object.assign({}, opts, { headers: Object.assign({ Authorization: api.authHeader(await this.token(force)) }, opts.headers || {}) }));
+        let r = await send(false);
+
+        if (r.status === 401 && this.auth && this.auth.refresh) r = await send(true);
+        if (r.status === 401) this.needsLogin();
+        if (!r.ok && !allow.includes(r.status)) throw await httpError(name, r);
+        return r;
+      },
+      async readState() {
+        const req = this.req.bind(this);
+
+        const ver = await api.stat(req, STATE_FILE);
+        if (!ver) { this.stateCache = null; return null; }
+        if (!(this.stateCache && this.stateCache.ver === ver)) {
+          const r = await api.download(req, STATE_FILE);
+          if (!r) return null;
+          this.stateCache = { ver, json: await r.text() };
+        }
+        return JSON.parse(this.stateCache.json);
+      },
+      async writeState(json) {
+        this.stateCache = null;
+        const ver = await api.put(this.req.bind(this), STATE_FILE, new Blob([json], { type: 'application/json' }));
+        if (ver) this.stateCache = { ver, json };
+      },
+      async listImages() {
+        const files = await api.listAll(this.req.bind(this));
+        this.imgIndex = new Map(files.filter(f => /^img_/.test(f.name) && f.size > 0).map(f => [Img.idOfName(f.name), f]));
+        return this.imgIndex;
+      },
+      async writeImage(id, blob) {
+        const n = id + '.' + Img.extOf(blob);
+        await api.put(this.req.bind(this), n, blob);
+        if (this.imgIndex) this.imgIndex.set(id, { name: n, size: blob.size });
+      },
+      async readImage(id) {
+        const f = this.imgIndex && this.imgIndex.get(id);
+        if (!f) return null;
+        const r = await api.download(this.req.bind(this), f.name, f);
+        if (!r) return null;
+        return new Blob([await r.blob()], { type: Img.typeOfName(f.name) });
+      },
+    }));
+  }
+
+  const DBX = 'https://api.dropboxapi.com/', DBX_C = 'https://content.dropboxapi.com/2/files/';
+  async function dbxToken(params) {
+    const r = await fetch(DBX + 'oauth2/token', { method: 'POST', body: new URLSearchParams(Object.assign({ client_id: DROPBOX_KEY }, params)) });
+    if (!r.ok) throw Object.assign(await httpError('Dropbox', r), { status: r.status });
+    const j = await r.json();
+    return { access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in || 14400) * 1000 };
+  }
+  const dbxJson = (req, path, body, allow) => req(DBX + '2/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, allow);
+  const Dropbox = cloudProvider('dropbox', 'Dropbox', {
+    clientId: DROPBOX_KEY,
+    codePrompt: 'Allow access on the Dropbox page and paste the code it shows here',
+    async authUrl(verifier) {
+      const ch = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+      return 'https://www.dropbox.com/oauth2/authorize?' + new URLSearchParams({ client_id: DROPBOX_KEY, response_type: 'code', code_challenge: ch, code_challenge_method: 'S256', token_access_type: 'offline' });
+    },
+    exchange: (code, verifier) => dbxToken({ grant_type: 'authorization_code', code, code_verifier: verifier }),
+
+    refresh: a => dbxToken({ grant_type: 'refresh_token', refresh_token: a.refresh }).then(n => ({ access: n.access, exp: n.exp })),
+    authHeader: t => 'Bearer ' + t,
+    async account(a) {
+      const r = await fetch(DBX + '2/users/get_current_account', { method: 'POST', headers: { Authorization: 'Bearer ' + a.access } });
+      return r.ok ? ((await r.json()).email || '') : '';
+    },
+    revoke: a => fetch(DBX + '2/auth/token/revoke', { method: 'POST', headers: { Authorization: 'Bearer ' + a.access } }),
+
+    async listAll(req) {
+      let j = await (await dbxJson(req, 'files/list_folder', { path: '', limit: 2000 })).json();
+      const out = j.entries.slice();
+      while (j.has_more) { j = await (await dbxJson(req, 'files/list_folder/continue', { cursor: j.cursor })).json(); out.push(...j.entries); }
+      return out.filter(e => e['.tag'] === 'file').map(e => ({ name: e.name, size: e.size, ver: e.rev }));
+    },
+    async stat(req, n) {
+      const r = await dbxJson(req, 'files/get_metadata', { path: '/' + n }, [409]);
+      return r.status === 409 ? null : (await r.json()).rev;
+    },
+    async download(req, n) {
+      const r = await req(DBX_C + 'download', { method: 'POST', headers: { 'Dropbox-API-Arg': JSON.stringify({ path: '/' + n }) } }, [409]);
+      return r.status === 409 ? null : r;
+    },
+    async removeAll(req) {
+      const names = (await this.listAll(req)).map(f => ({ path: '/' + f.name }));
+      for (let i = 0; i < names.length; i += 1000) await dbxJson(req, 'files/delete_batch', { entries: names.slice(i, i + 1000) });
+    },
+    async put(req, n, blob) {
+      const r = await req(DBX_C + 'upload', { method: 'POST', headers: { 'Dropbox-API-Arg': JSON.stringify({ path: '/' + n, mode: 'overwrite', mute: true }), 'Content-Type': 'application/octet-stream' }, body: blob });
+      return (await r.json()).rev;
+    },
+  });
+
+  const YD = 'https://cloud-api.yandex.net/v1/disk';
+  const ydPath = n => encodeURIComponent('app:/' + n);
+
+  async function ydHref(href, opts) {
+    const r = await fetch(href, opts);
+    if (!r.ok) throw await httpError('Yandex Disk', r);
+    return r;
+  }
+  const Yandex = cloudProvider('ydisk', 'Yandex Disk', {
+    clientId: YANDEX_ID,
+    codePrompt: 'Allow access on the Yandex page and paste the token it shows here',
+    async authUrl() { return 'https://oauth.yandex.ru/authorize?' + new URLSearchParams({ response_type: 'token', client_id: YANDEX_ID, force_confirm: 'yes' }); },
+
+    async exchange(code) {
+      const m = /access_token=([^&\s]+)/.exec(code);
+      const access = (m ? decodeURIComponent(m[1]) : code).replace(/\s+/g, '');
+      const r = await fetch(YD + '/?fields=user', { headers: { Authorization: 'OAuth ' + access } });
+      if (!r.ok) throw new Error(I18n.tr('This token did not work. Copy the whole token from the Yandex page'));
+      const u = (await r.json()).user || {};
+      return { access, exp: 0, account: u.display_name || u.login || '' };
+    },
+    authHeader: t => 'OAuth ' + t,
+    account: async () => '',
+
+    async listAll(req) {
+      const f = ['name', 'size', 'md5', 'type', 'file'].map(k => '_embedded.items.' + k).join(',');
+      const r = await req(YD + '/resources?path=' + ydPath('') + '&limit=10000&fields=' + f, {}, [404]);
+      if (r.status === 404) return [];
+      return (((await r.json())._embedded || {}).items || []).filter(x => x.type === 'file').map(x => ({ name: x.name, size: x.size, ver: x.md5, url: x.file }));
+    },
+    async stat(req, n) {
+      const r = await req(YD + '/resources?path=' + ydPath(n) + '&fields=md5', {}, [404]);
+      return r.status === 404 ? null : (await r.json()).md5;
+    },
+    async download(req, n, f) {
+
+      if (f && f.url) { const d = await fetch(f.url).catch(() => null); if (d && d.ok) return d; }
+      const r = await req(YD + '/resources/download?path=' + ydPath(n), {}, [404]);
+      return r.status === 404 ? null : ydHref((await r.json()).href);
+    },
+    removeAll: req => req(YD + '/resources?permanently=true&path=' + ydPath(''), { method: 'DELETE' }, [404]),
+    async put(req, n, blob) {
+      const r = await req(YD + '/resources/upload?overwrite=true&path=' + ydPath(n));
+      await ydHref((await r.json()).href, { method: 'PUT', body: blob });
+      return n === STATE_FILE ? this.stat(req, n) : null;
+    },
+  });
+
+  const clouds = [Dropbox, Yandex].filter(p => p.supported);
+  const providers = (Native.available ? [Disk, GDrive] : Tg.available ? [GDrive] : [Folder, GDrive]).concat(clouds);
 
   const LOOK_KEYS = ['bg', 'cover', 'coverPos', 'coverHeight', 'accent', 'captions', 'cardSize', 'labelWidth', 'labelStyle', 'hide', 'icon', 'iconImage', 'emoji'];
   let boardRules = {};
@@ -793,6 +1041,11 @@ const Sync = (() => {
       }
     }
     if (opts.google && GDrive.status !== 'off') await step('Google', () => GDrive.disconnect());
+
+    for (const c of clouds.filter(c => c.signedIn)) {
+      if (opts['cloud:' + c.key]) await step(c.name, () => c.wipeRemote());
+      await step(c.name, () => c.disconnect());
+    }
     await step('Data', async () => { try { Store.flush(); } catch (e) {  } await DB.destroy(); });
     try { localStorage.clear(); sessionStorage.clear(); } catch (e) {  }
     return errors;
@@ -826,7 +1079,7 @@ const Sync = (() => {
     checking++;
     try {
       for (const p of providers) {
-        if (p.key === 'gdrive' && !p.auto) continue;
+        if (p.auto === false) continue;
         if (!p.ready() || p.conflict) continue;
         const base = await DB.get('kv', p.key + ':base');
         if (Store.get().updatedAt === base) continue;
@@ -840,7 +1093,7 @@ const Sync = (() => {
 
   async function checkRemote() {
     for (const p of providers) {
-      if (p.key === 'gdrive' && !p.auto) continue;
+      if (p.auto === false) continue;
       if (p.ready() && !p.busy && !p.conflict) await runSync(p);
     }
   }
@@ -850,6 +1103,7 @@ const Sync = (() => {
     for (const p of providers) p.policy = (await DB.get('kv', p.key + ':policy')) || '';
     if (Native.available) await Disk.init(); else if (!Tg.available) await Folder.init();
     await GDrive.init();
+    for (const c of clouds) await c.init();
     Store.onSaved(onLocalSaved);
     if (Native.available ? Disk.ready() : Folder.ready()) runSync(Native.available ? Disk : Folder);
     let lastFocus = Date.now();
@@ -866,7 +1120,7 @@ const Sync = (() => {
   }
 
   return {
-    init, onStatus, exportFile, importFile, makeBundle, Folder, GDrive, Disk, Native, Tg, join, providers, overallStatus, pendingWork, flushNow, settled, boardRule, setBoardRule, ruleFilters: { outgoing, incoming },
+    init, onStatus, exportFile, importFile, makeBundle, Folder, GDrive, Disk, Dropbox, Yandex, clouds, Native, Tg, join, openExternal, providers, overallStatus, pendingWork, flushNow, settled, boardRule, setBoardRule, ruleFilters: { outgoing, incoming },
     sync: (p, interactive = true) => runSync(p, { interactive }), addNew, wipe, ADD_NEW_HINT, POLICIES, setPolicy,
   };
 })();
