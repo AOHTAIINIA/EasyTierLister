@@ -115,10 +115,10 @@ $rsp.Add("/resource:`"$(Join-Path $sdk 'Microsoft.Web.WebView2.WinForms.dll')`",
 $rsp.Add("/resource:`"$(Join-Path $sdk 'WebView2Loader.dll')`",native/WebView2Loader.dll")
 $rsp.Add("/r:`"$(Join-Path $sdk 'Microsoft.Web.WebView2.Core.dll')`"")
 $rsp.Add("/r:`"$(Join-Path $sdk 'Microsoft.Web.WebView2.WinForms.dll')`"")
-$rsp.Add("/r:System.Windows.Forms.dll")
-$rsp.Add("/r:System.Drawing.dll")
-$rsp.Add("/r:`"$(Join-Path $fw 'System.Web.Extensions.dll')`"")
-$rsp.Add("/r:System.Security.dll")
+
+foreach ($lib in 'mscorlib', 'System', 'System.Core', 'System.Drawing', 'System.Windows.Forms', 'System.Web.Extensions', 'System.Security') {
+  $rsp.Add("/r:`"$(Join-Path $fw "$lib.dll")`"")
+}
 
 $gcfg = Join-Path $here 'google-client.json'
 if (Test-Path $gcfg) { $rsp.Add("/resource:`"$gcfg`",config/google-client.json"); Write-Host 'Google key: embedded in the exe' -ForegroundColor Cyan }
@@ -130,7 +130,7 @@ $rsp.Add("`"$(Join-Path $here 'Program.cs')`"")
 $rspFile = Join-Path $here 'build.rsp'
 [IO.File]::WriteAllLines($rspFile, $rsp, (New-Object System.Text.UTF8Encoding $false))
 
-& $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "@$rspFile"
+& $csc /noconfig /nostdlib+ /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "@$rspFile"
 if ($LASTEXITCODE -ne 0) { throw "Compilation failed ($LASTEXITCODE)" }
 Remove-Item $rspFile -Force
 
