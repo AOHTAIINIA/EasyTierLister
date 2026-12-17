@@ -188,7 +188,10 @@ pub async fn spotify(url: &str) -> Result<Value, String> {
     }
     let m = metas(&String::from_utf8_lossy(&f.body), 200);
     let get = |k: &str| m.get(k).cloned().unwrap_or_else(|| json!(""));
-    Ok(json!({ "status": 200, "title": get("og:title"), "description": get("og:description"), "image": get("og:image"), "date": get("music:release_date") }))
+    Ok(json!({
+        "status": 200, "title": get("og:title"), "description": get("og:description"), "image": get("og:image"),
+        "date": get("music:release_date"), "duration": get("music:duration"),
+    }))
 }
 
 fn names(v: Option<&Value>, field: Option<&str>) -> String {

@@ -92,6 +92,17 @@ const Store = (() => {
     return s;
   }
 
+  const LABEL_STYLES = ['soft', 'solid', 'line', 'gradient', 'outline', 'neon', 'pill', 'tag'];
+
+  function cleanSegments(x) {
+    if (!x || typeof x !== 'object' || !Array.isArray(x.scores) || !(x.step > 0) || !(x.dur > 0) || !x.scores.length) return undefined;
+    const pct = v => (Number.isFinite(v) ? U.clamp(Math.round(v), 0, 100) : null);
+    return {
+      v: 1, step: Math.min(+x.step, 36000), dur: Math.min(+x.dur, 36000), scheme: ['tiers', 'colors', 'numbers'].includes(x.scheme) ? x.scheme : 'tiers',
+      scores: x.scores.slice(0, 7200).map(pct), avg: pct(x.avg) || 0, at: Number.isFinite(x.at) ? x.at : 0,
+    };
+  }
+
   const COUNTERS = ['wins', 'losses', 'draws', 'battles', 'picks', 'cups'];
 
   function cleanItem(it) {
@@ -101,6 +112,7 @@ const Store = (() => {
     if (!U.validImgId(it.image)) it.image = null;
     if (it.imageUrl && !U.safeUrl(it.imageUrl)) it.imageUrl = null;
     if (!U.validDate(it.date)) it.date = '';
+    if (it.segments !== undefined) { it.segments = cleanSegments(it.segments); if (!it.segments) delete it.segments; }
     return it;
   }
 
@@ -271,7 +283,8 @@ const Store = (() => {
       const b = makeBoard(title, tpl, palette, labels.length ? labels : null);
       if (custom) {
         if (['always', 'hover', 'none'].includes(custom.captions)) b.captions = custom.captions;
-        if (['soft', 'solid', 'line'].includes(custom.labelStyle)) b.labelStyle = custom.labelStyle;
+        if (LABEL_STYLES.includes(custom.labelStyle)) b.labelStyle = custom.labelStyle;
+        if (custom.tierNames === false || custom.tierNames === 'off') b.tierNames = false;
         if (Number.isFinite(custom.cardSize)) b.cardSize = U.clamp(Math.round(custom.cardSize), 56, 180);
 
         if (Array.isArray(custom.colors)) custom.colors.forEach((c, i) => { if (b.tiers[i] && /^#[\da-f]{6}$/i.test(c)) b.tiers[i].color = c; });

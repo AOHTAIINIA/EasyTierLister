@@ -62,31 +62,36 @@ const Battle = (() => {
     return Math.random() < 0.5 ? [c.a, c.b] : [c.b, c.a];
   }
 
-  function buildScopes(b, scopeIds, scopeLabel) {
+  function buildScopes(b, custom, min = 2) {
     const all = Store.orderedIds(b);
     const scopes = [];
-    if (scopeIds && scopeIds.length >= 2) scopes.push({ label: scopeLabel || 'By filter', ids: scopeIds });
+    if (custom && custom.ids.length >= 1) scopes.push(custom);
     scopes.push({ label: 'Whole board', ids: all });
-    if (b.pool.length >= 2) scopes.push({ label: 'Unsorted|many', ids: b.pool.slice() });
-    b.tiers.forEach(t => { if (t.items.length >= 2) scopes.push({ label: 'Tier ' + t.label, ids: t.items.slice() }); });
+    if (b.pool.length >= min) scopes.push({ label: 'Unsorted|many', ids: b.pool.slice() });
+    b.tiers.forEach(t => { if (t.items.length >= min) scopes.push({ label: 'Tier ' + t.label, ids: t.items.slice() }); });
     const byTag = {};
     all.forEach(id => b.items[id].tags.forEach(t => { (byTag[t] = byTag[t] || []).push(id); }));
-    Object.entries(byTag).forEach(([tid, ids]) => { const t = Store.tag(tid); if (t && ids.length >= 2) scopes.push({ label: '#' + t.name, ids }); });
+    Object.entries(byTag).forEach(([tid, ids]) => { const t = Store.tag(tid); if (t && ids.length >= min) scopes.push({ label: '#' + t.name, ids }); });
     return scopes;
   }
 
-  function mount(container, { scopeIds, scopeLabel, onChange, onDone } = {}) {
+  function mount(container, { scopeIds, scopeLabel, onChange, onDone, startMode, segEnv } = {}) {
     const boardId = Store.board().id;
     const board = () => Store.board(boardId);
     if (changeAllowed(board())) changeHere.add(boardId);
-    const scopes = buildScopes(board(), scopeIds, scopeLabel);
+
+    const segOk = !Sync.Tg.available;
+    if (startMode && (startMode !== 'seg' || segOk)) lastMode = startMode;
+    if (lastMode === 'seg' && !segOk) lastMode = 'elo';
+    let custom = scopeIds && scopeIds.length ? { label: scopeLabel || 'By filter', ids: scopeIds } : null;
+    let scopes = buildScopes(board(), custom, lastMode === 'seg' ? 1 : 2);
     let scope = scopes[0];
     let pair = null, last = null;
     const history = [];
     let rounds = 0;
     let mode = lastMode;
     let voting = false;
-    const isChange = () => mode !== 'durak' && !!changeFor[mode] && changeHere.has(boardId);
+    const isChange = () => mode !== 'durak' && mode !== 'seg' && !!changeFor[mode] && changeHere.has(boardId);
 
     let K = null;
 
@@ -259,9 +264,61 @@ const Battle = (() => {
       next();
     }
 
-    const scopeSel = h('select', { class: 'input select', onChange: () => { scope = scopes[+scopeSel.value]; restart(); next(); } },
-      scopes.map((s, i) => h('option', { value: String(i) }, `${s.label} (${s.ids.length})`)));
-    const modeSeg = h('div', { class: 'segment small battle-modes' }, [['elo', 'Ranking'], ['king', 'King of the hill (places)'], ['tour', 'King of the hill (rounds)'], ['durak', 'Durak']].map(([v, label]) =>
+    const scopeSel = h('select', { class: 'input select', onChange: () => {
+      if (scopeSel.value === 'pick') { scopeSel.value = String(scopes.indexOf(scope)); pickList(); return; }
+      scope = scopes[+scopeSel.value];
+      scopeChanged();
+    } });
+    function drawScopes() {
+      scopeSel.innerHTML = '';
+      U.append(scopeSel, [scopes.map((x, i) => h('option', { value: String(i) }, `${x.label} (${x.ids.length})`)), h('option', { value: 'pick' }, 'Own list…')]);
+      scopeSel.value = String(Math.max(0, scopes.indexOf(scope)));
+    }
+
+    function rebuildScopes() {
+      const keep = scope && scope.label;
+      scopes = buildScopes(board(), custom, mode === 'seg' ? 1 : 2);
+      scope = scopes.find(x => x.label === keep) || scopes[0];
+      drawScopes();
+    }
+    function scopeChanged() {
+      if (mode === 'seg') { if (seg) seg.setIds(liveIds()); if (onChange) onChange(stats()); return; }
+      if (mode === 'durak') { if (durak) durak.setScope(liveIds()); if (onChange) onChange(stats()); return; }
+      restart(); next();
+    }
+
+    function pickList() {
+      const b = board();
+      const chosen = new Set(custom && custom.label === I18n.tr('Own list') ? custom.ids : []);
+      const list = h('div', { class: 'pick-list' });
+      const search = h('input', { class: 'input', placeholder: I18n.tr('Search by title'), onInput: () => draw() });
+      const count = h('span', { class: 'muted small' });
+      const zone = id => { const t = b.tiers.find(x => x.items.includes(id)); return t ? t.label : I18n.tr('Unsorted|many'); };
+      function draw() {
+        const q = U.norm(search.value || '');
+        list.innerHTML = '';
+        U.append(list, Store.orderedIds(b).filter(id => !q || U.norm(b.items[id].title || '').includes(q)).map(id =>
+          h('label', { class: 'show-row pick-row' }, h('input', { type: 'checkbox', checked: chosen.has(id), onChange: e => { if (e.target.checked) chosen.add(id); else chosen.delete(id); upd(); } }),
+            h('span', { class: 'pick-title', textContent: b.items[id].title || I18n.tr('Untitled') }), h('span', { class: 'muted small' }, zone(id)))));
+        upd();
+      }
+      const upd = () => { count.textContent = I18n.tr('Selected') + ': ' + chosen.size; okBtn.disabled = !chosen.size; };
+      const okBtn = h('button', { class: 'btn primary', onClick: () => {
+        custom = { label: I18n.tr('Own list'), ids: Store.orderedIds(b).filter(id => chosen.has(id)) };
+        m.close();
+        scopes = buildScopes(board(), custom, mode === 'seg' ? 1 : 2);
+        scope = scopes[0];
+        drawScopes();
+        scopeChanged();
+      } }, 'Done');
+      const m = UI.modal({ title: 'Own list', cls: 'pick-modal',
+        body: [h('p', { class: 'muted small' }, 'Tick the cards you want to go through.'), search, list],
+        footer: [count, h('div', { class: 'spacer' }),
+          h('button', { class: 'btn ghost', onClick: () => { Store.orderedIds(b).forEach(id => chosen.add(id)); draw(); } }, 'Select all'),
+          h('button', { class: 'btn ghost', onClick: () => { chosen.clear(); draw(); } }, 'Select none'), okBtn] });
+      draw();
+    }
+    const modeSeg = h('div', { class: 'segment small battle-modes' }, [['elo', 'Ranking'], ['king', 'King of the hill (places)'], ['tour', 'King of the hill (rounds)'], ['durak', 'Durak'], ...(segOk ? [['seg', 'Segment rating']] : [])].map(([v, label]) =>
       h('button', { class: v === mode ? 'on' : '', dataset: { mode: v }, onClick: async () => {
         if (mode === v) return;
         if (mode === 'durak' && Durak.online() && !(await Durak.confirmLeave())) return;
@@ -278,7 +335,7 @@ const Battle = (() => {
     function renderVariant() {
       const on = isChange();
       changeSeg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.change === String(on)));
-      changeBox.classList.toggle('hidden', mode === 'durak');
+      changeBox.classList.toggle('hidden', mode === 'durak' || mode === 'seg');
       planBtn.classList.toggle('hidden', !on);
 
       const b = board(), n = liveIds().length;
@@ -308,15 +365,22 @@ const Battle = (() => {
 
     let durak = null;
     const durakBox = h('div', { class: 'durak-wrap hidden' });
+    let seg = null;
+    const segBox = h('div', { class: 'seg-wrap hidden' });
     function applyMode() {
-      const dk = mode === 'durak';
-      [scopeField, progress, layout].forEach(el => el.classList.toggle('hidden', dk));
+      const dk = mode === 'durak', sg = mode === 'seg';
+      [progress, layout].forEach(el => el.classList.toggle('hidden', dk || sg));
       durakBox.classList.toggle('hidden', !dk);
+      segBox.classList.toggle('hidden', !sg);
+      rebuildScopes();
       renderVariant();
 
       const notify = () => { if (onChange) onChange(stats()); };
-      if (dk) { if (!durak) durak = Durak.mount(durakBox, { onState: notify }); notify(); }
-      else { if (durak) { durak.destroy(); durak = null; } restart(); next(); }
+      if (!dk && durak) { durak.destroy(); durak = null; }
+      if (!sg && seg) { seg.destroy(); seg = null; }
+      if (dk) { if (!durak) durak = Durak.mount(durakBox, { onState: notify, ids: liveIds() }); else durak.setScope(liveIds()); notify(); }
+      else if (sg) { if (!seg) seg = Seg.mount(segBox, { ids: liveIds(), env: segEnv || {}, onState: notify }); else seg.setIds(liveIds()); notify(); }
+      else { restart(); next(); }
     }
     const arena = h('div', { class: 'arena' });
     const keys = h('div', { class: 'battle-keys' });
@@ -326,7 +390,8 @@ const Battle = (() => {
     const scopeField = h('div', { class: 'field-inline' }, h('span', { class: 'muted' }, 'Contestants'), scopeSel);
     const layout = h('div', { class: 'battle-layout' }, h('div', { class: 'arena-wrap' }, arena, keys), side);
     container.innerHTML = '';
-    container.append(h('div', { class: 'battle-top' }, modeSeg, changeBox, scopeField, progress), layout, durakBox);
+    container.append(h('div', { class: 'battle-top' }, modeSeg, changeBox, scopeField, progress), layout, durakBox, segBox);
+    drawScopes();
 
     function openPlan() {
       const b = board(), n = liveIds().length;
@@ -384,6 +449,7 @@ const Battle = (() => {
 
     function stats() {
       if (mode === 'durak') return { game: true, durak };
+      if (mode === 'seg') return { seg: true, info: seg ? seg.info() : null };
       const b = board();
       const ids = liveIds();
       const n = ids.length;
@@ -513,6 +579,7 @@ const Battle = (() => {
 
     function onKey(e) {
       if (mode === 'durak') return durak ? durak.onKey(e) : false;
+      if (mode === 'seg') return seg ? seg.onKey(e) : false;
       if (U.isTyping(e.target)) return false;
       if (e.repeat && ['ArrowLeft', 'ArrowRight', 'ArrowUp', '1', '2', '='].includes(e.key)) return true;
       if (e.key === 'ArrowLeft' || e.key === '1') { vote(1); return true; }
@@ -702,11 +769,11 @@ const Battle = (() => {
     }
 
     renderVariant();
-    if (mode === 'durak') applyMode(); else { restart(); next(); }
+    if (mode === 'durak' || mode === 'seg') applyMode(); else { restart(); next(); }
 
     const refresh = () => {
       const b = board();
-      if (mode === 'durak' || voting || !b) return;
+      if (mode === 'durak' || mode === 'seg' || voting || !b) return;
       if (pair && pair.some(id => !b.items[id])) next();
 
       else if ((mode === 'tour' && R && R.groups.some(g => g.some(id => !b.items[id]))) || (mode === 'king' && K && K.places.some(id => !b.items[id]))) {
@@ -714,8 +781,8 @@ const Battle = (() => {
         pruneTour(); relayout(); render();
       }
     };
-    return { boardId, onKey, reset, distribute, stats, refresh, redraw: () => { if (mode !== 'durak') render(); },
-      destroy: () => { if (durak) durak.destroy(); container.innerHTML = ''; } };
+    return { boardId, onKey, reset, distribute, stats, refresh, redraw: () => { if (mode !== 'durak' && mode !== 'seg') render(); },
+      destroy: () => { if (durak) durak.destroy(); if (seg) seg.destroy(); container.innerHTML = ''; } };
   }
 
   return { mount, pickPair };

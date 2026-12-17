@@ -398,9 +398,15 @@ const Durak = (() => {
   const confirmLeave = () => UI.confirm('Leave the game? It will end for your opponent too.', { ok: 'Leave the game', danger: true });
   const normCode = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
-  function mount(container, { onState } = {}) {
+  function mount(container, { onState, ids = null } = {}) {
     const boardId = Store.board().id;
-    const board = () => Store.board(boardId);
+    let only = ids ? new Set(ids) : null;
+
+    const board = () => {
+      const b = Store.board(boardId);
+      if (!b || !only) return b;
+      return Object.assign({}, b, { tiers: b.tiers.map(t => Object.assign({}, t, { items: t.items.filter(id => only.has(id)) })), pool: b.pool.filter(id => only.has(id)) });
+    };
     let deck = null, game = null, target = null, busy = false, alive = true;
 
     let net = null;
@@ -1229,6 +1235,8 @@ const Durak = (() => {
       },
       deal: () => { if (game || net) return; const p = setupParams(check(board())); deal(true, p.size, p.strongest); },
       leave: () => { if (net) askLeave(); else reset(); },
+
+      setScope: list => { only = list ? new Set(list) : null; if (!game) render(); },
       destroy: () => {
         alive = false;
         timers.forEach(clearTimeout);

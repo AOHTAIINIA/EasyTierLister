@@ -812,7 +812,7 @@ const Sync = (() => {
   const clouds = [Dropbox, Yandex].filter(p => p.supported);
   const providers = (Native.available ? [Disk, GDrive] : Tg.available ? [GDrive] : [Folder, GDrive]).concat(clouds);
 
-  const LOOK_KEYS = ['bg', 'cover', 'coverPos', 'coverHeight', 'accent', 'captions', 'cardSize', 'labelWidth', 'labelStyle', 'hide', 'icon', 'iconImage', 'emoji'];
+  const LOOK_KEYS = ['bg', 'cover', 'coverPos', 'coverHeight', 'accent', 'captions', 'cardSize', 'labelWidth', 'labelStyle', 'tierNames', 'hide', 'icon', 'iconImage', 'emoji'];
   let boardRules = {};
   const boardRule = id => boardRules[id] || 'all';
   async function setBoardRule(id, v) {

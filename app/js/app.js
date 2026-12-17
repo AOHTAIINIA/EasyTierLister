@@ -4,7 +4,7 @@ const App = (() => {
   const { h, ic, G } = U;
   const $ = s => document.querySelector(s);
 
-  const APP_VERSION = '2.22';
+  const APP_VERSION = '2.26';
   const BOT_URL = 'https://t.me/EasyTierLister_bot';
   const RELEASES_URL = Privacy.REPO + '/releases/latest';
 
@@ -182,6 +182,7 @@ const App = (() => {
     main.style.setProperty('--label-w', (b.labelWidth || 96) + 'px');
     main.dataset.captions = b.captions || 'always';
     main.dataset.labels = b.labelStyle || 'solid';
+    main.dataset.names = b.tierNames === false ? 'off' : 'on';
     renderSidebar(s);
     renderBg(b);
     renderHeader(b);
@@ -224,7 +225,7 @@ const App = (() => {
     const changed = v !== view;
     view = v;
     if (v === 'battle') {
-      if (battleCtl && battleCtl.boardId === Store.board().id && sameScope(battleOpts, opts)) { battleCtl.refresh(); battleCtl.redraw(); }
+      if (battleCtl && battleCtl.boardId === Store.board().id && sameScope(battleOpts, opts) && !opts.startMode) { battleCtl.refresh(); battleCtl.redraw(); }
       else { battleOpts = opts; mountBattle(); }
     } else if (battleCtl && battleCtl.stats().game) { battleCtl.destroy(); battleCtl = null; }
     $('#board-scroll').scrollTo({ top: 0, behavior: motion() === 'full' ? 'smooth' : 'auto' });
@@ -243,13 +244,17 @@ const App = (() => {
     return viewSeg;
   }
 
-  function openBattle(scopeIds, scopeLabel) { setView('battle', scopeIds ? { scopeIds, scopeLabel } : {}); }
+  const segAvailable = () => !Sync.Tg.available;
+  function openSegments(ids, label) { openBattle(ids, label, 'seg'); }
+
+  function openBattle(scopeIds, scopeLabel, startMode) { setView('battle', scopeIds || startMode ? { scopeIds, scopeLabel, startMode } : {}); }
 
   function mountBattle() {
     if (battleCtl) battleCtl.destroy();
     battleCtl = Battle.mount($('#view-battle'), Object.assign({}, battleOpts, {
       onChange: () => renderActionBar(),
       onDone: () => setView('board'),
+      segEnv: { meta: url => fetchMeta(url) },
     }));
   }
 
@@ -259,6 +264,20 @@ const App = (() => {
     const battle = view === 'battle' && battleCtl;
     const st = battle ? battleCtl.stats() : null;
     const stat = (label, ...value) => h('div', { class: 'ab-stat' }, h('div', { class: 'ab-label' }, label), h('div', { class: 'ab-value' }, value));
+
+    if (battle && st.seg) {
+      const i = st.info || { saved: 0, pos: 0, total: 0 };
+      const sig = JSON.stringify(['seg', b.id, i]);
+      if (sigs.ab === sig) { updateViewSeg(); return; }
+      sigs.ab = sig;
+      bar.innerHTML = '';
+      const n = v => h('b', { class: 'ab-num', textContent: String(v) });
+      U.append(bar, [updateViewSeg(),
+        stat('Track', n(Math.min(i.pos + 1, i.total)), h('span', null, ' / ' + i.total)),
+        stat('Tracks saved', n(i.saved)),
+        h('div', { class: 'spacer' })]);
+      return;
+    }
 
     if (battle && st.game) {
       const d = st.durak ? st.durak.info() : null;
@@ -431,6 +450,19 @@ const App = (() => {
   }
 
   const touchOnly = () => matchMedia('(hover: none)').matches;
+
+  const LABEL_STYLES = [['soft', 'Soft'], ['solid', 'Solid color'], ['line', 'Color stripe'], ['gradient', 'Gradient'], ['outline', 'Outline'], ['neon', 'Neon'], ['pill', 'Pills'], ['tag', 'Tag']];
+
+  function labelStylePick(look) {
+    const box = h('div', { class: 'ls-pick' });
+    const draw = () => {
+      box.innerHTML = '';
+      U.append(box, LABEL_STYLES.map(([v, label]) => h('button', { class: 'ls-opt' + (look.labelStyle === v ? ' on' : ''), dataset: { labels: v }, title: label, onClick: () => { look.labelStyle = v; draw(); } },
+        h('span', { class: 'tier-label', style: { '--tc': '#ff7f7f', '--tfg': '#111111' } }, 'S'), h('span', { class: 'ls-name' }, label))));
+    };
+    draw();
+    return box;
+  }
   const BOARD_FIELDS = [['note', 'Description'], ['tags', 'Tags'], ['image', 'Images'], ['date', 'Dates'], ['links', 'Links']];
 
   const hidden = (b, k) => !!(b && b.hide && b.hide[k] === true);
@@ -564,6 +596,7 @@ const App = (() => {
       { icon: G.up, label: 'Up', disabled: Store.board().tiers[0] === t, onClick: () => Store.moveTier(t.id, -1) },
       { icon: G.down, label: 'Down', disabled: Store.board().tiers[Store.board().tiers.length - 1] === t, onClick: () => Store.moveTier(t.id, 1) },
       { icon: G.bolt, label: 'Battle within tier', disabled: t.items.length < 2, onClick: () => openBattle(t.items.slice(), 'Tier ' + t.label) },
+      segAvailable() ? { icon: G.play, label: 'Rate the tier by segments', disabled: !t.items.length, onClick: () => openSegments(t.items.slice(), 'Tier ' + t.label) } : null,
       { icon: G.sort, label: 'By year: oldest first', disabled: t.items.length < 2, onClick: () => Store.sortByDate(t.id, false) },
       { icon: G.sort, label: 'By year: newest first', disabled: t.items.length < 2, onClick: () => Store.sortByDate(t.id, true) },
       { icon: G.download, label: 'Move cards back to unsorted', disabled: !t.items.length, onClick: () => Store.clearTier(t.id) },
@@ -1565,6 +1598,8 @@ const App = (() => {
     const parts = (r.description || '').split(' · ').map(x => x.trim()).filter(Boolean);
     const year = /^\d{4}/.test(r.date || '') ? r.date.slice(0, 4) : (parts.find(x => /^\d{4}$/.test(x)) || '');
     const rec = { title: r.title || '', cover: r.image || '', date: Links.normDate(r.date) || year };
+    const sec = parseInt(r.duration, 10);
+    if (sec > 0) rec.duration = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
     const kind = parts.length >= 3 ? parts[parts.length - 2] : '';
     if (kind === 'Song' && parts.length >= 4) { rec.artist = parts[0]; rec.album = parts.slice(1, -2).join(' · '); }
     else if (/\/album\//.test(r.url || '') || /^Album$/i.test(parts[1] || '')) rec.artist = parts[0] || '';
@@ -1967,6 +2002,7 @@ const App = (() => {
         h('div', { class: 'im-right' },
           titleInp,
           h('label', { class: 'field-label' }, 'Place'), tierRow,
+          it.segments ? h('div', { class: 'im-seg' }, h('label', { class: 'field-label' }, 'Segment rating'), Seg.strip(it.segments), h('div', { class: 'muted small' }, Seg.summary(it.segments))) : null,
           field('date', h('label', { class: 'field-label' }, 'Date'), h('div', { class: 'row gap' }, dateInp, dateNote)),
           field('note', h('label', { class: 'field-label' }, 'Why this place? (Description)'), note),
           field('tags', h('label', { class: 'field-label' }, 'Tags'), tagsBox),
@@ -1975,6 +2011,7 @@ const App = (() => {
       footer: [
         h('button', { class: 'btn danger ghost', title: 'Delete', onClick: () => { m.close(); Store.deleteItems([id]); UI.toast('Card deleted', { action: { label: 'Undo', fn: () => Store.undo() } }); } }, ic(G.del), h('span', { class: 'lbl' }, ' Delete')),
         h('button', { class: 'btn ghost', title: 'Duplicate', onClick: () => { const nid = Store.duplicateItem(id); m.close(); if (nid) openItem(nid); } }, ic(G.copy), h('span', { class: 'lbl' }, ' Duplicate')),
+        segAvailable() ? h('button', { class: 'btn ghost', title: 'Rate the track by segments', onClick: () => { m.close(); openSegments([id], get().title || I18n.tr('Untitled')); } }, ic(G.play), h('span', { class: 'lbl' }, ' Segment rating')) : null,
 
         view === 'board' ? h('button', { class: 'btn ghost', title: 'Select this card and pick a few more', onClick: () => {
           m.close();
@@ -2170,7 +2207,8 @@ const App = (() => {
           range('Card size', 56, 180, 4, b.cardSize, v => Store.updateBoard({ cardSize: v }, 'csize'), v => v + ' px'),
           range('Tier label width', 60, 240, 5, b.labelWidth, v => Store.updateBoard({ labelWidth: v }, 'lw'), v => v + ' px'),
           sel('Card captions', [['always', 'Always'], ['hover', 'On hover'], ['none', 'Hide']], b.captions, v => Store.updateBoard({ captions: v })),
-          sel('Tier labels', [['soft', 'Soft'], ['solid', 'Solid color'], ['line', 'Color stripe']], b.labelStyle || 'soft', v => Store.updateBoard({ labelStyle: v })),
+          sel('Tier labels', LABEL_STYLES, b.labelStyle || 'soft', v => Store.updateBoard({ labelStyle: v })),
+          sel('Tier names', [['on', 'Show'], ['off', 'Color only']], b.tierNames === false ? 'off' : 'on', v => Store.updateBoard({ tierNames: v !== 'off' })),
           h('label', { class: 'range' }, h('span', null, 'Highlight for found cards'), h('input', { type: 'color', value: b.accent || '#8b7bff', onInput: e => Store.updateBoard({ accent: e.target.value }, 'accent') })),
           h('div', { class: 'field-label' }, 'Tier palette'),
           h('p', { class: 'muted small' }, 'Change one tier’s color in its “⋯” menu. Colors you like can be saved as your own palette.'),
@@ -2194,7 +2232,7 @@ const App = (() => {
     let tpl = 'classic', pal = 'classic';
     let tiers = null;
     let colors = null;
-    const look = { captions: 'always', labelStyle: 'solid', cardSize: 96, hide: {} };
+    const look = { captions: 'always', labelStyle: 'solid', tierNames: 'on', cardSize: 96, hide: {} };
     const palColors = () => (Store.palettes()[pal] || Store.palettes().classic).colors;
     const resetColors = () => { const pc = palColors(); colors = (tiers || []).map((_, i) => pc[i % pc.length]); };
     const title = h('input', { class: 'input', placeholder: 'e.g. Best songs of 2026', value: '' });
@@ -2240,7 +2278,8 @@ const App = (() => {
           return h('label', { class: 'show-row' }, cb, h('span', null, label));
         })),
         h('div', { class: 'field-label' }, 'Card captions'), seg([['always', 'Always'], ['hover', 'On hover'], ['none', 'Hide']], 'captions'),
-        h('div', { class: 'field-label' }, 'Tier labels'), seg([['soft', 'Soft'], ['solid', 'Solid color'], ['line', 'Color stripe']], 'labelStyle'),
+        h('div', { class: 'field-label' }, 'Tier labels'), labelStylePick(look),
+        h('div', { class: 'field-label' }, 'Tier names'), seg([['on', 'Show'], ['off', 'Color only']], 'tierNames'),
         range('Card size', 56, 180, 4, look.cardSize, v => { look.cardSize = v; }, v => v + ' px'));
     }
 
@@ -2960,7 +2999,7 @@ const App = (() => {
   async function exportPng(b) {
     UI.toast('Preparing image…', { timeout: 1500 });
     const W = 1600, pad = 24, gap = 6, cs = 120;
-    const lw = Math.max(110, Math.round((b.labelWidth || 110) * 1.2));
+    const lw = b.tierNames === false ? 40 : Math.max(110, Math.round((b.labelWidth || 110) * 1.2));
     const perRow = Math.max(1, Math.floor((W - pad * 2 - lw - gap) / (cs + gap)));
     const headH = b.subtitle ? 120 : 96;
     const rows = b.tiers.map(t => Math.max(1, Math.ceil(t.items.length / perRow)));
@@ -2993,7 +3032,7 @@ const App = (() => {
       g.fillStyle = t.textColor || inks[ti]; g.textAlign = 'center'; g.textBaseline = 'middle';
       let fs = 40; g.font = `700 ${fs}px system-ui, Segoe UI, sans-serif`;
       while (g.measureText(t.label).width > lw - 16 && fs > 12) { fs -= 2; g.font = `700 ${fs}px system-ui, Segoe UI, sans-serif`; }
-      g.fillText(t.label, pad + lw / 2, y + rh / 2);
+      if (b.tierNames !== false) g.fillText(t.label, pad + lw / 2, y + rh / 2);
       g.textAlign = 'left'; g.textBaseline = 'top';
       for (let i = 0; i < t.items.length; i++) {
         const it = b.items[t.items[i]];

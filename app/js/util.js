@@ -315,7 +315,7 @@ const U = (() => {
     up: '', down: '', pic: '', theme: '', undo: '', copy: '', download: '',
     upload: '', folder: '', check: '', star: '', starFill: '', menu: '', color: '',
     bolt: '', filter: '', merge: '', pane: '', paneOpen: '', trophy: '', list: '',
-    globe: '', pin: '', unpin: '', calendar: '', sort: '', eye: '', pin: '', unpin: '', calendar: '', sort: '', eye: '', pin: '', unpin: '', calendar: '', sort: '', eye: '', speed: '', info: '', person: '', restart: '', keyboard: '', lock: '', motion: '',
+    globe: '', pin: '', unpin: '', calendar: '', sort: '', eye: '', pin: '', unpin: '', calendar: '', sort: '', eye: '', pin: '', unpin: '', calendar: '', sort: '', eye: '', speed: '', info: '', person: '', restart: '', keyboard: '', lock: '', motion: '', play: '', pause: '',
   };
   const ic = (glyph, cls = '') => h('span', { class: 'ic' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true' }, glyph);
 
