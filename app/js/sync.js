@@ -812,7 +812,7 @@ const Sync = (() => {
   const clouds = [Dropbox, Yandex].filter(p => p.supported);
   const providers = (Native.available ? [Disk, GDrive] : Tg.available ? [GDrive] : [Folder, GDrive]).concat(clouds);
 
-  const LOOK_KEYS = ['bg', 'cover', 'coverPos', 'coverHeight', 'accent', 'captions', 'cardSize', 'labelWidth', 'labelStyle', 'hide', 'icon', 'iconImage', 'emoji'];
+  const LOOK_KEYS = ['bg', 'cover', 'coverPos', 'coverPosX', 'coverDim', 'coverHeight', 'accent', 'captions', 'cardSize', 'labelWidth', 'labelStyle', 'tierNames', 'gradColor', 'cardShape', 'hide', 'icon', 'iconImage', 'emoji'];
   let boardRules = {};
   const boardRule = id => boardRules[id] || 'all';
   async function setBoardRule(id, v) {
@@ -827,7 +827,12 @@ const Sync = (() => {
   const noRules = () => !Object.keys(boardRules).length;
   const byId = s => new Map(((s && s.boards) || []).map(b => [b.id, b]));
 
-  const withLook = (b, other) => (boardRule(b.id) === 'look' && other ? Object.assign({}, b, lookOf(other)) : b);
+  const withLook = (b, other) => {
+    if (boardRule(b.id) !== 'look' || !other) return b;
+    const o = Object.assign({}, b, lookOf(other));
+    LOOK_KEYS.forEach(k => { if (!(k in other)) delete o[k]; });
+    return o;
+  };
 
   function outgoing(local, remote) {
     if (noRules()) return local;

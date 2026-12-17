@@ -22,6 +22,10 @@ const Store = (() => {
     yesno: { name: 'Yes / Maybe / No', tiers: ['Yes', 'Maybe', 'No'] },
     feelings: { name: 'Feelings', tiers: ['Masterpiece', 'Love it', 'Okay', 'Meh', 'Miss'] },
     empty: { name: 'One tier', tiers: ['Tier 1'] },
+
+    mix: { name: 'Color mixing', mix: true,
+      tiers: ['Red', 'Orange', 'Yellow', 'Green', 'Light blue', 'Blue', 'Purple', 'Pink', 'Brown', 'Gray', 'Black', 'White'],
+      colors: ['#e53935', '#fb8c00', '#fdd835', '#43a047', '#29b6f6', '#1e40af', '#8e24aa', '#ec407a', '#8d5a2b', '#9e9e9e', '#1b1b1b', '#f5f5f5'] },
   };
 
   const TAG_COLORS = ['#ff6b6b', '#ffa94d', '#ffd43b', '#69db7c', '#38d9a9', '#4dabf7', '#748ffc', '#b197fc', '#f783ac', '#adb5bd'];
@@ -54,7 +58,7 @@ const Store = (() => {
 
   function makeBoard(title, tpl = 'classic', palette = 'classic', labels = null) {
     const t = TEMPLATES[tpl] || TEMPLATES.classic;
-    const pal = paletteColors(palette);
+    const pal = t.colors || paletteColors(palette);
     const now = Date.now();
     return {
       id: U.uid('b_'), title: title || I18n.t('New tier list'), subtitle: '', description: '', emoji: '', icon: 'star',
@@ -63,6 +67,7 @@ const Store = (() => {
       accent: '#6EDC9C', captions: 'always', cardSize: 96, labelWidth: 96, labelStyle: 'solid',
       tiers: (labels || t.tiers.map(I18n.t)).map((label, i) => makeTier(label, pal[i % pal.length])),
       pool: [], items: {}, createdAt: now, updatedAt: now,
+      ...(t.mix ? { mix: true } : {}),
     };
   }
 
@@ -92,6 +97,20 @@ const Store = (() => {
     return s;
   }
 
+  const LABEL_STYLES = ['soft', 'solid', 'line', 'gradient', 'outline', 'neon', 'pill', 'tag'];
+
+  function cleanSegments(x) {
+    if (!x || typeof x !== 'object' || !Array.isArray(x.scores) || !(x.step > 0) || !(x.dur > 0) || !x.scores.length) return undefined;
+    const pct = v => (Number.isFinite(v) ? U.clamp(Math.round(v), 0, 100) : null);
+    return {
+      v: 1, step: Math.min(+x.step, 36000), dur: Math.min(+x.dur, 36000), scheme: ['tiers', 'colors', 'numbers'].includes(x.scheme) ? x.scheme : 'tiers',
+      scores: x.scores.slice(0, 7200).map(pct), avg: pct(x.avg) || 0, at: Number.isFinite(x.at) ? x.at : 0,
+
+      ...(pct(x.whole) != null ? { whole: pct(x.whole), seg: pct(x.seg) != null ? pct(x.seg) : pct(x.avg) || 0 } : {}),
+      ...(U.HEX.test(x.mix || '') ? { mix: x.mix } : {}),
+    };
+  }
+
   const COUNTERS = ['wins', 'losses', 'draws', 'battles', 'picks', 'cups'];
 
   function cleanItem(it) {
@@ -101,6 +120,7 @@ const Store = (() => {
     if (!U.validImgId(it.image)) it.image = null;
     if (it.imageUrl && !U.safeUrl(it.imageUrl)) it.imageUrl = null;
     if (!U.validDate(it.date)) it.date = '';
+    if (it.segments !== undefined) { it.segments = cleanSegments(it.segments); if (!it.segments) delete it.segments; }
     return it;
   }
 
@@ -131,7 +151,7 @@ const Store = (() => {
       nb.items = nb.items || {};
       nb.pool = (nb.pool || []).filter(id => nb.items[id]);
       nb.tiers = (nb.tiers || []).map(t => Object.assign({ id: U.uid('t_'), label: '?', color: '#999', items: [] }, t));
-      nb.tiers.forEach(t => { t.items = t.items.filter(id => nb.items[id]); if (t.textColor != null && !U.HEX.test(t.textColor)) delete t.textColor; });
+      nb.tiers.forEach(t => { t.items = t.items.filter(id => nb.items[id]); if (t.textColor != null && !U.HEX.test(t.textColor)) delete t.textColor; if (t.grad != null && !U.HEX.test(t.grad)) delete t.grad; });
       for (const id in nb.items) nb.items[id] = cleanItem(makeItem(Object.assign({}, nb.items[id], { id })));
       nb.battlePlan = cleanPlan(nb.battlePlan, nb.tiers);
       nb.pinned = !!b.pinned;
@@ -139,6 +159,9 @@ const Store = (() => {
       if (!U.validImgId(nb.cover)) nb.cover = null;
       if (!U.validImgId(nb.iconImage)) nb.iconImage = null;
       if (!U.validImgId(nb.bg.image)) nb.bg.image = null;
+      cleanPics(nb);
+      if (nb.gradColor != null && !U.HEX.test(nb.gradColor)) delete nb.gradColor;
+      if (nb.mix != null && typeof nb.mix !== 'boolean') delete nb.mix;
 
       if (!U.HEX.test(nb.bg.colorLight || '')) nb.bg.colorLight = '';
 
@@ -265,17 +288,43 @@ const Store = (() => {
     return set;
   }
 
+  const num = (v, def, min, max) => (Number.isFinite(+v) && v !== null && v !== '' ? U.clamp(+v, min, max) : def);
+  function cleanPics(b) {
+    b.bg.posX = num(b.bg.posX, 50, 0, 100);
+    b.bg.posY = num(b.bg.posY, 50, 0, 100);
+    b.bg.zoom = num(b.bg.zoom, 1, 1, 3);
+    b.bg.dim = num(b.bg.dim, 0.6, 0, 0.95);
+    b.bg.blur = num(b.bg.blur, 0, 0, 30);
+    b.coverPos = num(b.coverPos, 50, 0, 100);
+    b.coverPosX = num(b.coverPosX, 50, 0, 100);
+    b.coverDim = num(b.coverDim, 0, 0, 0.9);
+    if (!['s', 'm', 'l'].includes(b.coverHeight)) b.coverHeight = 'm';
+  }
+
   function createBoard(title, tpl, palette, custom = null) {
     return update(s => {
       const labels = custom && Array.isArray(custom.tiers) ? custom.tiers.map(x => String(x).slice(0, 40)).filter(Boolean).slice(0, 20) : [];
       const b = makeBoard(title, tpl, palette, labels.length ? labels : null);
       if (custom) {
         if (['always', 'hover', 'none'].includes(custom.captions)) b.captions = custom.captions;
-        if (['soft', 'solid', 'line'].includes(custom.labelStyle)) b.labelStyle = custom.labelStyle;
+        if (LABEL_STYLES.includes(custom.labelStyle)) b.labelStyle = custom.labelStyle;
+        if (custom.tierNames === false || custom.tierNames === 'off') b.tierNames = false;
+        if (['rounded', 'circle', 'portrait', 'wide'].includes(custom.cardShape)) b.cardShape = custom.cardShape;
         if (Number.isFinite(custom.cardSize)) b.cardSize = U.clamp(Math.round(custom.cardSize), 56, 180);
 
         if (Array.isArray(custom.colors)) custom.colors.forEach((c, i) => { if (b.tiers[i] && /^#[\da-f]{6}$/i.test(c)) b.tiers[i].color = c; });
         b.hide = cleanHide(custom.hide);
+        if (Number.isFinite(custom.labelWidth)) b.labelWidth = U.clamp(Math.round(custom.labelWidth), 60, 240);
+        if (U.HEX.test(custom.gradColor || '')) b.gradColor = custom.gradColor;
+
+        if (U.validImgId(custom.cover)) b.cover = custom.cover;
+        ['coverPos', 'coverPosX', 'coverDim', 'coverHeight'].forEach(k => { if (custom[k] != null) b[k] = custom[k]; });
+        if (custom.bg && typeof custom.bg === 'object') {
+          const cb = custom.bg;
+          if (U.validImgId(cb.image)) b.bg.image = cb.image;
+          ['dim', 'blur', 'posX', 'posY', 'zoom'].forEach(k => { if (cb[k] != null) b.bg[k] = cb[k]; });
+        }
+        cleanPics(b);
       }
       s.boards.unshift(b);
       s.activeId = b.id;

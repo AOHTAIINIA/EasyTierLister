@@ -653,6 +653,12 @@ namespace TierListApp
                 }
                 case "spotifyMeta":
                     return LinkMeta.Spotify(Str(a, "url"));
+
+                case "mediaPlayPause":
+                    MediaKeys.PlayPause();
+                    return true;
+                case "openSpotify":
+                    return MediaKeys.OpenSpotify(Str(a, "uri"));
                 case "steamMeta":
                     return LinkMeta.Steam(Str(a, "id"));
                 case "pageMeta":
@@ -794,6 +800,7 @@ namespace TierListApp
             r["description"] = Meta(html, "og:description");
             r["image"] = Meta(html, "og:image");
             r["date"] = Meta(html, "music:release_date");
+            r["duration"] = Meta(html, "music:duration");
             return r;
         }
 
@@ -1457,6 +1464,31 @@ namespace TierListApp
                     return f.ShowDialog(owner) == DialogResult.OK ? f.SelectedPath : null;
                 }
             }
+        }
+    }
+
+    internal static class MediaKeys
+    {
+        [DllImport("user32.dll")]
+        private static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+        private const byte VK_MEDIA_PLAY_PAUSE = 0xB3;
+        private const uint KEYEVENTF_EXTENDEDKEY = 0x1, KEYEVENTF_KEYUP = 0x2;
+        private static readonly Regex TrackUri = new Regex(@"^spotify:track:[A-Za-z0-9]{10,40}\z");
+
+        public static void PlayPause()
+        {
+            keybd_event(VK_MEDIA_PLAY_PAUSE, 0, KEYEVENTF_EXTENDEDKEY, UIntPtr.Zero);
+            keybd_event(VK_MEDIA_PLAY_PAUSE, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, UIntPtr.Zero);
+        }
+
+        public static bool OpenSpotify(string uri)
+        {
+            if (uri == null || !TrackUri.IsMatch(uri)) return false;
+
+            try { using (var k = Microsoft.Win32.Registry.ClassesRoot.OpenSubKey(@"spotify\shell\open\command")) { if (k == null) return false; } }
+            catch (System.Security.SecurityException) { return false; }
+            try { Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true }); return true; }
+            catch (System.ComponentModel.Win32Exception) { return false; }
         }
     }
 }

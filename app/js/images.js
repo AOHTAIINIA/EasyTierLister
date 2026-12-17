@@ -16,8 +16,8 @@ const Img = (() => {
     });
   }
 
-  async function compress(blob, maxSize = 560, quality = 0.86) {
-    if (blob.type === 'image/gif' && blob.size < 4 * 1048576) return blob;
+  async function compress(blob, maxSize = 560, quality = 0.86, gifMax = 4) {
+    if (blob.type === 'image/gif' && blob.size < gifMax * 1048576) return blob;
     if (blob.type === 'image/svg+xml') return blob;
     let src, w, hgt, tmpUrl = null;
     try {
@@ -50,8 +50,8 @@ const Img = (() => {
     blobs.set(id, blob);
   }
 
-  async function save(blob, { maxSize = 560, quality = 0.86 } = {}) {
-    const out = await compress(blob, maxSize, quality);
+  async function save(blob, { maxSize = 560, quality = 0.86, gifMax = 4 } = {}) {
+    const out = await compress(blob, maxSize, quality, gifMax);
     const id = U.uid('img_');
     await DB.put('images', id, out);
     register(id, out);
