@@ -62,16 +62,17 @@ const Battle = (() => {
     return Math.random() < 0.5 ? [c.a, c.b] : [c.b, c.a];
   }
 
-  function buildScopes(b, custom, min = 2) {
+  function buildScopes(b, custom, min = 2, keep = null) {
     const all = Store.orderedIds(b);
     const scopes = [];
-    if (custom && custom.ids.length >= 1) scopes.push(custom);
-    scopes.push({ label: 'Whole board', ids: all });
-    if (b.pool.length >= min) scopes.push({ label: 'Unsorted|many', ids: b.pool.slice() });
-    b.tiers.forEach(t => { if (t.items.length >= min) scopes.push({ label: 'Tier ' + t.label, ids: t.items.slice() }); });
-    const byTag = {};
-    all.forEach(id => b.items[id].tags.forEach(t => { (byTag[t] = byTag[t] || []).push(id); }));
-    Object.entries(byTag).forEach(([tid, ids]) => { const t = Store.tag(tid); if (t && ids.length >= min) scopes.push({ label: '#' + t.name, ids }); });
+    const add = (key, label, get) => { const ids = get(b); if (ids.length >= min || key === 'custom' || key === keep) scopes.push({ key, label, get, ids }); };
+    if (custom && custom.ids.length) add('custom', custom.label, x => custom.ids.filter(id => x.items[id]));
+    scopes.push({ key: 'all', label: 'Whole board', get: x => Store.orderedIds(x), ids: all });
+    add('pool', 'Unsorted|many', x => x.pool.filter(id => x.items[id]));
+    b.tiers.forEach(t => add('tier:' + t.id, 'Tier ' + t.label, x => { const tt = x.tiers.find(y => y.id === t.id); return tt ? tt.items.filter(id => x.items[id]) : []; }));
+    const tags = new Set();
+    all.forEach(id => b.items[id].tags.forEach(t => tags.add(t)));
+    tags.forEach(tid => { const t = Store.tag(tid); if (t) add('tag:' + tid, '#' + t.name, x => Store.orderedIds(x).filter(id => x.items[id].tags.includes(tid))); });
     return scopes;
   }
 
@@ -98,7 +99,7 @@ const Battle = (() => {
     let R = null;
     let origin = null;
     const noDraw = () => mode === 'king' || mode === 'tour';
-    const liveIds = () => { const b = board(); return b ? scope.ids.filter(id => b.items[id]) : []; };
+    const liveIds = () => { const b = board(); return !b ? [] : mode === 'seg' ? scope.get(b) : scope.ids.filter(id => b.items[id]); };
     const byRating = ids => { const b = board(); return ids.filter(id => b.items[id]).sort((x, y) => b.items[y].rating - b.items[x].rating); };
 
     function placesDone(k, n) {
@@ -267,19 +268,30 @@ const Battle = (() => {
     const scopeSel = h('select', { class: 'input select', onChange: () => {
       if (scopeSel.value === 'pick') { scopeSel.value = String(scopes.indexOf(scope)); pickList(); return; }
       scope = scopes[+scopeSel.value];
+      scope.ids = scope.get(board());
       scopeChanged();
     } });
     function drawScopes() {
       scopeSel.innerHTML = '';
-      U.append(scopeSel, [scopes.map((x, i) => h('option', { value: String(i) }, `${x.label} (${x.ids.length})`)), h('option', { value: 'pick' }, 'Own list…')]);
+      const b = board();
+
+      U.append(scopeSel, [scopes.map((x, i) => h('option', { value: String(i) }, `${x.label} (${(mode === 'seg' && b ? x.get(b) : x.ids).length})`)), h('option', { value: 'pick' }, 'Own list…')]);
       scopeSel.value = String(Math.max(0, scopes.indexOf(scope)));
     }
 
     function rebuildScopes() {
-      const keep = scope && scope.label;
-      scopes = buildScopes(board(), custom, mode === 'seg' ? 1 : 2);
-      scope = scopes.find(x => x.label === keep) || scopes[0];
+      const keep = scope && scope.key;
+      scopes = buildScopes(board(), custom, mode === 'seg' ? 1 : 2, keep);
+      scope = scopes.find(x => x.key === keep) || scopes[0];
       drawScopes();
+    }
+    let scopeSig = '';
+    function syncScopes() {
+      const b = board();
+      const sig = JSON.stringify([scopes.map(x => [x.key, x.label, x.get(b).length]), b.tiers.map(t => t.id + t.label + ':' + t.items.length), Store.orderedIds(b).length]);
+      if (sig === scopeSig) return;
+      scopeSig = sig;
+      rebuildScopes();
     }
     function scopeChanged() {
       if (mode === 'seg') { if (seg) seg.setIds(liveIds()); if (onChange) onChange(stats()); return; }
@@ -773,6 +785,8 @@ const Battle = (() => {
 
     const refresh = () => {
       const b = board();
+
+      if (mode === 'seg' && seg && b) { seg.sync(liveIds()); syncScopes(); return; }
       if (mode === 'durak' || mode === 'seg' || voting || !b) return;
       if (pair && pair.some(id => !b.items[id])) next();
 
@@ -781,7 +795,9 @@ const Battle = (() => {
         pruneTour(); relayout(); render();
       }
     };
-    return { boardId, onKey, reset, distribute, stats, refresh, redraw: () => { if (mode !== 'durak' && mode !== 'seg') render(); },
+
+    const suspend = () => { if (seg) seg.suspend(); };
+    return { boardId, onKey, reset, distribute, stats, refresh, suspend, redraw: () => { if (mode !== 'durak' && mode !== 'seg') render(); },
       destroy: () => { if (durak) durak.destroy(); if (seg) seg.destroy(); container.innerHTML = ''; } };
   }
 

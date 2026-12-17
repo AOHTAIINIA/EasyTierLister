@@ -1484,6 +1484,9 @@ namespace TierListApp
         public static bool OpenSpotify(string uri)
         {
             if (uri == null || !TrackUri.IsMatch(uri)) return false;
+
+            try { using (var k = Microsoft.Win32.Registry.ClassesRoot.OpenSubKey(@"spotify\shell\open\command")) { if (k == null) return false; } }
+            catch (System.Security.SecurityException) { return false; }
             try { Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true }); return true; }
             catch (System.ComponentModel.Win32Exception) { return false; }
         }
