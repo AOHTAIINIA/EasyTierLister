@@ -265,6 +265,10 @@ const Seg = (() => {
     const B = () => Store.board(boardId);
 
     let stageAt = 0;
+
+    let relang = null;
+    const onLang = () => { if (relang) relang(); };
+    window.addEventListener('etl-lang', onLang);
     let queue = [], qi = 0, curId = null, saved = 0, stage = 'setup', run = null, track = null, waitKey = null, raf = 0, timers = [];
 
     const main = h('div', { class: 'seg-main' });
@@ -462,7 +466,8 @@ const Seg = (() => {
         : step === 'all' ? track.dur : Math.min(Math.max(0.5, +step), track.dur || Infinity));
 
       const playBtn = h('button', { class: 'seg-hero-play', title: I18n.tr('Start'), onClick: () => start() }, h('span', null, ic(G.play)));
-      const cover = h('div', { class: 'seg-hero-cover' });
+
+      const cover = h('div', { class: 'seg-hero-cover', dataset: { shape: b.cardShape || 'square' } });
       if (it.image || it.imageUrl) { const im = h('img', { alt: '' }); Img.attach(im, it.image, it.imageUrl); cover.appendChild(im); }
       else { cover.classList.add('empty'); cover.style.setProperty('--hue', U.hashHue(it.title || it.id)); cover.appendChild(h('div', { class: 'seg-hero-ph', textContent: initials(it.title) })); }
       cover.appendChild(playBtn);
@@ -600,6 +605,7 @@ const Seg = (() => {
       drawKeys();
       drawChips();
       update();
+      relang = () => { if (stage === 'setup') update(); };
       scrollList();
 
       if (!track.dur && track.url && env.meta) {
@@ -882,6 +888,7 @@ const Seg = (() => {
     const changing = () => !!(env.change && env.change());
     function result() {
       stage = 'result';
+      relang = () => { if (stage === 'result' && run) result(); };
       stageAt = performance.now();
       const r = run, b = B();
       if (!b) return;
@@ -1083,7 +1090,7 @@ const Seg = (() => {
     return {
       onKey, setIds, sync, suspend, changed, pending, resume,
       info: () => ({ saved, pos: Math.min(qi, queue.length), total: queue.length }),
-      destroy: () => { halt(); if (ro) ro.disconnect(); container.innerHTML = ''; },
+      destroy: () => { halt(); if (ro) ro.disconnect(); window.removeEventListener('etl-lang', onLang); container.innerHTML = ''; },
     };
   }
 

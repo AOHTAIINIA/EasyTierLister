@@ -117,6 +117,13 @@ const Store = (() => {
     };
   }
 
+  const frac = v => Number.isFinite(v) && v >= 0 && v <= 1;
+  const cropOf = it => {
+    const c = it && it.crop;
+    return !!(c && typeof c === 'object' && U.validImgId(it.imageFull) && it.image && c.of === it.image
+      && frac(c.x) && frac(c.y) && frac(c.w) && frac(c.h) && c.w > 0 && c.h > 0 && c.x + c.w <= 1.0001 && c.y + c.h <= 1.0001);
+  };
+
   const COUNTERS = ['wins', 'losses', 'draws', 'battles', 'picks', 'cups'];
 
   function cleanItem(it) {
@@ -125,6 +132,7 @@ const Store = (() => {
     COUNTERS.forEach(k => { it[k] = Number.isInteger(it[k]) && it[k] > 0 ? it[k] : 0; });
     if (!U.validImgId(it.image)) it.image = null;
     if (it.imageUrl && !U.safeUrl(it.imageUrl)) it.imageUrl = null;
+    if (!cropOf(it)) { delete it.imageFull; delete it.crop; }
     if (!U.validDate(it.date)) it.date = '';
     if (it.segments !== undefined) { it.segments = cleanSegments(it.segments); if (!it.segments) delete it.segments; }
     return it;
@@ -145,6 +153,7 @@ const Store = (() => {
   }
 
   const FONT_KEYS = ['font', 'fontHead'];
+  const SHAPES = ['square', 'rounded', 'circle', 'portrait', 'wide'];
   const cleanFont = v => {
     const n = typeof v === 'string' ? v.replace(/["\\\n\r;{}<>]/g, '').trim().slice(0, 100) : '';
     return ['base', 'sans', 'tall', 'cond'].includes(n) ? '' : n;
@@ -173,6 +182,7 @@ const Store = (() => {
       cleanPics(nb);
       if (nb.gradColor != null && !U.HEX.test(nb.gradColor)) delete nb.gradColor;
       if (nb.mix != null && typeof nb.mix !== 'boolean') delete nb.mix;
+      if (!SHAPES.includes(nb.imageShape)) delete nb.imageShape;
 
       FONT_KEYS.forEach(k => { const f = cleanFont(nb[k]); if (f) nb[k] = f; else delete nb[k]; });
 
@@ -298,7 +308,7 @@ const Store = (() => {
       set.add(b.cover);
       set.add(b.iconImage);
       if (b.bg) set.add(b.bg.image);
-      for (const id in b.items || {}) set.add(b.items[id].image);
+      for (const id in b.items || {}) { const it = b.items[id]; set.add(it.image); if (cropOf(it)) set.add(it.imageFull); }
     }
     for (const id of set) if (!U.validImgId(id)) set.delete(id);
     return set;
@@ -326,6 +336,7 @@ const Store = (() => {
         if (LABEL_STYLES.includes(custom.labelStyle)) b.labelStyle = custom.labelStyle;
         if (custom.tierNames === false || custom.tierNames === 'off') b.tierNames = false;
         if (['rounded', 'circle', 'portrait', 'wide'].includes(custom.cardShape)) b.cardShape = custom.cardShape;
+        if (SHAPES.includes(custom.imageShape)) b.imageShape = custom.imageShape;
         if (Number.isFinite(custom.cardSize)) b.cardSize = U.clamp(Math.round(custom.cardSize), 56, 180);
 
         if (Array.isArray(custom.colors)) custom.colors.forEach((c, i) => { if (b.tiers[i] && /^#[\da-f]{6}$/i.test(c)) b.tiers[i].color = c; });
@@ -945,7 +956,7 @@ const Store = (() => {
   function setSyncedSetting(k, v) { update(s => { s.settings[k] = v; s.settings[k + 'At'] = Date.now(); }, { board: false, undo: false, reason: 'settings' }); }
 
   return {
-    TIER_PALETTES, BG_KEYS, TEMPLATES, TAG_COLORS, cleanFont, deviceSettings,
+    TIER_PALETTES, BG_KEYS, TEMPLATES, TAG_COLORS, cleanFont, deviceSettings, cropOf,
     load, get, on, onSaved, update, undo, redo, replaceState, normalize, flush: () => save.flush() || writing, unsaved: () => save.pending() || !!writing,
     tierCounts, battlePlan, planZones, placesOf, applyBattleLayout,
     isStarter, dropStarters, hasRealBoards, addNewFrom,

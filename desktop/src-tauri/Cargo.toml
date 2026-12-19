@@ -1,6 +1,6 @@
 [package]
 name = "easytierlister"
-version = "2.49.0"
+version = "2.53.0"
 description = "EasyTierLister: tier lists for macOS and Linux"
 edition = "2021"
 license = "MIT"
