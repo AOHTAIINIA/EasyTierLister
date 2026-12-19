@@ -4,7 +4,7 @@ const App = (() => {
   const { h, ic, G } = U;
   const $ = s => document.querySelector(s);
 
-  const APP_VERSION = '2.49';
+  const APP_VERSION = '2.53';
   const BOT_URL = 'https://t.me/EasyTierLister_bot';
   const RELEASES_URL = Privacy.REPO + '/releases/latest';
 
@@ -488,6 +488,8 @@ const App = (() => {
   const LABEL_STYLES = [['soft', 'Soft'], ['solid', 'Solid color'], ['line', 'Color stripe'], ['gradient', 'Gradient'], ['outline', 'Outline'], ['neon', 'Neon'], ['pill', 'Pills'], ['tag', 'Tag']];
 
   const CARD_SHAPES = [['square', 'Square'], ['rounded', 'Rounded'], ['circle', 'Circle'], ['portrait', 'Poster'], ['wide', 'Wide']];
+
+  const IMAGE_SHAPES = [['', 'Like the cards'], ...CARD_SHAPES];
   function shapePick(look) {
     const box = h('div', { class: 'shape-pick' });
     const draw = () => {
@@ -968,7 +970,7 @@ const App = (() => {
     const badges = [];
     if (!offCard(b, 'links') && it.links.length) {
       const li = U.linkInfo(it.links[0].url);
-      badges.push(h('a', { class: 'bdg link', href: U.safeUrl(it.links[0].url), target: '_blank', rel: 'noopener noreferrer', draggable: 'false', title: li.service + ': ' + it.links[0].url, onClick: e => e.stopPropagation() }, ic(li.icon)));
+      badges.push(h('a', { class: 'bdg link', href: U.safeUrl(it.links[0].url), target: '_blank', rel: 'noopener noreferrer', draggable: 'false', title: I18n.tr(li.service) + ': ' + it.links[0].url, onClick: e => e.stopPropagation() }, ic(li.icon)));
     }
     if (badges.length) el.appendChild(h('div', { class: 'badges' }, badges));
     const tags = offCard(b, 'tags') ? [] : it.tags.map(id => Store.tag(id)).filter(Boolean);
@@ -1855,6 +1857,130 @@ const App = (() => {
     });
   }
 
+  const SHAPE_RATIO = { portrait: 1 / 1.4, wide: 1.6 };
+  async function openCrop(id, file, done) {
+    const it = Store.board().items[id];
+    if (!it) return;
+    const cropped = Store.cropOf(it);
+    let blob = file || null;
+    if (!blob) {
+      let src = cropped ? it.imageFull : it.image;
+
+      if (!src && it.imageUrl) { src = await Img.tryLocalize(it.imageUrl); if (src) Store.updateItem(id, { image: src, imageUrl: null }); }
+      blob = src ? await Img.getBlob(src) : null;
+    }
+    if (!blob) { UI.toast('This picture could not be cropped: add it as a file', { type: 'error' }); return; }
+    const url = URL.createObjectURL(blob);
+    let im;
+    try { im = await Img.load(url); } catch (e) { URL.revokeObjectURL(url); UI.toast('Could not process the image', { type: 'error' }); return; }
+    const W = im.naturalWidth, H = im.naturalHeight;
+    const cardRatio = SHAPE_RATIO[Store.board().cardShape] || 1;
+    let ratio = cardRatio;
+
+    const fit = rt => {
+      if (!rt) return { x: 0, y: 0, w: W, h: H };
+      const w = Math.min(W, H * rt), hh = w / rt;
+      return { x: (W - w) / 2, y: (H - hh) / 2, w, h: hh };
+    };
+    let r = cropped && !file ? { x: it.crop.x * W, y: it.crop.y * H, w: it.crop.w * W, h: it.crop.h * H } : fit(ratio);
+    if (cropped && !file && Math.abs(r.w / r.h - ratio) > 0.02) ratio = 0;
+    const MIN = Math.max(16, Math.min(W, H) * 0.04);
+
+    const pic = h('img', { class: 'crop-img', src: url, alt: '', draggable: 'false' });
+    const frame = h('div', { class: 'crop-frame' + (Store.board().cardShape === 'circle' ? ' circle' : '') },
+      ['nw', 'ne', 'sw', 'se'].map(c => h('i', { class: 'crop-h ' + c, dataset: { c } })));
+
+    const stage = h('div', { class: 'crop-stage' }, h('div', { class: 'crop-inner' }, pic, frame));
+    const size = h('span', { class: 'muted small crop-size' });
+    function paint() {
+      Object.assign(frame.style, { left: r.x / W * 100 + '%', top: r.y / H * 100 + '%', width: r.w / W * 100 + '%', height: r.h / H * 100 + '%' });
+      size.textContent = Math.round(r.w) + ' × ' + Math.round(r.h);
+    }
+    const clampMove = () => { r.x = U.clamp(r.x, 0, W - r.w); r.y = U.clamp(r.y, 0, H - r.h); };
+
+    function resize(w, hh, ax, ay, fx, fy) {
+      if (ratio) { hh = w / ratio; }
+
+      const maxW = fx < 0 ? ax : fx > 0 ? W - ax : Math.min(ax, W - ax) * 2;
+      const maxH = fy < 0 ? ay : fy > 0 ? H - ay : Math.min(ay, H - ay) * 2;
+      w = U.clamp(w, MIN, maxW); hh = U.clamp(hh, MIN, maxH);
+      if (ratio) { if (w / hh > ratio) w = hh * ratio; else hh = w / ratio; }
+      r = { w, h: hh, x: fx < 0 ? ax - w : fx > 0 ? ax : ax - w / 2, y: fy < 0 ? ay - hh : fy > 0 ? ay : ay - hh / 2 };
+      clampMove();
+    }
+    const scale = () => W / pic.getBoundingClientRect().width;
+    frame.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      frame.setPointerCapture(e.pointerId);
+      const k = scale(), r0 = Object.assign({}, r), x0 = e.clientX, y0 = e.clientY;
+      const c = e.target.dataset.c;
+
+      const fx = c ? (c[1] === 'w' ? -1 : 1) : 0, fy = c ? (c[0] === 'n' ? -1 : 1) : 0;
+      const ax = fx < 0 ? r0.x + r0.w : r0.x, ay = fy < 0 ? r0.y + r0.h : r0.y;
+      const move = ev => {
+        const dx = (ev.clientX - x0) * k, dy = (ev.clientY - y0) * k;
+        if (!c) { r = Object.assign({}, r0, { x: r0.x + dx, y: r0.y + dy }); clampMove(); }
+        else {
+          const w = r0.w + dx * fx, hh = r0.h + dy * fy;
+
+          resize(ratio && Math.abs(dy * fy) * ratio > Math.abs(dx * fx) ? hh * ratio : w, hh, ax, ay, fx, fy);
+        }
+        paint();
+      };
+      const up = () => { frame.removeEventListener('pointermove', move); frame.removeEventListener('pointerup', up); frame.removeEventListener('pointercancel', up); };
+      frame.addEventListener('pointermove', move); frame.addEventListener('pointerup', up); frame.addEventListener('pointercancel', up);
+    });
+    stage.addEventListener('wheel', e => {
+      e.preventDefault();
+      const f = e.deltaY > 0 ? 1.08 : 1 / 1.08;
+      resize(r.w * f, r.h * f, r.x + r.w / 2, r.y + r.h / 2, 0, 0);
+      paint();
+    }, { passive: false });
+
+    const shapePick = segControl([['card', 'Like the cards'], ['free', 'Free']], ratio ? 'card' : 'free', v => {
+      ratio = v === 'card' ? cardRatio : 0;
+      if (ratio) resize(Math.min(r.w, r.h * ratio), r.h, r.x + r.w / 2, r.y + r.h / 2, 0, 0);
+      paint();
+    });
+    const isGif = blob.type === 'image/gif';
+    async function apply() {
+      okBtn.disabled = true;
+      try {
+        const c = document.createElement('canvas');
+        const k = Math.min(1, 1200 / Math.max(r.w, r.h));
+        c.width = Math.max(1, Math.round(r.w * k)); c.height = Math.max(1, Math.round(r.h * k));
+        const g = c.getContext('2d');
+        g.imageSmoothingQuality = 'high';
+        g.drawImage(im, r.x, r.y, r.w, r.h, 0, 0, c.width, c.height);
+        const out = await new Promise(res => c.toBlob(res, 'image/png'));
+        const cur = Store.board().items[id];
+
+        const full = file ? await Img.save(file, { maxSize: 1600 }) : (Store.cropOf(cur) ? cur.imageFull : cur.image);
+        const img = await Img.save(out);
+        Store.updateItem(id, { image: img, imageUrl: null, imageFull: full, crop: { x: r.x / W, y: r.y / H, w: r.w / W, h: r.h / H, of: img } });
+        m.close();
+        if (done) done();
+      } catch (e) { okBtn.disabled = false; UI.toast('Could not process the image', { type: 'error' }); }
+    }
+    const okBtn = h('button', { class: 'btn primary', onClick: apply }, 'Apply');
+    const m = UI.modal({
+      title: 'Crop the picture', cls: 'crop-modal', wide: true, onClose: () => URL.revokeObjectURL(url),
+      body: [
+        h('div', { class: 'row gap crop-bar' }, shapePick,
+          h('button', { class: 'btn small ghost', onClick: () => { r = fit(ratio); paint(); } }, 'Whole picture'), h('div', { class: 'spacer' }), size),
+        stage,
+        h('p', { class: 'muted small' }, 'Drag the frame to pick a part of the picture. The corners and the mouse wheel change its size.'),
+        isGif ? h('p', { class: 'muted small' }, 'After cropping, a GIF no longer moves.') : null,
+      ],
+      footer: [
+        cropped && !file ? h('button', { class: 'btn ghost', onClick: () => { Store.updateItem(id, { image: it.imageFull, imageFull: null, crop: null }); m.close(); if (done) done(); } }, 'Uncrop') : null,
+        h('div', { class: 'spacer' }),
+        h('button', { class: 'btn', onClick: () => m.close() }, 'Cancel'), okBtn],
+    });
+    paint();
+  }
+
   function openItem(id) {
     const b = Store.board();
     if (!b.items[id]) return;
@@ -1863,7 +1989,10 @@ const App = (() => {
     const get = () => Store.board().items[id];
     const it = get();
 
-    const imgBox = h('div', { class: 'im-image', tabindex: '0', title: 'Click and press Ctrl+V, or drop an image' });
+    const imgBox = h('div', { class: 'im-image', tabindex: '0', title: 'Click and press Ctrl+V, or drop an image', dataset: { shape: b.imageShape || b.cardShape || 'square' } });
+
+    let fresh = null;
+    const cropBtn = h('button', { class: 'btn small', onClick: () => { const cur = get(); openCrop(id, fresh && cur && fresh.img === cur.image ? fresh.file : null, renderImg); } }, 'Crop…');
     const previewDots = h('div', { class: 'tag-dots im-dots' });
     function renderDots() {
       const cur = get();
@@ -1873,13 +2002,15 @@ const App = (() => {
     function renderImg() {
       imgBox.innerHTML = '';
       const cur = get();
-      if (cur && (cur.image || cur.imageUrl)) { const img = h('img', { alt: '' }); Img.attach(img, cur.image, cur.imageUrl); imgBox.appendChild(img); }
+      const has = !!(cur && (cur.image || cur.imageUrl));
+      cropBtn.classList.toggle('hidden', !has);
+      if (has) { const img = h('img', { alt: '' }); Img.attach(img, cur.image, cur.imageUrl); imgBox.appendChild(img); }
       else imgBox.appendChild(h('div', { class: 'im-ph' }, h('div', { class: 'big' }, ic(G.pic)), h('div', null, h('b', null, 'Ctrl+V'), ': paste an image'), h('div', { class: 'muted small' }, 'or drop a file here')));
       renderDots();
       imgBox.appendChild(previewDots);
     }
     async function setImageFile(file) {
-      try { const imgId = await Img.save(file); Store.updateItem(id, { image: imgId, imageUrl: null }); renderImg(); }
+      try { const imgId = await Img.save(file); fresh = { file, img: imgId }; Store.updateItem(id, { image: imgId, imageUrl: null }); renderImg(); }
       catch (e) { UI.toast('Could not process the image', { type: 'error' }); }
     }
     imgBox.addEventListener('dragover', e => { e.preventDefault(); e.stopPropagation(); imgBox.classList.add('over'); });
@@ -2067,6 +2198,7 @@ const App = (() => {
           h('div', { class: 'row gap' },
             h('button', { class: 'btn small', onClick: async () => { const [f] = await U.pickFiles('image/*', false); if (f) setImageFile(f); } }, 'File…'),
             h('button', { class: 'btn small', onClick: async () => { const u = await UI.prompt('Image address (https://…)', '', { title: 'Image from URL' }); if (u && U.isUrl(u.trim())) { Store.updateItem(id, await imageFromRemote(u.trim())); renderImg(); } } }, 'From URL…'),
+            cropBtn,
             h('button', { class: 'btn small ghost', onClick: () => { Store.updateItem(id, { image: null, imageUrl: null }); renderImg(); } }, 'Remove')),
           stats),
         h('div', { class: 'im-right' },
@@ -2290,6 +2422,7 @@ const App = (() => {
           range('Tier label width', 60, 240, 5, b.labelWidth, v => Store.updateBoard({ labelWidth: v }, 'lw'), v => v + ' px'),
           sel('Card captions', [['always', 'Always'], ['hover', 'On hover'], ['none', 'Hide']], b.captions, v => Store.updateBoard({ captions: v })),
           sel('Card shape', CARD_SHAPES, b.cardShape || 'square', v => Store.updateBoard({ cardShape: v })),
+          sel('Picture in the card window', IMAGE_SHAPES, b.imageShape || '', v => Store.updateBoard({ imageShape: v || null })),
           sel('Tier labels', LABEL_STYLES, b.labelStyle || 'soft', v => { Store.updateBoard({ labelStyle: v }); gradRow.classList.toggle('hidden', v !== 'gradient'); }),
           gradRow,
           sel('Tier names', [['on', 'Show'], ['off', 'Color only']], b.tierNames === false ? 'off' : 'on', v => Store.updateBoard({ tierNames: v !== 'off' })),
@@ -2428,6 +2561,8 @@ const App = (() => {
         gradBox,
         range('Tier label width', 60, 240, 5, look.labelWidth, v => { look.labelWidth = v; }, v => v + ' px'),
         h('div', { class: 'field-label' }, 'Card shape'), shapePick(look),
+        h('div', { class: 'field-label' }, 'Picture in the card window'),
+        h('select', { class: 'input select', onChange: e => { look.imageShape = e.target.value; } }, IMAGE_SHAPES.map(([v, l]) => h('option', { value: v, selected: (look.imageShape || '') === v }, l))),
         range('Card size', 56, 180, 4, look.cardSize, v => { look.cardSize = v; }, v => v + ' px'),
         boardFonts(key => ({ get: () => look[key], set: v => { look[key] = v; } }), true));
     }
@@ -3664,8 +3799,11 @@ const App = (() => {
       else if (opts().notify && Date.now() - checkedAt > 10 * 60 * 1000) check(false);
     }
 
+    let checking = null;
     async function checkNow() {
-      const r = await check(true);
+      if (checking) return;
+      checking = check(true);
+      const r = await checking.finally(() => { checking = null; });
       if (!r) UI.toast('Could not check for updates');
       else if (!newer(r.version, APP_VERSION)) UI.toast('You have the latest version');
     }

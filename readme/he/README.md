@@ -1,0 +1,54 @@
+<p align="center"><img src="../../docs/logo.png" width="120" alt="EasyTierLister"></p>
+<h1 align="center">EasyTierLister</h1>
+<p align="center">רשימות דירוג ל-Windows, ל-macOS, ל-Linux ולטלגרם</p>
+<p align="center"><a href="../../README.md">English</a> · <a href="../../readme/ru/README.md">Русский</a> · <a href="../../readme/uk/README.md">Українська</a> · <a href="../../readme/kk/README.md">Қазақша</a> · <a href="../../readme/pl/README.md">Polski</a> · <a href="../../readme/de/README.md">Deutsch</a> · <a href="../../readme/cs/README.md">Čeština</a> · <a href="../../readme/sr/README.md">Српски</a> · <a href="../../readme/et/README.md">Eesti</a> · <a href="../../readme/es/README.md">Español</a> · <a href="../../readme/zh/README.md">中文</a> · <a href="../../readme/ja/README.md">日本語</a> · <a href="../../readme/ko/README.md">한국어</a> · <a href="../../readme/ar/README.md">العربية</a> · <a href="../../readme/tr/README.md">Türkçe</a> · עברית</p>
+
+<p align="center"><img src="../../docs/screenshots/board.png" alt="EasyTierLister"></p>
+
+<div dir="rtl">
+
+EasyTierLister היא אפליקציה לרשימות דירוג: שירים, סרטים, משחקים וכל דבר אחר. הגרסה ל-Windows היא קובץ אחד, `EasyTierLister.exe`, ולא צריך להתקין כלום.
+
+- **Windows:** הורידו את `EasyTierLister.exe` מ-[Releases](https://github.com/AOHTAIINIA/EasyTierLister/releases/latest). נדרש Windows 10 או 11.
+- **macOS ו-Linux:** באותו דף [Releases](https://github.com/AOHTAIINIA/EasyTierLister/releases/latest): קובץ `.dmg` ל-macOS (Intel ו-Apple Silicon), ו-`.AppImage` או `.deb` ל-Linux.
+- **טלגרם:** [@EasyTierLister_bot](https://t.me/EasyTierLister_bot) היא אותה אפליקציה בתוך טלגרם.
+- **סנכרון:** התחברו לאותו Google Drive, Dropbox או Yandex Disk בכל המכשירים, ורשימות הדירוג יהיו זהות בכל מקום.
+- **עדכונים:** האפליקציה למחשב מודיעה כשיוצאת גרסה חדשה ויכולה להתקין אותה בעצמה.
+
+**שפות:** English, Русский, Українська, Қазақша, Polski, Deutsch, Čeština, Српски, Eesti, Español, 中文, 日本語, 한국어, العربية, Türkçe, עברית. האפליקציה משתמשת בשפת המערכת, ואם היא לא ברשימה, באנגלית.
+
+## מה יש בה
+
+- לוחות ללא הגבלה עם תבניות דרגים ופלטות צבעים. אפשר להצמיד לוחות ולסדר אותם בגרירה.
+- Ctrl+V מדביק תמונה, קישורים או רשימת שמות. אפשר לגרור כרטיסים ודרגים שלמים, ולחיצה ימנית על כרטיס, דרג או לוח פותחת את התפריט שלו.
+- בחרו כרטיסים בלחיצה, עם Ctrl או Shift (ובטלפון בכפתור „בחירת כמה”), ואז העבירו, תייגו, העתיקו או מחקו את כולם בבת אחת.
+- לכל כרטיס יש תיאור, תגיות, קישורים, תמונה ותאריך. לקישורים של YouTube, Spotify, Steam, SoundCloud ו-Vimeo השם והעטיפה מתמלאים בעצמם. את התמונה אפשר לחתוך לצורת הכרטיסים.
+- קישור הופך לכרטיס כמו שאתם רוצים: השם והתיאור נבנים מבלוקים (שם, אמן, אלבום, שנה ועוד), כמו ב-Scratch.
+- לכל לוח צורת כרטיסים משלו (ריבוע, מעוגל, עיגול, פוסטר, רחב), ובחירה מה מוצג בכרטיסים: על הכרטיס, רק בפנים או כלום.
+- כל גופן שמותקן במחשב, לכל הלוחות יחד או לכל לוח בנפרד. ערכות כהה, בהירה ו-EDA.
+- מסנן חכם: `#תגית`, `tier:S,A`, `has:link`, `rating>1100`, `year>2000`, `"ביטוי"`, `-מילה`, `A | B`, עם חיפוש בכל הלוחות בבת אחת.
+- קרבות: דירוג Elo, „מלך הגבעה” (לפי מקומות או כטורניר נוק-אאוט), דירוג שירים לפי קטעים, ומשחק הקלפים „דורק” נגד בוט או חבר עם חפיסה מהרשימה שלכם. אחרי הקרב אפשר לחלק את הכרטיסים לדרגים.
+- מיזוג לוחות, ייצוא ל-PNG ול-JSON, וסנכרון דרך Google Drive, Dropbox, Yandex Disk או כל תיקייה.
+
+**פרטיות.** בלי פרסומות ובלי סטטיסטיקה. הרשימות נשארות במכשיר שלכם, ואחרי התחברות גם בתיקייה `EasyTierLister` ב-Google Drive שלכם; האפליקציה רואה רק קבצים שיצרה בעצמה. עם Dropbox או Yandex Disk הן נשמרות רק בתיקיית האפליקציה בענן. הגדרות ← „מחיקת כל הנתונים” מוחק הכול. בדורק עם חבר, המהלכים והקלפים עוברים דרך שרת הבוט רק כל עוד החדר פתוח. בטלגרם שרת הבוט מביא נתונים מ-Spotify ומ-Steam ושולח לשירות רק את הקישור. המדיניות המלאה באפליקציה: הגדרות ← פרטיות.
+
+**לבנות בעצמכם.** הריצו `powershell -ExecutionPolicy Bypass -File launcher\build.ps1`. צריך רק Windows, ו-WebView2 SDK יורד מ-nuget.org בבנייה הראשונה. כדי שההתחברות עם Google תעבוד בגרסה שלכם, שימו את קובץ ה-JSON של לקוח OAuth מסוג „Desktop app” ב-`launcher\google-client.json` ואל תפרסמו אותו. האפליקציה ל-macOS ול-Linux נמצאת ב-`desktop/` בענף [`tauri`](https://github.com/AOHTAIINIA/EasyTierLister/tree/tauri), ו-GitHub Actions בונה אותה עם Tauri.
+
+</div>
+
+| | |
+| --- | --- |
+| <img src="../../docs/screenshots/card.png" alt="כרטיס"> | <img src="../../docs/screenshots/battle.png" alt="קרב"> |
+| <img src="../../docs/screenshots/light.png" alt="ערכה בהירה"> | <img src="../../docs/screenshots/board.png" alt="לוח"> |
+
+<div dir="rtl">
+
+## חתימת קוד ואבטחה
+
+הגרסאות נבנות ב-GitHub Actions מקוד המקור הזה, ו-GitHub CodeQL בודק כל שינוי. קובץ ה-exe עוד לא חתום, ולכן Windows SmartScreen עשוי להציג „Windows הגן על המחשב שלך”: לחצו „מידע נוסף” ואז „הפעל בכל זאת”. כדי לבדוק את הקובץ, השוו את ה-SHA-256 שלו לשורה האחרונה בהערות הגרסה (PowerShell: `Get-FileHash EasyTierLister.exe`). עוד: [מדיניות החתימה](../../CODE_SIGNING_POLICY.md), [אבטחה](../../SECURITY.md).
+
+## רישיון
+
+MIT, ראו [LICENSE](../../LICENSE). הסמלים מחוץ ל-Windows: [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) של Microsoft, רישיון MIT.
+
+</div>

@@ -613,6 +613,29 @@ body.is-dragging .card:hover { transform: none; }
 }
 .im-image:focus, .im-image.over { border: 1px solid var(--line-3); }
 .im-image img { width: 100%; height: 100%; object-fit: contain; background: #0b0b0c; }
+
+.im-image[data-shape="rounded"] { border-radius: 18px; }
+.im-image[data-shape="circle"] { border-radius: 50%; }
+.im-image[data-shape="portrait"] { aspect-ratio: 1 / 1.4; }
+.im-image[data-shape="wide"] { aspect-ratio: 1.6; }
+.im-image img { object-fit: cover; }
+.im-left > .row { flex-wrap: wrap; }
+
+.crop-modal .modal-body { display: flex; flex-direction: column; gap: 12px; }
+.crop-bar { align-items: center; flex-wrap: wrap; }
+.crop-size { font-variant-numeric: tabular-nums; }
+.crop-stage { align-self: center; max-width: 100%; padding: 12px; overflow: hidden; border-radius: 6px; background: #0b0b0c; touch-action: none; user-select: none; }
+.crop-inner { position: relative; }
+.crop-img { display: block; max-width: 100%; max-height: min(60vh, 620px); pointer-events: none; }
+.crop-frame { position: absolute; box-sizing: border-box; border: 2px solid #fff; cursor: move; touch-action: none;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, .58); outline: 1px solid rgba(0, 0, 0, .5); }
+
+.crop-frame.circle::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 1px dashed rgba(255, 255, 255, .8); pointer-events: none; }
+.crop-h { position: absolute; width: 16px; height: 16px; background: #fff; border: 2px solid #111; border-radius: 3px; }
+.crop-h.nw { left: -9px; top: -9px; cursor: nwse-resize; }
+.crop-h.ne { right: -9px; top: -9px; cursor: nesw-resize; }
+.crop-h.sw { left: -9px; bottom: -9px; cursor: nesw-resize; }
+.crop-h.se { right: -9px; bottom: -9px; cursor: nwse-resize; }
 .im-dots { top: 10px; left: 10px; gap: 4px; pointer-events: none; }
 .im-dots i { width: 12px; height: 12px; }
 .im-ph { text-align: center; color: var(--faint); padding: 14px; display: flex; flex-direction: column; gap: 4px; }
@@ -1421,7 +1444,7 @@ button.kbd:hover { color: var(--text); border-color: var(--muted); }
 .seg-title.big { font-size: 28px; line-height: 1.15; }
 
 .seg-hero { display: flex; gap: 18px; align-items: center; }
-.seg-hero-cover { position: relative; width: 124px; height: 124px; flex: none; border-radius: 14px; overflow: hidden; background: var(--surface-2); box-shadow: 0 14px 34px rgba(0, 0, 0, .35); }
+.seg-hero-cover { position: relative; height: 124px; aspect-ratio: 1; flex: none; border-radius: 14px; overflow: hidden; background: var(--surface-2); box-shadow: 0 14px 34px rgba(0, 0, 0, .35); }
 .seg-hero-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .seg-hero-ph { width: 100%; height: 100%; display: grid; place-items: center; color: var(--muted); font-size: 48px; }
 .seg-hero-play { position: absolute; inset: 0; display: grid; place-items: center; border: none; background: rgba(0, 0, 0, .22); cursor: pointer; transition: background .15s; }
@@ -1565,7 +1588,7 @@ body[data-shape="circle"] .card-ghost .tag-dots { left: 50%; top: 9%; transform:
   .seg-graph { height: 170px; }
   .seg-disc { width: 120px; height: 120px; }
   .seg-clock { font-size: 44px; }
-  .seg-hero-cover { width: 130px; height: 130px; }
+  .seg-hero-cover { height: 130px; }
 }
 
 .nb-tier-btns { display: flex; gap: 8px; }
@@ -1608,6 +1631,10 @@ body[data-shape="circle"] .card-ghost .tag-dots { left: 50%; top: 9%; transform:
 .seg-weight.off { visibility: hidden; }
 .seg-main .seg-foot { margin: 0; }
 
+.seg-hero-cover[data-shape="square"] { border-radius: 6px; }
+.seg-hero-cover[data-shape="circle"] { border-radius: 50%; }
+.seg-hero-cover[data-shape="portrait"] { aspect-ratio: 1 / 1.4; }
+.seg-hero-cover[data-shape="wide"] { aspect-ratio: 1.6; }
 .seg-hero-cover.empty { background: linear-gradient(135deg, hsl(var(--hue) 55% 44%), hsl(calc(var(--hue) + 40) 50% 20%)); }
 .seg-hero-cover.empty .seg-hero-ph { color: rgba(255, 255, 255, .92); font-family: var(--display); font-weight: 700; font-size: 38px; letter-spacing: .02em; }
 .seg-hero-cover.empty .seg-hero-play { background: rgba(0, 0, 0, .12); }
@@ -1730,7 +1757,7 @@ body[data-shape="circle"] .card-ghost .tag-dots { left: 50%; top: 9%; transform:
 
 @media (max-height: 699.98px) {
   .seg-disc { width: 104px; height: 104px; }
-  .seg-hero-cover { width: 110px; height: 110px; }
+  .seg-hero-cover { height: 110px; }
   .seg-tiers-arrow { height: 40px; }
   .seg-score-tier { height: 44px; line-height: 44px; font-size: 24px; }
 }
