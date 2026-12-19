@@ -144,6 +144,11 @@ const Store = (() => {
     return { counts, rest: p.rest === 'pool' || tiers.some(t => t.id === p.rest) ? p.rest : null };
   }
 
+  const FONT_KEYS = ['font', 'fontHead'];
+  const cleanFont = v => {
+    const n = typeof v === 'string' ? v.replace(/["\\\n\r;{}<>]/g, '').trim().slice(0, 100) : '';
+    return ['base', 'sans', 'tall', 'cond'].includes(n) ? '' : n;
+  };
   function normalize(s) {
     const d = defaultState();
     s = Object.assign({}, { v: 1, tags: [], savedFilters: [], settings: d.settings }, s);
@@ -168,6 +173,8 @@ const Store = (() => {
       cleanPics(nb);
       if (nb.gradColor != null && !U.HEX.test(nb.gradColor)) delete nb.gradColor;
       if (nb.mix != null && typeof nb.mix !== 'boolean') delete nb.mix;
+
+      FONT_KEYS.forEach(k => { const f = cleanFont(nb[k]); if (f) nb[k] = f; else delete nb[k]; });
 
       if (!U.HEX.test(nb.bg.colorLight || '')) nb.bg.colorLight = '';
 
@@ -325,6 +332,7 @@ const Store = (() => {
         b.hide = cleanHide(custom.hide);
         if (Number.isFinite(custom.labelWidth)) b.labelWidth = U.clamp(Math.round(custom.labelWidth), 60, 240);
         if (U.HEX.test(custom.gradColor || '')) b.gradColor = custom.gradColor;
+        FONT_KEYS.forEach(k => { const f = cleanFont(custom[k]); if (f) b[k] = f; });
 
         if (U.validImgId(custom.cover)) b.cover = custom.cover;
         ['coverPos', 'coverPosX', 'coverDim', 'coverHeight'].forEach(k => { if (custom[k] != null) b[k] = custom[k]; });
@@ -928,12 +936,16 @@ const Store = (() => {
 
   function saveFilter(name, q) { update(s => { s.savedFilters.push({ id: U.uid('f_'), name, q }); }, { board: false }); }
   function deleteFilter(id) { update(s => { s.savedFilters = s.savedFilters.filter(f => f.id !== id); }, { board: false }); }
+
+  const DEVICE_SETTINGS = ['font', 'fontHead', 'fontScope', 'updNotify', 'updAuto'];
+
+  const deviceSettings = s => { const o = {}; DEVICE_SETTINGS.forEach(k => { o[k] = s.settings ? s.settings[k] : undefined; }); return o; };
   function setSetting(k, v) { state.settings[k] = v; emit('settings'); save(); }
 
   function setSyncedSetting(k, v) { update(s => { s.settings[k] = v; s.settings[k + 'At'] = Date.now(); }, { board: false, undo: false, reason: 'settings' }); }
 
   return {
-    TIER_PALETTES, BG_KEYS, TEMPLATES, TAG_COLORS,
+    TIER_PALETTES, BG_KEYS, TEMPLATES, TAG_COLORS, cleanFont, deviceSettings,
     load, get, on, onSaved, update, undo, redo, replaceState, normalize, flush: () => save.flush() || writing, unsaved: () => save.pending() || !!writing,
     tierCounts, battlePlan, planZones, placesOf, applyBattleLayout,
     isStarter, dropStarters, hasRealBoards, addNewFrom,

@@ -21,6 +21,7 @@
   --primary-bg: #EDEDE6;
   --primary-fg: #121614;
   --green: #8FD6A8;
+  --blue: #8DBBD8;
   --warn: #E0A040;
   --danger: #E00A1F;
   --green-soft: rgba(143, 214, 168, .1);
@@ -53,7 +54,7 @@
 :root[data-theme="crt"] .overlay { background: rgba(6, 8, 7, .72); backdrop-filter: none; -webkit-backdrop-filter: none; }
 :root[data-theme="crt"] .menu, :root[data-theme="crt"] .toast, :root[data-theme="crt"] .sel-bar { box-shadow: 0 0 0 1px var(--line-2); }
 
-:root[data-theme="crt"] :is(.btn, .input, .select, .segment, .segment button, .tier, .tier-label, .tier-items, .modal, .menu, .menu-item, .toast, .chip-btn, .set-card, .seg-main, .seg-side, .seg-dock, .seg-cell, .seg-graph, .seg-score, .seg-res-card, .seg-rate, .kbd, #pool-wrap, #toolbar, .cover-card, .seg-li, .seg-nudges) { border-radius: 3px; }
+:root[data-theme="crt"] :is(#update-banner, .btn, .input, .select, .segment, .segment button, .tier, .tier-label, .tier-items, .modal, .menu, .menu-item, .toast, .chip-btn, .set-card, .seg-main, .seg-side, .seg-dock, .seg-cell, .seg-graph, .seg-score, .seg-res-card, .seg-rate, .kbd, #pool-wrap, #toolbar, .cover-card, .seg-li, .seg-nudges) { border-radius: 3px; }
 :root[data-theme="crt"] #main:not([data-shape="circle"]):not([data-shape="rounded"]) :is(.card, .skeleton) { border-radius: 2px; }
 
 :root[data-theme="crt"] .board-title { font-family: var(--crt-tall); font-weight: 700; letter-spacing: .01em; }

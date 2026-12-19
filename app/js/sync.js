@@ -812,7 +812,7 @@ const Sync = (() => {
   const clouds = [Dropbox, Yandex].filter(p => p.supported);
   const providers = (Native.available ? [Disk, GDrive] : Tg.available ? [GDrive] : [Folder, GDrive]).concat(clouds);
 
-  const LOOK_KEYS = ['bg', 'cover', 'coverPos', 'coverPosX', 'coverDim', 'coverHeight', 'accent', 'captions', 'cardSize', 'labelWidth', 'labelStyle', 'tierNames', 'gradColor', 'cardShape', 'hide', 'icon', 'iconImage', 'emoji'];
+  const LOOK_KEYS = ['bg', 'cover', 'coverPos', 'coverPosX', 'coverDim', 'coverHeight', 'accent', 'captions', 'cardSize', 'labelWidth', 'labelStyle', 'tierNames', 'gradColor', 'cardShape', 'hide', 'icon', 'iconImage', 'emoji', 'font', 'fontHead'];
   let boardRules = {};
   const boardRule = id => boardRules[id] || 'all';
   async function setBoardRule(id, v) {
@@ -907,7 +907,9 @@ const Sync = (() => {
   }
 
   async function pull(p, remote) {
-    const mine = incoming(remote, Store.get());
+
+    const local = Store.get();
+    const mine = Object.assign({}, incoming(remote, local), { settings: Object.assign({}, remote.settings, Store.deviceSettings(local)) });
     await fetchImages(p, mine);
     Store.replaceState(Store.dropStarters(JSON.parse(JSON.stringify(mine))), { keepStamp: true });
     await setBase(p, remote.updatedAt);

@@ -98,23 +98,34 @@ const Fonts = (() => {
     if (root.style.getPropertyValue(v) === value) return;
     if (value) root.style.setProperty(v, value); else root.style.removeProperty(v);
   }
+
+  const built = new Map();
+  const remember = (key, slot, name) => {
+    const p = built.get(key) || build(slot, name);
+    built.delete(key); built.set(key, p);
+    if (built.size > 8) built.delete(built.keys().next().value);
+    return p;
+  };
   function apply(slot, name) {
     const st = slots[slot];
-    if (st.name === name) return;
+    if (st.name === name) return Promise.resolve();
     st.name = name;
     const job = ++st.job;
     const old = st.set;
     const drop = () => { if (old) old.list.forEach(f => document.fonts.delete(f)); };
 
     document.documentElement.toggleAttribute('data-own-' + slot, !!name);
-    if (!name) { st.set = null; drop(); setVar(slot, ''); return; }
+    if (!name) { st.set = null; drop(); setVar(slot, ''); return Promise.resolve(); }
     setVar(slot, q(name) + ', var(' + VARS[slot].base + ')');
-    build(slot, name).then(set => {
-      if (job !== st.job) { if (set) set.list.forEach(f => document.fonts.delete(f)); return; }
-      drop();
-      st.set = set;
+
+    return remember(slot + '|' + name, slot, name).then(set => {
+      if (job !== st.job) return;
+      if (set !== st.set) {
+        drop();
+        st.set = set;
+        if (set) set.list.forEach(f => document.fonts.add(f));
+      }
       if (!set) return;
-      set.list.forEach(f => document.fonts.add(f));
 
       setVar(slot, q(set.family) + ', var(' + VARS[slot].base + ')');
     });
