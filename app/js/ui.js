@@ -151,7 +151,8 @@ const UI = (() => {
 
   function toast(msg, { action, timeout = 3500, type = '' } = {}) {
     const root = document.getElementById('toast-root');
-    const key = type + '|' + I18n.tr(msg);
+
+    const key = type + '|' + (typeof msg === 'string' ? I18n.tr(msg) : (msg && msg.textContent) || '');
     const same = !action && [...root.children].find(x => x.__key === key && !x.__gone);
     const hide = el => { clearTimeout(el.__timer); el.__timer = setTimeout(() => { el.__gone = true; el.classList.remove('show'); setTimeout(() => el.remove(), 300); }, action ? Math.max(timeout, 6000) : timeout); };
     if (same) { hide(same); return; }

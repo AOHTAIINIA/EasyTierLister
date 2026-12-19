@@ -4,7 +4,7 @@ const App = (() => {
   const { h, ic, G } = U;
   const $ = s => document.querySelector(s);
 
-  const APP_VERSION = '2.49';
+  const APP_VERSION = '2.53';
   const BOT_URL = 'https://t.me/EasyTierLister_bot';
   const RELEASES_URL = Privacy.REPO + '/releases/latest';
 
@@ -970,7 +970,7 @@ const App = (() => {
     const badges = [];
     if (!offCard(b, 'links') && it.links.length) {
       const li = U.linkInfo(it.links[0].url);
-      badges.push(h('a', { class: 'bdg link', href: U.safeUrl(it.links[0].url), target: '_blank', rel: 'noopener noreferrer', draggable: 'false', title: li.service + ': ' + it.links[0].url, onClick: e => e.stopPropagation() }, ic(li.icon)));
+      badges.push(h('a', { class: 'bdg link', href: U.safeUrl(it.links[0].url), target: '_blank', rel: 'noopener noreferrer', draggable: 'false', title: I18n.tr(li.service) + ': ' + it.links[0].url, onClick: e => e.stopPropagation() }, ic(li.icon)));
     }
     if (badges.length) el.appendChild(h('div', { class: 'badges' }, badges));
     const tags = offCard(b, 'tags') ? [] : it.tags.map(id => Store.tag(id)).filter(Boolean);

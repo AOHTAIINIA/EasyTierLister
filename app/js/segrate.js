@@ -267,7 +267,8 @@ const Seg = (() => {
     let stageAt = 0;
 
     let relang = null;
-    const onLang = () => { if (relang) relang(); };
+
+    const onLang = () => { search.placeholder = I18n.tr('Search by title'); drawList(); markList(); if (relang) relang(); };
     window.addEventListener('etl-lang', onLang);
     let queue = [], qi = 0, curId = null, saved = 0, stage = 'setup', run = null, track = null, waitKey = null, raf = 0, timers = [];
 
@@ -605,7 +606,8 @@ const Seg = (() => {
       drawKeys();
       drawChips();
       update();
-      relang = () => { if (stage === 'setup') update(); };
+
+      relang = () => { if (stage === 'setup') setup(); };
       scrollList();
 
       if (!track.dur && track.url && env.meta) {
@@ -644,6 +646,8 @@ const Seg = (() => {
       return Object.assign({}, o, { bs, ks: keysFor(bs.length), t0: 0, offset: 0, pausedAt: null, cur: 0, target: null, projTi: -2, mix: isMix(b) }, extra);
     }
     function begin(o) {
+
+      relang = () => { if (stage === 'run' && run && run.el) markCols(); };
       stage = 'run';
       stopLoop();
       waitKey = null;
