@@ -16,7 +16,9 @@ const Battle = (() => {
 
   const changeAllowed = b => changeHere.has(b.id) || !b.tiers.some(t => t.items.length);
 
-  async function changeOnThisBoard(b, mode) {
+  let segCarry = null;
+
+  async function changeOnThisBoard(b, mode, take) {
     if (changeAllowed(b)) { changeHere.add(b.id); return true; }
     const c = await UI.choose('The game will move cards between tiers. Play in a copy of the board so the current layout stays safe?', [
       { label: 'Play in a copy', value: 'copy', hint: 'A copy of the board is made, this one stays as it is' },
@@ -25,7 +27,10 @@ const Battle = (() => {
     if (c === 'here') { changeHere.add(b.id); return true; }
     if (c === 'copy') {
       lastMode = mode; changeFor[mode] = true; saveChange();
-      const id = Store.duplicateBoard(b.id);
+      const carry = take ? take() : null, itemMap = {};
+      const id = Store.duplicateBoard(b.id, itemMap);
+
+      if (carry && itemMap[carry.id]) segCarry = Object.assign({}, carry, { id: itemMap[carry.id], board: id });
       changeHere.add(id);
       UI.toast('A copy of the board was made, playing there');
     }
@@ -92,7 +97,7 @@ const Battle = (() => {
     let rounds = 0;
     let mode = lastMode;
     let voting = false;
-    const isChange = () => mode !== 'durak' && mode !== 'seg' && !!changeFor[mode] && changeHere.has(boardId);
+    const isChange = () => mode !== 'durak' && !!changeFor[mode] && changeHere.has(boardId);
 
     let K = null;
 
@@ -347,8 +352,11 @@ const Battle = (() => {
     function renderVariant() {
       const on = isChange();
       changeSeg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.change === String(on)));
-      changeBox.classList.toggle('hidden', mode === 'durak' || mode === 'seg');
-      planBtn.classList.toggle('hidden', !on);
+
+      changeBox.classList.toggle('blank', mode === 'durak');
+
+      planBtn.classList.toggle('hidden', !on || mode === 'seg');
+      showBtn.classList.toggle('hidden', mode === 'seg');
 
       const b = board(), n = liveIds().length;
       if (!b || !on) return;
@@ -361,9 +369,10 @@ const Battle = (() => {
     }
     async function setChange(v) {
       if (isChange() === v) return;
-      if (v && !(await changeOnThisBoard(board(), mode))) return;
+      if (v && !(await changeOnThisBoard(board(), mode, () => (mode === 'seg' && seg ? seg.pending() : null)))) return;
       changeFor[mode] = v; saveChange();
       renderVariant();
+      if (mode === 'seg') { if (seg) seg.changed(); return; }
       if (v) resume(); else render();
     }
 
@@ -391,7 +400,16 @@ const Battle = (() => {
       if (!dk && durak) { durak.destroy(); durak = null; }
       if (!sg && seg) { seg.destroy(); seg = null; }
       if (dk) { if (!durak) durak = Durak.mount(durakBox, { onState: notify, ids: liveIds() }); else durak.setScope(liveIds()); notify(); }
-      else if (sg) { if (!seg) seg = Seg.mount(segBox, { ids: liveIds(), env: segEnv || {}, onState: notify }); else seg.setIds(liveIds()); notify(); }
+      else if (sg) {
+        if (!seg) {
+          seg = Seg.mount(segBox, { ids: liveIds(), env: Object.assign({}, segEnv, { change: isChange }), onState: notify });
+
+          const b = board();
+          if (segCarry && b && segCarry.board === b.id) seg.resume(segCarry);
+          segCarry = null;
+        } else seg.setIds(liveIds());
+        notify();
+      }
       else { restart(); next(); }
     }
     const arena = h('div', { class: 'arena' });
@@ -402,7 +420,8 @@ const Battle = (() => {
     const scopeField = h('div', { class: 'field-inline' }, h('span', { class: 'muted' }, 'Contestants'), scopeSel);
     const layout = h('div', { class: 'battle-layout' }, h('div', { class: 'arena-wrap' }, arena, keys), side);
     container.innerHTML = '';
-    container.append(h('div', { class: 'battle-top' }, modeSeg, changeBox, scopeField, progress), layout, durakBox, segBox);
+
+    container.append(h('div', { class: 'battle-top' }, h('div', { class: 'battle-row' }, modeSeg, scopeField), h('div', { class: 'battle-row battle-row2' }, changeBox, progress)), layout, durakBox, segBox);
     drawScopes();
 
     function openPlan() {

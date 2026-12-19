@@ -25,6 +25,9 @@ namespace TierListApp
         public static string WebDir;
         public static string DataDir;
         public static string ShotPath;
+        static readonly Stopwatch Boot = Stopwatch.StartNew();
+        public static string BootLog = "";
+        public static void Mark(string name) { if (ShotPath != null) BootLog += name + "=" + Boot.ElapsedMilliseconds + " "; }
         public static string ScriptPath;
         public static int ShotDelay = 2500;
         public static string ShotLang;
@@ -101,9 +104,12 @@ namespace TierListApp
 
             WebDir = Path.Combine(ShotPath != null ? Path.Combine(DataDir, "_web") : Root, "web");
             string binDir = Path.Combine(ShotPath != null ? DataDir : Root, "bin");
+            Mark("start");
             ExtractResources(WebDir, binDir);
+            Mark("extract");
             SetDllDirectory(binDir);
 
+            Updater.Cleanup();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(MainForm.Create());
@@ -324,7 +330,9 @@ namespace TierListApp
                     {
                         Microsoft.Web.WebView2.Core.CoreWebView2Environment env =
                             await Microsoft.Web.WebView2.Core.CoreWebView2Environment.CreateAsync(null, Program.DataDir, opts);
+                        Program.Mark("env");
                         await web.EnsureCoreWebView2Async(env);
+                        Program.Mark("core");
                         last = null;
                         break;
                     }
@@ -360,9 +368,12 @@ namespace TierListApp
 
             try { await core.Profile.ClearBrowsingDataAsync(Microsoft.Web.WebView2.Core.CoreWebView2BrowsingDataKinds.DiskCache); }
             catch (Exception) { }
+            Program.Mark("cache");
             core.SetVirtualHostNameToFolderMapping(Program.Host, Program.WebDir,
                 Microsoft.Web.WebView2.Core.CoreWebView2HostResourceAccessKind.Allow);
             core.Settings.IsStatusBarEnabled = false;
+
+            try { core.Settings.IsReputationCheckingRequired = false; } catch (Exception) {  }
             core.Settings.AreDevToolsEnabled = true;
             core.Settings.IsZoomControlEnabled = false;
 
@@ -438,6 +449,7 @@ namespace TierListApp
         {
             if (shotDone) return;
             shotDone = true;
+            Program.Mark("loaded");
             Microsoft.Web.WebView2.Core.CoreWebView2 core = web.CoreWebView2;
             StringBuilder log = new StringBuilder();
             try
@@ -458,6 +470,8 @@ namespace TierListApp
                 await Task.Delay(Program.ShotDelay);
                 log.AppendLine("ERRORS: " + await core.ExecuteScriptAsync("JSON.stringify(window.__errors || [])"));
                 log.AppendLine("READY: " + await core.ExecuteScriptAsync("!!window.__ready"));
+                log.AppendLine("BOOT: " + Program.BootLog);
+                log.AppendLine("MARKS: " + await core.ExecuteScriptAsync("performance.getEntriesByType('mark').map(m => m.name + '=' + Math.round(m.startTime)).join(' ')"));
                 using (FileStream fs = File.Create(Program.ShotPath))
                 {
                     await core.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Png, fs);
@@ -480,7 +494,7 @@ namespace TierListApp
             return a.TryGetValue(key, out v) && v is bool && (bool)v;
         }
 
-        private static string Str(Dictionary<string, object> a, string key)
+        internal static string Str(Dictionary<string, object> a, string key)
         {
             object v;
             return a.TryGetValue(key, out v) && v != null ? v.ToString() : null;
@@ -638,6 +652,12 @@ namespace TierListApp
                 case "restart":
                     Program.Restart();
                     return true;
+                case "updateCheck":
+                    return Task.Run(() => Updater.Check());
+                case "updateDownload":
+                    { string ver = Str(a, "version"); return Task.Run(() => Updater.Download(ver)); }
+                case "updateInstall":
+                    return Updater.Install();
                 case "setZoom":
                 {
                     object v;
@@ -659,6 +679,10 @@ namespace TierListApp
                     return true;
                 case "openSpotify":
                     return MediaKeys.OpenSpotify(Str(a, "uri"));
+
+                case "listFonts":
+
+                    return Task.Run<object>(() => FontList.All());
                 case "steamMeta":
                     return LinkMeta.Steam(Str(a, "id"));
                 case "pageMeta":
@@ -767,6 +791,245 @@ namespace TierListApp
             add("icloud", "iCloud Drive", Path.Combine(home, "iCloudDrive"));
             add("mailru", "Mail.ru Cloud", Path.Combine(home, "Облако Mail.Ru"));
             return list;
+        }
+    }
+
+    static class Updater
+    {
+        const string Repo = "AOHTAIINIA/EasyTierLister";
+        const string Api = "https://api.github.com/repos/" + Repo + "/releases/";
+        const string Page = "https://github.com/" + Repo + "/releases/tag/";
+        const string Dl = "https://github.com/" + Repo + "/releases/download/";
+        const string Asset = "EasyTierLister.exe";
+        const long MaxSize = 60L * 1024 * 1024;
+        static readonly Regex Tag = new Regex(@"^\d{1,3}\.\d{1,3}$");
+        static readonly Regex NotesHash = new Regex(@"SHA-256:\s*([0-9A-Fa-f]{64})");
+        static string verified, verifiedHash;
+
+        static bool Allowed() { return Program.ShotPath == null || Environment.GetEnvironmentVariable("ETL_UPDATE_TEST") == "1"; }
+        static bool Flag(Dictionary<string, object> d, string k) { object v; return d.TryGetValue(k, out v) && true.Equals(v); }
+        static string Hex(byte[] b) { return BitConverter.ToString(b).Replace("-", ""); }
+        static Dictionary<string, object> Ok() { var d = new Dictionary<string, object>(); d["ok"] = true; return d; }
+        static Dictionary<string, object> Fail(string why) { var d = new Dictionary<string, object>(); d["ok"] = false; d["error"] = why; return d; }
+
+        static async Task<HttpWebResponse> Get(string url, int ms)
+        {
+            var req = (HttpWebRequest)WebRequest.Create(url);
+            req.UserAgent = "EasyTierLister";
+            req.Accept = url.StartsWith(Api) ? "application/vnd.github+json" : "application/octet-stream";
+            req.MaximumAutomaticRedirections = 5;
+            req.ReadWriteTimeout = 30000;
+            Task<WebResponse> t = req.GetResponseAsync();
+            if (await Task.WhenAny(t, Task.Delay(ms)) != t) { req.Abort(); throw new TimeoutException(); }
+            return (HttpWebResponse)await t;
+        }
+
+        static async Task<int> Read(Stream st, byte[] buf, HttpWebResponse resp)
+        {
+            Task<int> t = st.ReadAsync(buf, 0, buf.Length);
+            if (await Task.WhenAny(t, Task.Delay(30000)) != t)
+            {
+                resp.Close();
+                var ignore = t.ContinueWith(x => { var e = x.Exception; });
+                throw new TimeoutException();
+            }
+            return await t;
+        }
+        static async Task<Dictionary<string, object>> Release(string which)
+        {
+            using (HttpWebResponse resp = await Get(Api + which, 15000))
+            using (Stream st = resp.GetResponseStream())
+            using (var mem = new MemoryStream())
+            {
+                var buf = new byte[16384];
+                int n;
+                while ((n = await Read(st, buf, resp)) > 0)
+                {
+                    mem.Write(buf, 0, n);
+                    if (mem.Length > 2 * 1024 * 1024) throw new IOException("release info too big");
+                }
+                return GoogleAuth.Json().Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(mem.ToArray()));
+            }
+        }
+
+        static Dictionary<string, object> FindExe(Dictionary<string, object> r, string tag)
+        {
+            object v;
+            var list = r.TryGetValue("assets", out v) ? v as System.Collections.IEnumerable : null;
+            if (list == null) return null;
+            foreach (object o in list)
+            {
+                var a = o as Dictionary<string, object>;
+                if (a != null && Bridge.Str(a, "name") == Asset && Bridge.Str(a, "browser_download_url") == Dl + tag + "/" + Asset) return a;
+            }
+            return null;
+        }
+
+        public static async Task<object> Check()
+        {
+            if (!Allowed()) return null;
+            try
+            {
+                Dictionary<string, object> r = await Release("latest");
+                string tag = Bridge.Str(r, "tag_name");
+                if (tag == null || !Tag.IsMatch(tag) || Flag(r, "draft") || Flag(r, "prerelease")) return null;
+                var d = new Dictionary<string, object>();
+                d["version"] = tag;
+                d["url"] = Page + tag;
+                d["exe"] = FindExe(r, tag) != null;
+                return d;
+            }
+            catch (Exception) { return null; }
+        }
+
+        public static async Task<object> Download(string tag)
+        {
+            if (!Allowed() || tag == null || !Tag.IsMatch(tag)) return Fail("bad");
+            string target = Application.ExecutablePath + ".update";
+            bool keep = false;
+            try
+            {
+                Dictionary<string, object> r = await Release("latest");
+                if (Bridge.Str(r, "tag_name") != tag || Flag(r, "draft") || Flag(r, "prerelease")) return Fail("notlatest");
+                Dictionary<string, object> a = FindExe(r, tag);
+                if (a == null) return Fail("noasset");
+                object sv;
+                long size = a.TryGetValue("size", out sv) && sv != null ? Convert.ToInt64(sv, System.Globalization.CultureInfo.InvariantCulture) : 0;
+                if (size <= 0 || size > MaxSize) return Fail("size");
+
+                Match m = NotesHash.Match(Bridge.Str(r, "body") ?? "");
+                string fromNotes = m.Success ? m.Groups[1].Value.ToUpperInvariant() : null;
+                string dig = Bridge.Str(a, "digest");
+                string fromGh = dig != null && dig.StartsWith("sha256:") && dig.Length == 71 ? dig.Substring(7).ToUpperInvariant() : null;
+                if (fromNotes == null && fromGh == null) return Fail("nohash");
+                if (fromNotes != null && fromGh != null && fromNotes != fromGh) return Fail("hash");
+                string want = fromNotes ?? fromGh;
+
+                try { using (File.Create(target)) { } }
+                catch (Exception) { return Fail("nowrite"); }
+
+                using (HttpWebResponse resp = await Get(Dl + tag + "/" + Asset, 300000))
+                {
+                    string host = resp.ResponseUri.Host.ToLowerInvariant();
+                    if (resp.ResponseUri.Scheme != "https" || !(host == "github.com" || host.EndsWith(".githubusercontent.com"))) return Fail("host");
+                    using (Stream st = resp.GetResponseStream())
+                    using (var fs = new FileStream(target, FileMode.Create, FileAccess.Write))
+                    using (var sha = SHA256.Create())
+                    {
+                        var buf = new byte[65536];
+                        long total = 0;
+                        int n;
+                        while ((n = await Read(st, buf, resp)) > 0)
+                        {
+                            total += n;
+                            if (total > MaxSize) return Fail("size");
+                            fs.Write(buf, 0, n);
+                            sha.TransformBlock(buf, 0, n, null, 0);
+                        }
+                        sha.TransformFinalBlock(new byte[0], 0, 0);
+                        if (Hex(sha.Hash) != want) return Fail("hash");
+                    }
+                }
+                verified = target;
+                verifiedHash = want;
+                keep = true;
+                return Ok();
+            }
+            catch (Exception) { return Fail("net"); }
+            finally
+            {
+                if (!keep) try { if (File.Exists(target)) File.Delete(target); } catch (Exception) { }
+            }
+        }
+
+        public static async Task<object> Install()
+        {
+            string file = verified;
+            if (file == null || !File.Exists(file)) return Fail("nofile");
+
+            string got = await Task.Run(() => { using (var sha = SHA256.Create()) using (var fs = File.OpenRead(file)) return Hex(sha.ComputeHash(fs)); });
+            if (got != verifiedHash) return Fail("hash");
+            string exe = Application.ExecutablePath, old = exe + ".old";
+            try
+            {
+                if (File.Exists(old)) File.Delete(old);
+                File.Move(exe, old);
+            }
+            catch (Exception) { return Fail("move"); }
+            try { File.Move(file, exe); }
+            catch (Exception)
+            {
+                try { File.Move(old, exe); } catch (Exception) { }
+                return Fail("move");
+            }
+            verified = null;
+            if (Program.ShotPath != null) return Ok();
+            try { Program.Restart(); }
+            catch (Exception)
+            {
+
+                try
+                {
+                    if (File.Exists(exe)) File.Move(exe, file);
+                    File.Move(old, exe);
+                }
+                catch (Exception) { }
+                return Fail("start");
+            }
+            return Ok();
+        }
+
+        public static void Cleanup()
+        {
+            string exe = Application.ExecutablePath;
+            Task.Run(async () =>
+            {
+                foreach (string f in new[] { exe + ".old", exe + ".update" })
+                    for (int i = 0; i < 10 && File.Exists(f); i++)
+                    {
+                        bool busy = false;
+                        try { File.Delete(f); } catch (Exception) { busy = true; }
+                        if (busy) await Task.Delay(1500);
+                    }
+            });
+        }
+    }
+
+    static class FontList
+    {
+        static readonly Regex Kind = new Regex(@"\s*\(OpenType\)\s*$", RegexOptions.IgnoreCase);
+        static readonly Regex Style = new Regex(@"(\s+(Regular|Normal|Roman|Book|Italic|Oblique|Bold|Thin|Hairline|Light|Semilight|SemiLight|Medium|Semibold|SemiBold|Demibold|DemiBold|Demi|ExtraBold|Extrabold|UltraBold|ExtraLight|Extralight|UltraLight|Black|Heavy))+$", RegexOptions.IgnoreCase);
+
+        public static string[] All()
+        {
+            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            using (var fc = new System.Drawing.Text.InstalledFontCollection())
+                foreach (var ff in fc.Families) if (!string.IsNullOrEmpty(ff.Name)) set.Add(ff.Name);
+            foreach (var hive in new[] { Microsoft.Win32.Registry.LocalMachine, Microsoft.Win32.Registry.CurrentUser })
+            {
+                try
+                {
+                    using (var k = hive.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts"))
+                    {
+                        if (k == null) continue;
+                        foreach (var v in k.GetValueNames())
+                        {
+                            if (string.IsNullOrEmpty(v) || !Kind.IsMatch(v)) continue;
+                            foreach (var part in Kind.Replace(v, "").Split('&'))
+                            {
+                                var name = part.Trim();
+                                if (name.IndexOf(' ') < 0 && name.IndexOf('-') > 0) continue;
+                                var fam = Style.Replace(name, "").Trim();
+                                if (fam.Length > 1 && fam.Length <= 100) set.Add(fam);
+                            }
+                        }
+                    }
+                }
+                catch (Exception) {  }
+            }
+            var list = new List<string>(set);
+            list.Sort(StringComparer.OrdinalIgnoreCase);
+            return list.ToArray();
         }
     }
 
@@ -1018,7 +1281,7 @@ namespace TierListApp
         private static string TokenFile { get { return Path.Combine(Program.Root, "google.dat"); } }
         private static string ConfigFile { get { return Path.Combine(Program.Root, "google-client.json"); } }
 
-        private static JavaScriptSerializer Json()
+        internal static JavaScriptSerializer Json()
         {
             JavaScriptSerializer s = new JavaScriptSerializer();
             s.MaxJsonLength = int.MaxValue;

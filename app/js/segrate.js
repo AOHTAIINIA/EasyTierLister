@@ -24,12 +24,10 @@ const Seg = (() => {
     return (m[1] ? +m[1] * 60 : 0) + parseFloat(m[2].replace(',', '.'));
   }
 
-  const cfg = () => Object.assign({ step: 5, media: true, countdown: true, rating: false, whole: false, wholeW: 0.5, keys: [] }, Store.get().settings.segRate || {});
+  const PCTS = [10, 20, 25, 30, 50];
+  const cfg = () => Object.assign({ step: 5, unit: 's', pct: 25, media: true, countdown: true, whole: false, wholeW: 0.5, keys: [] }, Store.get().settings.segRate || {});
   const wholeWeight = () => U.clamp(+cfg().wholeW || 0.5, 0.1, 0.9);
   const saveCfg = patch => Store.setSetting('segRate', Object.assign(cfg(), patch));
-
-  const K = 48;
-  const newRating = (r, avg) => Math.round(r + K * (avg - 1 / (1 + Math.pow(10, (1000 - r) / 400))));
   const keyName = k => { if (!k) return ''; const m = /^(?:Digit|Key)(.)$/.exec(k); return m ? m[1] : SIGNS[k] || k; };
 
   function valueColor(v) {
@@ -174,7 +172,10 @@ const Seg = (() => {
       return k;
     });
   }
-  const rateBtn = (x, fn, cls = '') => h('button', { class: 'seg-rate' + cls, style: { '--c': x.color, '--fg': x.ink }, title: x.text, tabindex: fn ? null : '-1', onClick: fn || null }, x.text);
+  const rateBtn = (x, fn, cls = '') => h('button', { class: 'seg-rate' + (x.text.length > 5 ? ' long' : '') + cls, style: { '--c': x.color, '--fg': x.ink }, title: x.text, tabindex: fn ? null : '-1', onClick: fn || null },
+    h('span', { class: 'seg-rate-t', textContent: x.text }));
+
+  const initials = t => (String(t || '').match(/[\p{L}\p{N}]+/gu) || ['?']).slice(0, 2).map(w => w[0]).join('').toUpperCase();
 
   const spotifyId = url => { const m = /^https:\/\/open\.spotify\.com\/(?:intl-[a-z-]+\/)?track\/([A-Za-z0-9]{10,40})/.exec(url || ''); return m ? m[1] : null; };
   const trackLink = it => (it.links || []).find(l => spotifyId(l.url)) || (it.links || [])[0] || null;
@@ -218,7 +219,29 @@ const Seg = (() => {
   }
   const summary = data => (data.mix ? I18n.tr('Color blend') + ': ' + data.mix + ' · ' : '') + I18n.tr('Average rating') + ': ' + data.avg + '%'
     + (data.whole != null ? ' (' + I18n.tr('by segments') + ' ' + data.seg + '%, ' + I18n.tr('whole') + ' ' + data.whole + '%)' : '')
-    + ' · ' + fmt(data.dur) + ' · ' + I18n.tr('Segment length') + ': ' + fmt(data.step);
+    + ' · ' + fmt(data.dur) + ' · ' + I18n.tr('Segment length') + ': ' + (data.pct ? data.pct + '%' : fmt(data.step));
+
+  function scoreCard() {
+    const label = h('div', { class: 'seg-score-label' });
+    const tier = h('span', { class: 'seg-score-tier' });
+    const pct = h('b', { class: 'seg-score-pct' });
+    const bar = h('i');
+    const sub = h('div', { class: 'seg-score-sub' });
+    const el = h('div', { class: 'seg-score' }, label, h('div', { class: 'seg-score-row' }, tier, pct), h('div', { class: 'seg-score-meter' }, bar), sub);
+    el.set = ({ title, x, value, note, mix }) => {
+      label.textContent = I18n.tr(title);
+      el.classList.toggle('none', !x);
+      tier.textContent = x ? x.text : '?';
+      tier.title = x ? x.text : '';
+      tier.classList.toggle('long', !!x && x.text.length > 4);
+      el.style.setProperty('--c', mix || (x ? x.color : 'transparent'));
+      el.style.setProperty('--fg', mix ? U.inkFor([mix])[0] : x ? x.ink : 'inherit');
+      pct.textContent = value == null ? '' : value + '%';
+      bar.style.setProperty('--w', value != null ? value / 100 : mix ? 1 : 0);
+      sub.textContent = note || '';
+    };
+    return el;
+  }
 
   function placeIndex(b, tierId, id, score) {
     const ti = b.tiers.findIndex(t => t.id === tierId);
@@ -241,6 +264,7 @@ const Seg = (() => {
     const boardId = Store.board().id;
     const B = () => Store.board(boardId);
 
+    let stageAt = 0;
     let queue = [], qi = 0, curId = null, saved = 0, stage = 'setup', run = null, track = null, waitKey = null, raf = 0, timers = [];
 
     const main = h('div', { class: 'seg-main' });
@@ -248,7 +272,51 @@ const Seg = (() => {
     const listBox = h('div', { class: 'seg-list' });
     const search = h('input', { class: 'input seg-search', type: 'search', placeholder: I18n.tr('Search by title'), onInput: () => filterList() });
     const side = h('aside', { class: 'seg-side' }, listHead, search, listBox);
-    const dockTiers = h('div', { class: 'seg-dock-tiers' });
+
+    const dockTrack = h('div', { class: 'seg-tiers-track', onScroll: () => paintArrows() });
+
+    const rtl = () => document.documentElement.dir === 'rtl';
+    const overflows = () => dockTrack.scrollWidth > dockTrack.clientWidth + 1;
+    const slide = d => {
+      const k = dockTrack.querySelector('.seg-key');
+      const w = k ? k.getBoundingClientRect().width + 8 : 120;
+      dockTrack.scrollBy({ left: d * w * (rtl() ? -1 : 1) * Math.max(1, Math.floor(dockTrack.clientWidth / w / 2)), behavior: U.motion() === 'off' ? 'auto' : 'smooth' });
+    };
+    const prevBtn = h('button', { class: 'seg-tiers-arrow prev', 'aria-label': I18n.tr('Previous tiers'), tabindex: '-1', onClick: () => slide(-1) }, ic(G.back));
+    const nextBtn = h('button', { class: 'seg-tiers-arrow next', 'aria-label': I18n.tr('Next tiers'), tabindex: '-1', onClick: () => slide(1) }, ic(G.fwd));
+    const dockTiers = h('div', { class: 'seg-dock-tiers' }, prevBtn, dockTrack, nextBtn);
+
+    dockTrack.addEventListener('wheel', e => {
+      if (!overflows() || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      dockTrack.scrollLeft += e.deltaY;
+    }, { passive: false });
+    let fade = '';
+    function paintArrows() {
+
+      const over = overflows(), x = Math.abs(dockTrack.scrollLeft), max = dockTrack.scrollWidth - dockTrack.clientWidth;
+      const atStart = !over || x < 2, atEnd = !over || x > max - 2;
+      dockTiers.classList.toggle('over', over);
+      prevBtn.disabled = atStart;
+      nextBtn.disabled = atEnd;
+
+      const [l, r] = rtl() ? [atEnd, atStart] : [atStart, atEnd];
+      const f = (l ? '0' : '1') + (r ? '0' : '1');
+      if (f === fade) return;
+      fade = f;
+      dockTrack.style.setProperty('--fl', l ? '0px' : '22px');
+      dockTrack.style.setProperty('--fr', r ? '0px' : '22px');
+    }
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => paintArrows()) : null;
+    if (ro) ro.observe(dockTrack);
+
+    function showTier(el) {
+      if (!el || !overflows()) return;
+      const key = el.closest('.seg-key') || el;
+      const a = key.getBoundingClientRect(), t = dockTrack.getBoundingClientRect();
+      if (a.left < t.left) dockTrack.scrollLeft -= t.left - a.left + 4;
+      else if (a.right > t.right) dockTrack.scrollLeft += a.right - t.right + 4;
+    }
     const dockCtl = h('div', { class: 'seg-dock-ctl' });
     const dock = h('div', { class: 'seg-dock' }, dockTiers, dockCtl);
     container.innerHTML = '';
@@ -266,16 +334,24 @@ const Seg = (() => {
 
     function show(body, tiers, ctl) {
       main.innerHTML = ''; U.append(main, [].concat(body));
-      dockTiers.innerHTML = ''; if (tiers) U.append(dockTiers, tiers);
+      setTiers(tiers);
       dockCtl.innerHTML = ''; if (ctl) U.append(dockCtl, ctl);
       dock.classList.toggle('hidden', !tiers && !ctl);
       markList();
+    }
+    function setTiers(tiers) {
+      const x = dockTrack.scrollLeft;
+      dockTrack.innerHTML = '';
+      if (tiers) U.append(dockTrack, tiers);
+      dockTiers.classList.toggle('hidden', !tiers || !dockTrack.children.length);
+      dockTiers.classList.toggle('many', dockTrack.children.length > 10);
+      dockTrack.scrollLeft = x;
+      paintArrows();
     }
     const check = (on, onChange, label) => h('label', { class: 'show-row' }, h('input', { type: 'checkbox', checked: on, onChange: e => onChange(e.target.checked) }), h('span', null, label));
 
     const segControlLite = (opts, value, onPick) => h('div', { class: 'segment small seg-choice' }, opts.map(([v, label]) =>
       h('button', { class: v === value ? 'on' : '', onClick: e => { e.currentTarget.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === e.currentTarget)); onPick(v); } }, label)));
-    const opt = (label, ...kids) => h('div', { class: 'seg-opt' }, h('div', { class: 'field-label' }, label), kids);
 
     let rows = [], listSig = '';
     function drawList() {
@@ -381,26 +457,82 @@ const Seg = (() => {
       const known = track && track.id === it.id && track.dur;
       track = { id: it.id, url: link ? link.url : '', dur: known || (it.segments && it.segments.dur) || 0 };
       let step = c.step === 'all' || +c.step > 0 ? c.step : 5;
-      const stepSec = () => (step === 'all' ? track.dur : Math.min(Math.max(0.5, +step), track.dur || Infinity));
+      let unit = c.unit === '%' ? '%' : 's', pct = U.clamp(+c.pct || 25, 1, 100);
+      const stepSec = () => (unit === '%' ? Math.max(0.5, (track.dur || 0) * pct / 100)
+        : step === 'all' ? track.dur : Math.min(Math.max(0.5, +step), track.dur || Infinity));
 
       const playBtn = h('button', { class: 'seg-hero-play', title: I18n.tr('Start'), onClick: () => start() }, h('span', null, ic(G.play)));
       const cover = h('div', { class: 'seg-hero-cover' });
-      if (it.image || it.imageUrl) { const im = h('img', { alt: '' }); Img.attach(im, it.image, it.imageUrl); cover.appendChild(im); } else cover.appendChild(h('div', { class: 'seg-hero-ph' }, ic(G.play)));
+      if (it.image || it.imageUrl) { const im = h('img', { alt: '' }); Img.attach(im, it.image, it.imageUrl); cover.appendChild(im); }
+      else { cover.classList.add('empty'); cover.style.setProperty('--hue', U.hashHue(it.title || it.id)); cover.appendChild(h('div', { class: 'seg-hero-ph', textContent: initials(it.title) })); }
       cover.appendChild(playBtn);
       const zone = b.tiers.find(t => t.items.includes(it.id));
       const durInp = h('input', { class: 'input seg-dur', inputmode: 'decimal', placeholder: '3:25', value: track.dur ? fmt(track.dur) : '', onInput: () => { track.dur = parseDur(durInp.value); update(); } });
       const durNote = h('span', { class: 'muted small' });
-      const custom = h('input', { class: 'input seg-custom', type: 'number', min: '0.5', step: '0.5', inputmode: 'decimal', placeholder: I18n.tr('Custom length'),
-        value: step === 'all' || STEPS.includes(+step) ? '' : String(step),
-        onInput: () => { const v = parseFloat(custom.value); if (v > 0) { step = v; markSteps(); update(); } } });
-      const chips = h('div', { class: 'seg-steps' }, [...STEPS.map(s => [s, String(s)]), ['all', 'Whole track']].map(([v, label]) =>
-        h('button', { class: 'chip-btn', dataset: { v: String(v) }, onClick: () => { step = v; custom.value = ''; markSteps(); update(); } }, label)));
-      const markSteps = () => chips.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === String(step)));
+
+      const custom = h('input', { class: 'input seg-custom', type: 'number', inputmode: 'decimal', placeholder: I18n.tr('Custom length'),
+        onInput: () => {
+          const v = parseFloat(custom.value);
+          if (!(v > 0)) return;
+          if (unit !== '%' || v <= 100) setCur(v);
+          markSteps(); update();
+        } });
+      const chips = h('div', { class: 'seg-steps' });
+
+      const cur = () => (unit === '%' ? pct : step);
+      const setCur = v => { if (unit === '%') pct = v; else step = v; };
+      function drawChips() {
+        const list = unit === '%' ? PCTS.map(s => [s, s + '%']) : [...STEPS.map(s => [s, String(s)]), ['all', 'Whole track']];
+        chips.innerHTML = '';
+        U.append(chips, list.map(([v, label]) => h('button', { class: 'chip-btn', dataset: { v: String(v) }, onClick: () => {
+          setCur(v);
+          custom.value = ''; markSteps(); update();
+        } }, label)));
+        Object.assign(custom, unit === '%' ? { min: '1', max: '100', step: '1' } : { min: '0.5', max: '', step: '0.5' });
+        custom.value = list.some(x => String(x[0]) === String(cur())) ? '' : String(cur());
+        custom.placeholder = I18n.tr(unit === '%' ? 'Own %' : 'Custom length');
+        markSteps();
+      }
+      const markSteps = () => chips.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === String(cur())));
+      const unitSeg = segControlLite([['s', 'sec'], ['%', '%']], unit, v => { unit = v; drawChips(); update(); });
+      unitSeg.classList.add('seg-unit');
+      [...unitSeg.children].forEach((x, i) => { x.title = I18n.tr(i ? 'Percent' : 'Seconds'); });
       const count = h('span', { class: 'muted small seg-count' });
+
+      const preview = h('div', { class: 'seg-graph seg-preview' });
+      let prevSig = '';
+
+      const savedNote = h('span', { class: 'seg-saved-note hidden' });
+      function savedFor(n) {
+        const sv = it.segments;
+        if (!sv || !Array.isArray(sv.scores) || sv.scores.length !== n || !(Math.abs((sv.dur || 0) - track.dur) < 0.6)) return null;
+        const same = unit === '%' ? Math.abs((sv.pct || 0) - pct) < 0.01 : !sv.pct && Math.abs((sv.step || 0) - stepSec()) < 0.01;
+        return same ? sv : null;
+      }
+      function drawPreview(n) {
+        const sv = n && n <= MAX_SEGS ? savedFor(n) : null;
+        const sig = n + ':' + stepSec() + ':' + track.dur + ':' + !!sv;
+        savedNote.classList.toggle('hidden', !sv);
+        if (sv) savedNote.textContent = I18n.tr('Already rated like this') + ': ' + sv.avg + '% · ' + I18n.tr('a new rating replaces it');
+        if (sig === prevSig) return;
+        prevSig = sig;
+        preview.innerHTML = '';
+        preview.classList.toggle('dense', n > 150);
+        preview.classList.toggle('saved', !!sv);
+        if (!n || n > MAX_SEGS) return;
+        const st = stepSec();
+
+        const cols = graphCols(sv ? n : Math.min(n, 300), st, track.dur, null);
+        if (sv) fillCols(cols, sv.scores, B(), !!sv.mix);
+        if (n <= 12) cols.forEach((c, i) => c.appendChild(h('span', { class: 'seg-col-time', textContent: fmt(i * st) })));
+        U.append(preview, cols);
+      }
       const startBtn = h('button', { class: 'btn primary big', onClick: () => start() }, ic(G.play), ' ', h('span', null, 'Start'));
       function update() {
         const n = track.dur > 0 ? Math.ceil(track.dur / stepSec() - 1e-9) : 0;
-        count.textContent = n ? I18n.tr('Segments') + ': ' + n + (n > MAX_SEGS ? ' · ' + I18n.tr('too many, make the segment longer') : '') : '';
+        count.textContent = n ? I18n.tr('Segments') + ': ' + n + ' · ' + I18n.tr('Segment length') + ': ' + fmt(stepSec())
+          + (n > MAX_SEGS ? ' · ' + I18n.tr('too many, make the segment longer') : '') : I18n.tr('Enter the length, for example 3:25');
+        drawPreview(n);
         count.classList.toggle('bad', n > MAX_SEGS);
         const noTiers = !B().tiers.length;
         if (noTiers) { count.textContent = I18n.tr('The board has no tiers: add at least one'); count.classList.add('bad'); }
@@ -411,8 +543,8 @@ const Seg = (() => {
       function drawKeys() {
         waitKey = null;
         const bs = tierBtns(B()), ks = keysFor(bs.length);
-        dockTiers.innerHTML = '';
-        U.append(dockTiers, bs.map((x, i) => h('div', { class: 'seg-key' }, rateBtn(x, null),
+        resetKeys.classList.toggle('hidden', !(Array.isArray(cfg().keys) && cfg().keys.some(Boolean)));
+        setTiers(bs.map((x, i) => h('div', { class: 'seg-key' }, rateBtn(x, null),
           h('button', { class: 'kbd', title: I18n.tr('Assign another key'), onClick: e => rebind(i, e.currentTarget) }, keyName(ks[i]) || '-'))));
       }
       function rebind(i, el) {
@@ -430,42 +562,43 @@ const Seg = (() => {
           drawKeys();
         };
       }
-      const resetKeys = h('button', { class: 'link-btn', onClick: () => { saveCfg({ keys: [] }); drawKeys(); } }, 'Restore defaults');
+
+      const resetKeys = h('button', { class: 'btn ghost', title: I18n.tr('Reset tier keys'), onClick: () => { saveCfg({ keys: [] }); drawKeys(); } }, ic(G.undo), ' ', h('span', null, 'Keys'));
 
       const wOut = h('span', { class: 'rv' }, Math.round(wholeWeight() * 100) + '%');
-      const wRow = h('label', { class: 'range' + (c.whole ? '' : ' hidden') }, h('span', null, 'Weight of the overall rating'),
+      const wRow = h('label', { class: 'range seg-weight' + (c.whole ? '' : ' off') }, h('span', null, 'Weight of the overall rating'),
         h('input', { type: 'range', min: '0.1', max: '0.9', step: '0.1', value: String(wholeWeight()), onInput: e => { wOut.textContent = Math.round(+e.target.value * 100) + '%'; saveCfg({ wholeW: +e.target.value }); } }), wOut);
       const media = winMedia();
       const stepEl = (k, text) => h('div', { class: 'seg-how-step' }, h('b', null, String(k)), h('span', null, text));
+
+      const cell = (label, ...kids) => h('div', { class: 'seg-cell' }, h('div', { class: 'seg-cell-label' }, label), h('div', { class: 'seg-cell-ctl' }, kids));
+      const colorBoard = B().mix === true || B().tierNames === false;
       show([
         h('div', { class: 'seg-hero' }, cover, h('div', { class: 'seg-head-text' },
           h('div', { class: 'seg-title big', textContent: it.title || I18n.tr('Untitled') }),
-          h('div', { class: 'muted' }, (zone ? I18n.tr('Tier') + ' ' + zone.label : I18n.tr('Unsorted|many')) + (it.segments ? ' · ' + I18n.tr('Average rating') + ': ' + it.segments.avg + '%' : '')),
-          queue.length > 1 ? h('div', { class: 'muted small' }, I18n.tr('Track') + ' ' + (qi + 1) + '/' + queue.length) : null,
-          link ? h('button', { class: 'link-btn', onClick: () => openTrack(link.url) }, ic(G.link), ' ', h('span', null, spotifyId(link.url) ? 'Open in Spotify' : 'Open the link')) : null,
+          h('div', { class: 'muted seg-meta' }, [
+            zone ? I18n.tr('Tier') + ' ' + zone.label : I18n.tr('Unsorted|many'),
+            it.segments ? ' · ' + I18n.tr('Average rating') + ': ' + it.segments.avg + '%' : '',
+            queue.length > 1 ? ' · ' + I18n.tr('Track') + ' ' + (qi + 1) + '/' + queue.length : ''].join(''),
+            link ? h('button', { class: 'link-btn', onClick: () => openTrack(link.url) }, ic(G.link), ' ', h('span', null, spotifyId(link.url) ? 'Open in Spotify' : 'Open the link')) : null),
           h('div', { class: 'seg-how' },
             stepEl(1, media ? 'Open the track in Spotify and pause it at the very start' : 'Open the track in Spotify'),
             stepEl(2, media ? 'Press Start or Enter: the track and the timer go together' : 'Press Start and play the track on the 3, 2, 1 count'),
             stepEl(3, 'While the track plays, press a tier below or its key')))),
         h('div', { class: 'seg-opts' },
-          opt('Track length', h('div', { class: 'row gap wrap' }, durInp, durNote)),
-          opt('Segment length, seconds', h('div', { class: 'row gap wrap' }, chips, custom), count),
-          opt('Starting the track',
+          cell('Segment length', unitSeg, chips, custom),
+          cell('How to rate',
+            segControlLite([[false, 'Segments only'], [true, 'Segments and whole track']], !!c.whole, v => { saveCfg({ whole: v }); wRow.classList.toggle('off', !v); }),
+            wRow),
+          cell('Track length', durInp, durNote,
             media ? check(c.media, v => saveCfg({ media: v }), 'Press “Play” in Windows') : check(c.countdown, v => saveCfg({ countdown: v }), 'Count down 3, 2, 1 before the start')),
-          B().mix === true || B().tierNames === false ? opt('Total',
-            segControlLite([['mix', 'Mix the colors'], ['avg', 'By average']], isMix(B()) ? 'mix' : 'avg', v => Store.updateBoard({ mix: v === 'mix' })),
-            h('p', { class: 'muted small' }, 'Mix the colors: the colors you press blend like paint, and the track goes to the tier with the closest color. For example, green twice and red twice make brown.')) : null,
-          opt('Whole and in parts',
-            check(c.whole, v => { saveCfg({ whole: v }); wRow.classList.toggle('hidden', !v); }, 'Also rate the whole track'),
-            wRow,
-            h('p', { class: 'muted small' }, 'After listening, one overall rating with a tier. The total combines it with the segment average.')),
-          opt('Ranking',
-            check(c.rating, v => saveCfg({ rating: v }), 'Affect the card rating'),
-            h('p', { class: 'muted small' }, 'The average rating of the track changes its rating like a battle: a high one raises it, a low one lowers it. You can see it in the Rating mode.'))),
-        h('p', { class: 'muted small' }, h('span', null, 'The tiers for rating are at the bottom. Click the key under a tier to assign another one. Enter starts.'), ' ', resetKeys),
-      ], [], [queue.length > 1 ? h('button', { class: 'btn ghost', onClick: () => next() }, 'Skip track') : null, startBtn]);
+          colorBoard ? cell('Total', segControlLite([['mix', 'Mix the colors'], ['avg', 'By average']], isMix(B()) ? 'mix' : 'avg', v => Store.updateBoard({ mix: v === 'mix' }))) : null),
+        h('div', { class: 'seg-preview-wrap' },
+          h('div', { class: 'seg-preview-head' }, h('span', { class: 'field-label' }, 'How the track is split'), savedNote, count),
+          preview),
+      ], [], [resetKeys, queue.length > 1 ? h('button', { class: 'btn ghost', onClick: () => next() }, 'Skip track') : null, startBtn]);
       drawKeys();
-      markSteps();
+      drawChips();
       update();
       scrollList();
 
@@ -483,58 +616,69 @@ const Seg = (() => {
 
       function start() {
         if (startBtn.disabled) return;
-        saveCfg({ step });
+        saveCfg({ step, unit, pct });
         const c2 = cfg();
-        begin({ step: stepSec(), dur: track.dur, media: media && c2.media, countdown: !media && c2.countdown });
+        begin({ step: stepSec(), pct: unit === '%' ? pct : null, dur: track.dur, media: media && c2.media, countdown: !media && c2.countdown });
       }
     }
 
     const now = () => performance.now() / 1000;
+    const paintNow = () => { if (run && stage === 'run' && !run.done) paintTime(clock()); };
     const clock = () => (!run.started ? 0 : run.pausedAt != null ? run.pausedAt : Math.max(0, now() - run.t0 + run.offset));
 
     function disc(it) {
       const inner = h('div', { class: 'seg-disc-in' });
-      if (it && (it.image || it.imageUrl)) { const im = h('img', { alt: '' }); Img.attach(im, it.image, it.imageUrl); inner.appendChild(im); } else inner.appendChild(ic(G.play));
+      if (it && (it.image || it.imageUrl)) { const im = h('img', { alt: '' }); Img.attach(im, it.image, it.imageUrl); inner.appendChild(im); }
+      else { inner.classList.add('vinyl'); inner.style.setProperty('--hue', it ? U.hashHue(it.title || it.id) : 200); }
       return h('div', { class: 'seg-disc' }, inner);
+    }
+
+    function freshRun(b, o, extra) {
+      const bs = tierBtns(b);
+      return Object.assign({}, o, { bs, ks: keysFor(bs.length), t0: 0, offset: 0, pausedAt: null, cur: 0, target: null, projTi: -2, mix: isMix(b) }, extra);
     }
     function begin(o) {
       stage = 'run';
       stopLoop();
       waitKey = null;
       const b = B();
-      const bs = tierBtns(b), ks = keysFor(bs.length);
       const n = Math.ceil(o.dur / o.step - 1e-9);
-      run = Object.assign({}, o, { bs, ks, n, scores: Array(n).fill(null), pick: Array(n).fill(null),
-        t0: 0, offset: 0, pausedAt: null, started: false, done: false, cur: 0, target: null, projTi: -2, mix: isMix(b) });
+      run = freshRun(b, o, { n, scores: Array(n).fill(null), pick: Array(n).fill(null), started: false, done: false });
+      const { bs, ks } = run;
       const cur = b.items[track.id];
       const time = h('span', { class: 'seg-time' }, '0:00');
       const segNum = h('div', { class: 'muted seg-num' });
       const head = h('div', { class: 'seg-playhead' });
       const cols = graphCols(n, o.step, o.dur, i => setTarget(i));
       const fill = h('div', { class: 'seg-fill' });
-      const graphEl = h('div', { class: 'seg-graph live' + (n > 150 ? ' dense' : '') }, cols, head);
-      const projChip = h('div', { class: 'seg-big seg-proj-chip' });
-      const projNote = h('div', { class: 'muted small seg-proj-note' });
+      const graphEl = h('div', { class: 'seg-graph live' + (n > 150 ? ' dense' : '') }, cols);
+      const score = scoreCard();
       const discEl = disc(cur);
       const rateEls = bs.map((x, i) => rateBtn(x, () => rate(i)));
-      const pauseBtn = h('button', { class: 'btn big', onClick: () => togglePause() });
+
+      const pauseBtn = h('button', { class: 'btn big seg-pause', onClick: () => togglePause() },
+        h('span', { class: 'seg-swap' },
+          h('span', { class: 'when-run' }, ic(G.pause), ' ', h('span', null, 'Pause')),
+          h('span', { class: 'when-paused' }, ic(G.play), ' ', h('span', null, 'Resume'))));
       const cd = h('div', { class: 'seg-countdown hidden' });
-      const glow = h('div', { class: 'seg-glow' });
       const rib = h('div', { class: 'seg-ribbon' });
-      run.el = { time, segNum, head, cols, fill, graphEl, projChip, projNote, discEl, rateEls, pauseBtn, cd, glow, rib };
-      show(h('div', { class: 'seg-run' }, glow, cd,
+      run.el = { time, segNum, head, cols, fill, graphEl, score, discEl, rateEls, pauseBtn, cd, rib };
+      show(h('div', { class: 'seg-run' }, cd,
         h('div', { class: 'seg-stage-top' }, discEl,
           h('div', { class: 'seg-now' },
             h('div', { class: 'seg-title', textContent: (cur && cur.title) || I18n.tr('Untitled') }),
             h('div', { class: 'seg-clock' }, time, h('span', { class: 'muted' }, ' / ' + fmt(o.dur))),
             segNum),
-          h('div', { class: 'seg-proj' }, h('div', { class: 'field-label' }, 'Heading for'), projChip, projNote)),
+          score),
         graphEl, rib,
-        h('p', { class: 'muted small' }, 'Space pauses, ← and → pick a segment, [ and ] shift the timer, Esc finishes.')),
+        h('p', { class: 'muted small seg-foot' }, 'Space pauses, ← and → pick a segment, [ and ] shift the timer, Esc finishes.')),
       rateEls.map((x, i) => h('div', { class: 'seg-key' }, x, h('span', { class: 'kbd' }, keyName(ks[i])))),
-      [h('button', { class: 'btn ghost', title: I18n.tr('Move the timer half a second earlier'), onClick: () => nudge(-0.5) }, '-0.5'),
+
+      [h('div', { class: 'seg-nudges' },
+        h('button', { class: 'seg-nudge', title: I18n.tr('Move the timer half a second earlier'), onClick: () => nudge(-0.5) }, '−0.5'),
+        h('span', { class: 'seg-nudge-label' }, h('span', null, 'Timer'), h('small', { textContent: '[  ]' })),
+        h('button', { class: 'seg-nudge', title: I18n.tr('Move the timer half a second later'), onClick: () => nudge(0.5) }, '+0.5')),
         pauseBtn,
-        h('button', { class: 'btn ghost', title: I18n.tr('Move the timer half a second later'), onClick: () => nudge(0.5) }, '+0.5'),
         h('button', { class: 'btn big', onClick: () => finish() }, 'Finish')]);
       paintPause();
       markCols();
@@ -563,10 +707,13 @@ const Seg = (() => {
     function paintTime(t) {
       const e = run.el, p = Math.min(1, t / run.dur);
       e.time.textContent = fmt(Math.floor(t));
-      e.head.style.setProperty('--p', p);
       e.discEl.style.setProperty('--p', p);
-      const frac = U.clamp((t - run.cur * run.step) / run.step, 0, 1);
+
+      const len = Math.max(0.01, Math.min(run.step, run.dur - run.cur * run.step));
+      const frac = U.clamp((t - run.cur * run.step) / len, 0, 1);
+
       e.fill.style.setProperty('--t', frac);
+      e.head.style.setProperty('--t', frac);
 
       e.cols[run.cur].classList.toggle('urge', run.started && run.scores[run.cur] == null && frac > 0.65 && run.step >= 1.5);
     }
@@ -575,7 +722,8 @@ const Seg = (() => {
       const t = clock();
       if (t >= run.dur) { finish(true); return; }
       syncCur();
-      paintTime(t);
+
+      U.frame.gate(paintNow);
       raf = requestAnimationFrame(tick);
     }
     function paintCol(i) {
@@ -593,7 +741,7 @@ const Seg = (() => {
         c.classList.toggle('miss', i < run.cur && run.scores[i] == null);
         if (i !== run.cur) c.classList.remove('urge');
       });
-      e.cols[run.cur].appendChild(e.fill);
+      e.cols[run.cur].append(e.fill, e.head);
       e.segNum.textContent = I18n.tr('Segment') + ' ' + ((run.target != null ? run.target : run.cur) + 1) + '/' + run.n + (run.target != null ? ' ←' : '');
     }
 
@@ -610,8 +758,6 @@ const Seg = (() => {
       const e = run.el;
       const bg = ribbon(run.pick.map(p => (p == null ? null : run.bs[p].color)));
       e.rib.style.background = bg;
-      e.glow.style.background = bg;
-      e.glow.classList.toggle('on', !!bg);
       const counts = {};
       run.pick.forEach(p => { if (p != null) counts[p] = (counts[p] || 0) + 1; });
       const m = run.mix ? pickMix(null) : mixColors(Object.entries(counts).map(([p, k]) => [run.bs[p].color, k]));
@@ -620,12 +766,10 @@ const Seg = (() => {
 
     function paintProj() {
       paintMix();
-      const e = run.el, rated = run.scores.filter(v => v != null), chip = e.projChip;
+      const e = run.el, rated = run.scores.filter(v => v != null), card = e.score;
+      const note = I18n.tr('Segments rated') + ': ' + rated.length + '/' + run.n;
       if (!rated.length) {
-        chip.textContent = '?';
-        chip.className = 'seg-big seg-proj-chip none';
-        chip.style.removeProperty('--c');
-        e.projNote.textContent = I18n.tr('Rate the first segment');
+        card.set({ title: 'Heading for', x: null, value: null, note: I18n.tr('Rate the first segment') });
         run.projTi = -2;
         return;
       }
@@ -634,19 +778,15 @@ const Seg = (() => {
 
       const mixed = run.mix ? pickMix(null) : null;
       const ti = mixed ? Math.max(0, nearestTier({ tiers: run.bs.map(b2 => ({ color: b2.color })) }, mixed)) : U.clamp(Math.round((1 - avg) * (n - 1)), 0, n - 1), x = run.bs[ti];
-      chip.textContent = x.text;
-      chip.className = 'seg-big seg-proj-chip' + (x.text.length > 3 ? ' long' : '');
-      chip.style.setProperty('--c', mixed || x.color);
-      chip.style.setProperty('--fg', mixed ? U.inkFor([mixed])[0] : x.ink);
-      e.projNote.textContent = (mixed ? I18n.tr('Color blend') + ' · ' : Math.round(avg * 100) + '% · ') + I18n.tr('Segments rated') + ': ' + rated.length + '/' + run.n;
-      if (ti !== run.projTi && run.projTi !== -2) { chip.classList.remove('bump'); void chip.offsetWidth; chip.classList.add('bump'); }
+      card.set({ title: 'Heading for', x, value: mixed ? null : Math.round(avg * 100), note: mixed ? I18n.tr('Color blend') + ' · ' + note : note, mix: mixed });
+      if (ti !== run.projTi && run.projTi !== -2) { card.classList.remove('bump'); void card.offsetWidth; card.classList.add('bump'); }
       run.projTi = ti;
     }
 
     function pop(i, k) {
       if (U.motion() === 'off') return;
-      const x = run.bs[k];
-      const el = h('div', { class: 'seg-pop', style: { left: 'calc(10px + (100% - 20px) * ' + ((i + 0.5) / run.n).toFixed(4) + ')', '--c': x.color, '--fg': x.ink } }, x.text);
+      const x = run.bs[k], col = run.el.cols[i];
+      const el = h('div', { class: 'seg-pop', style: { left: (col.offsetLeft + col.offsetWidth / 2) + 'px', '--c': x.color, '--fg': x.ink } }, x.text);
       run.el.graphEl.appendChild(el);
       timers.push(setTimeout(() => el.remove(), 900));
     }
@@ -675,6 +815,7 @@ const Seg = (() => {
       paintProj();
       pop(i, k);
       const b = run.el.rateEls[k];
+      showTier(b);
       b.classList.remove('hit');
       void b.offsetWidth;
       b.classList.add('hit');
@@ -688,7 +829,7 @@ const Seg = (() => {
     }
     function paintPause() {
       const paused = run.pausedAt != null;
-      run.el.pauseBtn.replaceChildren(ic(paused ? G.play : G.pause), ' ', h('span', null, paused ? 'Resume' : 'Pause'));
+      run.el.pauseBtn.classList.toggle('paused', paused);
       run.el.pauseBtn.disabled = !run.started;
       run.el.discEl.classList.toggle('spin', run.started && !paused);
     }
@@ -711,6 +852,7 @@ const Seg = (() => {
 
     function askWhole() {
       stage = 'whole';
+      stageAt = performance.now();
       const r = run, b = B();
       if (!b) return;
       const rated = r.scores.filter(v => v != null);
@@ -728,6 +870,7 @@ const Seg = (() => {
         h('p', { class: 'muted small' }, 'Pick a tier below or press its key. Enter keeps the segment result, Esc skips the overall rating.')),
       r.bs.map((x, i) => h('div', { class: 'seg-key' }, rateBtn(x, () => pickWhole(i), i === r.segTi ? ' on' : ''), h('span', { class: 'kbd' }, keyName(r.ks[i])))),
       [h('button', { class: 'btn ghost', onClick: () => pickWhole(null) }, 'Skip the overall rating')]);
+      showTier(dockTrack.querySelector('.seg-rate.on'));
     }
     function pickWhole(k) {
       if (stage !== 'whole' || !run) return;
@@ -736,8 +879,10 @@ const Seg = (() => {
       result();
     }
 
+    const changing = () => !!(env.change && env.change());
     function result() {
       stage = 'result';
+      stageAt = performance.now();
       const r = run, b = B();
       if (!b) return;
       const rated = r.scores.filter(v => v != null);
@@ -754,21 +899,19 @@ const Seg = (() => {
       const avg = hasWhole ? segAvg * (1 - w) + r.whole * w : segAvg;
       const tiers = b.tiers;
       const data = { v: 1, step: r.step, dur: r.dur, scheme: 'tiers', scores: r.scores.map(v => (v == null ? null : Math.round(v * 100))), avg: Math.round(avg * 100), at: Date.now() };
+      if (r.pct) data.pct = r.pct;
       if (hasWhole) Object.assign(data, { whole: Math.round(r.whole * 100), seg: Math.round(segAvg * 100) });
 
       const mixed = r.mix ? pickMix(hasWhole ? r.wholeK : null) : null;
       if (mixed) data.mix = mixed;
       const ti = mixed ? nearestTier(b, mixed) : tiers.length ? U.clamp(Math.round((1 - avg) * (tiers.length - 1)), 0, tiers.length - 1) : -1;
-      let best = -1, worst = -1;
-      r.scores.forEach((v, i) => { if (v == null) return; if (best < 0 || v > r.scores[best]) best = i; if (worst < 0 || v < r.scores[worst]) worst = i; });
-      const span = i => fmt(i * r.step) + ' - ' + fmt(Math.min(r.dur, (i + 1) * r.step));
       const inks = U.inkFor(tiers.map(t => t.color));
-      const rateOn = cfg().rating && !mixed;
-      const r1 = rateOn ? newRating(it.rating, avg) : it.rating;
-      const save = r.saveTo = tierId => {
-        Store.updateItem(track.id, rateOn ? { segments: data, rating: r1 } : { segments: data });
+      const change = changing();
 
-        if (tierId) { const b2 = B(); Store.moveItem(track.id, tierId, b2 && !mixed ? placeIndex(b2, tierId, track.id, avg) : null); }
+      const save = r.saveTo = tierId => {
+        Store.updateItem(track.id, { segments: data });
+
+        if (tierId && changing()) { const b2 = B(); Store.moveItem(track.id, tierId, b2 && !mixed ? placeIndex(b2, tierId, track.id, avg) : null); }
         saved++;
         UI.toast('Ratings saved');
         next();
@@ -780,50 +923,84 @@ const Seg = (() => {
       fillCols(cols, data.scores, b, !!mixed);
       const per = Math.min(30, 900 / r.n);
       cols.forEach((c, i) => c.style.setProperty('--d', Math.round(i * per) + 'ms'));
-      const mark = (i, cls, sym) => cols[i].appendChild(h('span', { class: 'seg-mark ' + cls, style: { '--v': data.scores[i] / 100 } }, sym));
+      const delay = Math.round(r.n * per + 300) + 'ms';
 
-      if (!mixed) { mark(best, 'best', '★'); if (worst !== best) mark(worst, 'worst', '▼'); }
-      const big = t ? h('div', { class: 'seg-big seg-stamp' + (t.label.length > 3 ? ' long' : ''), style: { '--c': mixed || t.color, '--fg': mixed ? U.inkFor([mixed])[0] : t.textColor || inks[ti], '--delay': Math.round(r.n * per + 200) + 'ms' }, title: t.label }, t.label)
-        : h('div', { class: 'seg-big seg-stamp', style: { '--c': valueColor(avg), '--fg': '#111111' } }, data.avg + '%');
+      const score = scoreCard();
+      score.style.setProperty('--delay', delay);
+      score.classList.add('seg-score-final');
+      score.set({ title: 'Total', x: t ? { text: t.label, color: t.color, ink: t.textColor || inks[ti] } : null, value: mixed ? null : data.avg,
+        note: mixed ? I18n.tr('Color blend') + ': ' + mixed : hasWhole ? I18n.tr('by segments') + ' ' + data.seg + '%, ' + I18n.tr('whole') + ' ' + data.whole + '%' : I18n.tr('Average of the segments'),
+        mix: mixed });
+      const discEl = disc(it);
+      discEl.style.setProperty('--p', 1);
 
       const parts = [];
       tiers.forEach((x, i) => { const k = data.scores.filter(v => v != null && tierIndex(b, v) === i).length; if (k) parts.push({ k, color: x.color, label: x.label, ink: x.textColor || inks[i] }); });
       const blend = mixed || mixColors(parts.map(p => [p.color, p.k])) || valueColor(avg);
-      const delay = Math.round(r.n * per + 500) + 'ms';
-      const colorsEl = parts.length ? h('div', { class: 'seg-colors', style: { '--delay': delay } },
+      discEl.style.setProperty('--ring', blend);
+      const flow = ribbon(data.scores.map(v => (v == null ? null : colorOf(b, v))));
+
+      const colorsEl = parts.length ? h('div', { class: 'seg-res-card seg-colors-v', style: { '--delay': delay } },
+        h('div', { class: 'field-label' }, 'Track colors'),
         h('div', { class: 'seg-donut', style: { background: donutBg(parts) } },
           h('div', { class: 'seg-donut-hole', style: { '--mix': blend, '--fg': U.inkFor([blend])[0] } }, mixed ? '' : data.avg + '%')),
         h('div', { class: 'seg-legend' },
-          h('div', { class: 'field-label' }, 'Track colors'),
-          parts.map(p => h('div', { class: 'seg-leg' },
-            h('span', { class: 'seg-leg-chip', style: { '--c': p.color, '--fg': p.ink }, title: p.label }, p.label),
+          h('div', { class: 'seg-legend-list' }, parts.map(p => h('div', { class: 'seg-leg' },
+            h('span', { class: 'seg-leg-chip', style: { '--c': p.color, '--fg': p.ink }, title: p.label, textContent: p.label }),
             h('span', { class: 'seg-leg-bar' }, h('i', { style: { '--c': p.color, '--w': p.k / rated.length } })),
-            h('span', { class: 'muted small seg-leg-n' }, p.k + ' · ' + Math.round(p.k / rated.length * 100) + '%'))),
-          h('div', { class: 'field-label' }, 'How the track changed'),
-          h('div', { class: 'seg-ribbon', style: { background: ribbon(data.scores.map(v => (v == null ? null : colorOf(b, v)))) } }))) : null;
-      const tile = (label, value, cls = '') => h('div', { class: 'seg-tile ' + cls }, h('span', { class: 'muted small' }, label), h('b', { textContent: value }));
+            h('span', { class: 'muted small seg-leg-n' }, p.k + ' · ' + Math.round(p.k / rated.length * 100) + '%')))))) : null;
+      const stat = (label, value) => h('div', { class: 'seg-stat' }, h('span', { class: 'muted small' }, label), h('b', { textContent: value }));
       show([
-        h('div', { class: 'seg-glow on', style: { background: ribbon(data.scores.map(v => (v == null ? null : colorOf(b, v)))) } }),
-        h('div', { class: 'seg-res-top' }, big,
-          h('div', { class: 'seg-head-text' },
-            h('div', { class: 'seg-title big', textContent: it.title || I18n.tr('Untitled') }),
-            h('div', { class: 'muted' }, I18n.tr(hasWhole ? 'Total' : 'Average rating') + ': ' + data.avg + '%'
-              + (hasWhole ? ' · ' + I18n.tr('by segments') + ' ' + data.seg + '%, ' + I18n.tr('whole') + ' ' + data.whole + '%' : '')))),
-        h('div', { class: 'seg-graph seg-growing' + (r.n > 150 ? ' dense' : '') }, cols),
-        colorsEl,
-        h('div', { class: 'seg-tiles' },
-          mixed ? tile(I18n.tr('Color blend'), mixed, 'mix') : tile(I18n.tr(hasWhole ? 'Total' : 'Average rating'), data.avg + '%'),
-          hasWhole ? tile(I18n.tr('Segment rating'), data.seg + '%') : null,
-          hasWhole ? tile(I18n.tr('Overall'), data.whole + '%') : null,
-          tile(I18n.tr('Segments rated'), rated.length + '/' + r.n),
-          mixed ? null : tile('★ ' + I18n.tr('Best moment'), span(best), 'best'),
-          mixed ? null : tile('▼ ' + I18n.tr('Worst moment'), span(worst), 'worst'),
-          rateOn ? tile(I18n.tr('Ranking'), it.rating + ' → ' + r1) : null),
-        tiers.length ? h('p', { class: 'muted small' }, 'Pick a tier below and the track moves there. The tier that matches the average is highlighted, Enter puts the track there.') : null,
-      ], tiers.map((x, i) => h('div', { class: 'seg-key' }, rateBtn({ color: x.color, ink: x.textColor || inks[i], text: x.label }, () => save(x.id), i === ti ? ' on' : ''))),
+        h('div', { class: 'seg-stage-top' }, discEl,
+          h('div', { class: 'seg-now' },
+            h('div', { class: 'seg-title', textContent: it.title || I18n.tr('Untitled') }),
+            h('div', { class: 'seg-stats' },
+              stat(I18n.tr('Segments rated'), rated.length + '/' + r.n),
+              stat(I18n.tr('Segment length'), data.pct ? data.pct + '%' : fmt(r.step)),
+              hasWhole ? stat(I18n.tr('Overall'), data.whole + '%') : null)),
+          score),
+        h('div', { class: 'seg-res-body' },
+          h('div', { class: 'seg-res-card seg-res-graph' },
+            h('div', { class: 'field-label' }, 'Ratings by segment'),
+            h('div', { class: 'seg-graph seg-growing' + (r.n > 150 ? ' dense' : '') }, cols),
+            h('div', { class: 'seg-flow' }, h('span', { class: 'muted small' }, 'How the track changed'), h('div', { class: 'seg-ribbon', style: { background: flow } }))),
+          colorsEl),
+        h('p', { class: 'muted small seg-foot' }, change
+          ? 'The track goes into the highlighted tier (Enter) or the one you pick below or with its key.'
+          : 'The board does not change: the ratings are saved in the card. To have the track go into a tier, turn on "Sort into tiers" at the top.'),
+      ], tiers.map((x, i) => h('div', { class: 'seg-key' + (change ? '' : ' still') },
+        rateBtn({ color: x.color, ink: x.textColor || inks[i], text: x.label }, change ? () => save(x.id) : null, i === ti ? ' on' : ''),
+        h('span', { class: 'kbd' }, keyName(r.ks[i]) || '-'))),
       [h('button', { class: 'btn ghost', onClick: () => setup() }, 'Rate again'),
         qi < queue.length - 1 ? h('button', { class: 'btn ghost', onClick: () => next() }, 'Skip track') : null,
-        h('button', { class: 'btn big', onClick: () => save(null) }, 'Save without moving')]);
+        h('button', { class: 'btn primary big', onClick: () => save(change ? r.best : null) }, change && t ? I18n.tr('To tier') + ' ' + t.label : I18n.tr('Save'))]);
+      showTier(dockTrack.querySelector('.seg-rate.on'));
+    }
+
+    function changed() { if (stage === 'result' && run) result(); }
+
+    function pending() {
+
+      if (stage === 'run' && run && run.started && run.scores.some(v => v != null)) finish(false);
+      if (!run || !track || (stage !== 'result' && stage !== 'whole')) return null;
+      const r = run;
+      return { id: track.id, stage, track: Object.assign({}, track),
+        run: { scores: r.scores.slice(), pick: r.pick.slice(), whole: r.whole, wholeK: r.wholeK, dur: r.dur, step: r.step, pct: r.pct, media: r.media } };
+    }
+
+    function resume(p) {
+      const b = B();
+      if (!p || !b || !b.items[p.id]) return false;
+      halt();
+      let i = queue.indexOf(p.id);
+      if (i < 0) { queue.unshift(p.id); i = 0; }
+      qi = i; curId = p.id;
+      track = Object.assign({}, p.track, { id: p.id });
+      run = freshRun(b, p.run, { n: p.run.scores.length, started: true, done: true });
+      drawList();
+      if (p.stage === 'whole') askWhole(); else result();
+      notify();
+      return true;
     }
 
     function next() {
@@ -858,11 +1035,18 @@ const Seg = (() => {
         if (stage === 'setup') { const st = dockCtl.querySelector('.btn.primary'); if (st && !st.disabled) st.click(); return true; }
         if (stage === 'result' && run && run.best) { run.saveTo(run.best); return true; }
       }
+
+      const fresh = performance.now() - stageAt < 700;
+
+      if (stage === 'result' && run && run.saveTo && !U.isTyping(e.target) && changing()) {
+        const ri = run.ks.indexOf(code), tt = B() && B().tiers[ri];
+        if (ri >= 0 && tt) { if (!e.repeat && !fresh) run.saveTo(tt.id); return true; }
+      }
       if (stage === 'whole' && run && !U.isTyping(e.target)) {
         if (k === 'Escape') { pickWhole(null); return true; }
         if (k === 'Enter' && !e.repeat) { pickWhole(run.segTi); return true; }
         const wi = run.ks.indexOf(code);
-        if (wi >= 0) { if (!e.repeat) pickWhole(wi); return true; }
+        if (wi >= 0) { if (!e.repeat && !fresh) pickWhole(wi); return true; }
         return k.length === 1;
       }
       if (stage !== 'run' || U.isTyping(e.target)) return false;
@@ -897,9 +1081,9 @@ const Seg = (() => {
       else { stopLoop(); setup(); }
     }
     return {
-      onKey, setIds, sync, suspend,
+      onKey, setIds, sync, suspend, changed, pending, resume,
       info: () => ({ saved, pos: Math.min(qi, queue.length), total: queue.length }),
-      destroy: () => { halt(); container.innerHTML = ''; },
+      destroy: () => { halt(); if (ro) ro.disconnect(); container.innerHTML = ''; },
     };
   }
 
