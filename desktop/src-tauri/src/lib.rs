@@ -14,6 +14,7 @@ use tauri_plugin_opener::OpenerExt;
 
 mod google;
 mod meta;
+mod update;
 
 type Res = Result<Value, String>;
 
@@ -165,7 +166,7 @@ fn detect_clouds() -> Vec<Value> {
 static CLOSE_OK: AtomicBool = AtomicBool::new(false);
 static CLOSE_ASK: AtomicU64 = AtomicU64::new(0);
 
-fn close_now(app: &AppHandle) {
+pub(crate) fn close_now(app: &AppHandle) {
     CLOSE_OK.store(true, Ordering::SeqCst);
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.close();
@@ -318,6 +319,12 @@ async fn native(app: AppHandle, window: WebviewWindow, cmd: String, args: Option
         "spotifyMeta" => meta::spotify(arg(&a, "url").unwrap_or("")).await,
         "steamMeta" => meta::steam(arg(&a, "id").unwrap_or("")).await,
         "pageMeta" => meta::page_limited(arg(&a, "url").unwrap_or("")).await,
+        // updates: the same commands as in the Windows app
+        "updateCheck" => Ok(update::check().await),
+        "updateDownload" => Ok(update::download(arg(&a, "version").unwrap_or("")).await),
+        "updateInstall" => Ok(update::install().await),
+        // restart the app (after an update: into the new version); the page has saved everything before
+        "restart" => Ok(json!(update::relaunch(&app))),
         "googleStatus" => Ok(google::status(&app)),
         "googleConfig" => google::save_config(&app, arg(&a, "json").unwrap_or("")),
         "googleSignIn" => google::sign_in(&app).await,
@@ -362,6 +369,7 @@ fn ask_close(app: &AppHandle) {
 }
 
 pub fn run() {
+    update::cleanup();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())

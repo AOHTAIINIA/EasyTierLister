@@ -650,8 +650,7 @@ namespace TierListApp
                     return true;
                 }
                 case "restart":
-                    Program.Restart();
-                    return true;
+                    return Updater.Restart();
                 case "updateCheck":
                     return Task.Run(() => Updater.Check());
                 case "updateDownload":
@@ -805,6 +804,7 @@ namespace TierListApp
         static readonly Regex Tag = new Regex(@"^\d{1,3}\.\d{1,3}$");
         static readonly Regex NotesHash = new Regex(@"SHA-256:\s*([0-9A-Fa-f]{64})");
         static string verified, verifiedHash;
+        static string swapped;
 
         static bool Allowed() { return Program.ShotPath == null || Environment.GetEnvironmentVariable("ETL_UPDATE_TEST") == "1"; }
         static bool Flag(Dictionary<string, object> d, string k) { object v; return d.TryGetValue(k, out v) && true.Equals(v); }
@@ -963,20 +963,27 @@ namespace TierListApp
                 return Fail("move");
             }
             verified = null;
-            if (Program.ShotPath != null) return Ok();
-            try { Program.Restart(); }
+            swapped = file;
+            return Ok();
+        }
+
+        public static bool Restart()
+        {
+            if (Program.ShotPath != null && swapped != null) return true;
+            try { Program.Restart(); return true; }
             catch (Exception)
             {
-
+                if (swapped == null) return false;
+                string exe = Application.ExecutablePath;
                 try
                 {
-                    if (File.Exists(exe)) File.Move(exe, file);
-                    File.Move(old, exe);
+                    if (File.Exists(exe)) File.Move(exe, swapped);
+                    File.Move(exe + ".old", exe);
+                    swapped = null;
                 }
                 catch (Exception) { }
-                return Fail("start");
+                return false;
             }
-            return Ok();
         }
 
         public static void Cleanup()

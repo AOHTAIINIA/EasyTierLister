@@ -87,7 +87,7 @@ async fn resolve_public(host: &str, port: u16) -> Option<SocketAddr> {
     addrs.into_iter().next()
 }
 
-async fn read_limited(resp: reqwest::Response, limit: usize) -> Result<Vec<u8>, String> {
+pub(crate) async fn read_limited(resp: reqwest::Response, limit: usize) -> Result<Vec<u8>, String> {
     let mut buf = Vec::new();
     let mut s = resp.bytes_stream();
     while let Some(chunk) = s.next().await {

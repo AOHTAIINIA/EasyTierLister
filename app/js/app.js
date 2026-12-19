@@ -4,7 +4,7 @@ const App = (() => {
   const { h, ic, G } = U;
   const $ = s => document.querySelector(s);
 
-  const APP_VERSION = '2.42';
+  const APP_VERSION = '2.49';
   const BOT_URL = 'https://t.me/EasyTierLister_bot';
   const RELEASES_URL = Privacy.REPO + '/releases/latest';
 
@@ -103,12 +103,12 @@ const App = (() => {
   }
   let themePainted = false;
 
-  const fontName = v => (typeof v === 'string' && !['base', 'sans', 'tall', 'cond'].includes(v.trim()) ? v.replace(/["\\\n\r;{}<>]/g, '').trim().slice(0, 100) : '');
+  const fontName = v => Store.cleanFont(v);
 
-  function applyFonts() {
-    const st = Store.get().settings, tg = Sync.Tg.available;
-    Fonts.apply('text', tg ? '' : fontName(st.font));
-    Fonts.apply('head', tg ? '' : fontName(st.fontHead));
+  const fontScope = () => (Sync.Tg.available ? 'none' : Store.get().settings.fontScope === 'board' ? 'board' : 'all');
+  function applyFonts(b) {
+    const sc = fontScope(), src = sc === 'board' ? b : sc === 'all' ? Store.get().settings : {};
+    return Promise.all([Fonts.apply('text', fontName(src.font)), Fonts.apply('head', fontName(src.fontHead))]);
   }
 
   const FLIP_SEL = '#tiers > .tier, #tiers > .add-tier, #pool-wrap, #tiers .card, #pool-items > .card';
@@ -185,7 +185,7 @@ const App = (() => {
     const s = Store.get();
     const b = Store.board();
     applyTheme();
-    applyFonts();
+    applyFonts(b);
     document.body.classList.toggle('sidebar-hidden', !s.settings.sidebar);
     const first = lastBoardId === null;
     const boardChanged = !first && lastBoardId !== b.id;
@@ -537,7 +537,7 @@ const App = (() => {
   }
 
   function boardSyncBox(b) {
-    const hints = { all: 'Cards, tiers and the look are the same on all devices.', look: 'Cards and tiers are shared, while the background, cover, icon, sizes and what cards show are this device’s own.', off: 'The board exists only on this device and is not sent to the cloud.' };
+    const hints = { all: 'Cards, tiers and the look are the same on all devices.', look: 'Cards and tiers are shared, while the background, cover, icon, fonts, sizes and what cards show are this device’s own.', off: 'The board exists only on this device and is not sent to the cloud.' };
     const hint = h('div', { class: 'muted small show-hint' }, hints[Sync.boardRule(b.id)]);
     return h('div', { class: 'show-list fields-modes' },
       h('div', { class: 'menu-header' }, 'Syncing this board'),
@@ -2275,7 +2275,8 @@ const App = (() => {
           range('Vertical', 0, 100, 1, picNum(b.coverPos, 50, 0, 100), v => { Store.updateBoard({ coverPos: v }, 'coverpos'); renderSlots(); }, v => v + '%'),
           range('Horizontal', 0, 100, 1, picNum(b.coverPosX, 50, 0, 100), v => { Store.updateBoard({ coverPosX: v }, 'coverpx'); renderSlots(); }, v => v + '%'),
           range('Dimming', 0, 0.9, 0.05, picNum(b.coverDim, 0, 0, 0.9), v => { Store.updateBoard({ coverDim: v }, 'coverdim'); renderSlots(); }, v => Math.round(v * 100) + '%'),
-          h('p', { class: 'muted small' }, 'A GIF up to 15 MB works too, and it stays animated.')),
+          h('p', { class: 'muted small' }, 'A GIF up to 15 MB works too, and it stays animated.'),
+          boardFonts(key => ({ get: () => B()[key], set: v => Store.updateBoard({ [key]: v }) }))),
         h('section', null,
           h('h3', null, 'Board background'),
           presets,
@@ -2303,6 +2304,15 @@ const App = (() => {
     renderPalettes();
   }
 
+  function boardFonts(srcOf, compact) {
+    if (fontScope() !== 'board') return null;
+    const line = (label, key) => h('div', { class: 'board-font' }, h('span', null, label), fontPick(key, srcOf(key)));
+    return h('div', { class: 'board-fonts' },
+      compact ? h('div', { class: 'field-label' }, 'Fonts') : h('h3', null, 'Fonts'),
+      h('p', { class: 'muted small' }, 'Fonts of this board. Until you change them, the defaults are used.'),
+      line('Text font', 'font'), line('Heading font', 'fontHead'));
+  }
+
   const paletteButton = (p, attrs) => h('button', Object.assign({ class: 'palette' }, attrs),
     p.colors.slice(0, 6).map(c => h('i', { style: { background: c } })), p.custom ? h('span', { textContent: p.name }) : h('span', null, p.name));
 
@@ -2317,7 +2327,7 @@ const App = (() => {
     let tpl = 'classic', pal = 'classic';
     let tiers = null;
     let colors = null;
-    const look = { captions: 'always', labelStyle: 'solid', tierNames: 'on', cardShape: 'square', cardSize: 96, labelWidth: 96, gradColor: '', hide: {} };
+    const look = { captions: 'always', labelStyle: 'solid', tierNames: 'on', cardShape: 'square', cardSize: 96, labelWidth: 96, gradColor: '', hide: {}, font: '', fontHead: '' };
 
     const pics = { cover: null, bg: null, coverPos: 50, coverPosX: 50, coverDim: 0, coverHeight: 'm', bgo: { dim: 0.5, blur: 0, posX: 50, posY: 50, zoom: 1 } };
     const picUrls = {};
@@ -2418,7 +2428,8 @@ const App = (() => {
         gradBox,
         range('Tier label width', 60, 240, 5, look.labelWidth, v => { look.labelWidth = v; }, v => v + ' px'),
         h('div', { class: 'field-label' }, 'Card shape'), shapePick(look),
-        range('Card size', 56, 180, 4, look.cardSize, v => { look.cardSize = v; }, v => v + ' px'));
+        range('Card size', 56, 180, 4, look.cardSize, v => { look.cardSize = v; }, v => v + ' px'),
+        boardFonts(key => ({ get: () => look[key], set: v => { look[key] = v; } }), true));
     }
 
     function dragRow(e, list) {
@@ -2974,8 +2985,10 @@ const App = (() => {
     fontCache = list.map((n, i) => ({ n, q: U.norm(n), c: checks[i] })).filter(x => x.c.ok);
     return fontCache;
   }
-  function fontPick(key) {
-    const cur = () => fontName(Store.get().settings[key]);
+
+  const settingFont = key => ({ get: () => Store.get().settings[key], set: v => Store.setSetting(key, v) });
+  function fontPick(key, src = settingFont(key)) {
+    const cur = () => fontName(src.get());
     const label = h('span', { class: 'font-name' });
     const paint = () => {
       const n = cur();
@@ -2984,18 +2997,18 @@ const App = (() => {
       if (n) Fonts.check(n).then(c => { if (cur() === n) label.style.fontFamily = Fonts.sample(n, c); });
       reset.classList.toggle('hidden', !n);
     };
-    const reset = h('button', { type: 'button', class: 'link-btn', onClick: () => { Store.setSetting(key, ''); paint(); } }, 'Restore defaults');
-    const btn = h('button', { type: 'button', class: 'btn font-btn', onClick: () => openFontList(key, () => paint()) }, label, ic(G.down));
+    const reset = h('button', { type: 'button', class: 'link-btn', onClick: () => { src.set(''); paint(); } }, 'Restore defaults');
+    const btn = h('button', { type: 'button', class: 'btn font-btn', onClick: () => openFontList(key, () => paint(), src) }, label, ic(G.down));
     paint();
     return h('div', { class: 'font-ctl' }, reset, btn);
   }
-  async function openFontList(key, done) {
+  async function openFontList(key, done, src) {
     const sample = I18n.tr('Sample text') + ' Aa 123';
     const search = h('input', { class: 'input', type: 'search', placeholder: I18n.tr('Search or font name'), onInput: U.debounce(() => draw(), 120) });
     const list = h('div', { class: 'font-list' }, h('div', { class: 'muted small', style: { padding: '12px 14px' } }, 'Looking for fonts…'));
     const note = h('p', { class: 'muted small' }, 'Any font installed on the computer works. Install a new font in the system, then restart the app.');
     let names = [];
-    const pick = n => { Store.setSetting(key, n); m.close(); done(); };
+    const pick = n => { src.set(n); m.close(); done(); };
 
     const cyrUi = ['ru', 'uk', 'kk', 'sr'].includes(I18n.lang);
 
@@ -3007,7 +3020,7 @@ const App = (() => {
     function draw() {
       const q = U.norm(search.value || '');
       const typed = fontName(search.value || ''), tq = U.norm(typed);
-      const cur = fontName(Store.get().settings[key]);
+      const cur = fontName(src.get());
       const shown = names.filter(x => !q || x.q.includes(q)).slice(0, 400);
 
       const unknown = typed && !names.some(x => x.q === tq);
@@ -3059,7 +3072,7 @@ const App = (() => {
 
   function openSettings() {
     const body = h('div', { class: 'settings' });
-    const m = UI.modal({ title: 'Settings', wide: true, cls: 'settings-modal', body, onClose: () => off() });
+    const m = UI.modal({ title: 'Settings', wide: true, cls: 'settings-modal', body, onClose: () => { off(); if (upd) upd.off(); } });
     const off = Sync.onStatus(() => drawAccount());
     const row = (icon, title, desc, ...ctl) => h('div', { class: 'set-row' }, ic(icon, 'tile'),
       h('div', { class: 'set-text' }, h('div', { class: 'set-title' }, title), desc ? h('div', { class: 'set-desc' }, desc) : null),
@@ -3108,6 +3121,30 @@ const App = (() => {
     }
     drawAccount();
 
+    const upd = Updates.supported() ? Updates.settingsBox(row) : null;
+    let updGroup = null;
+    if (upd) {
+      const notify = s.settings.updNotify !== false;
+      const autoRow = row(G.download, 'Install automatically', 'The new version downloads and installs by itself, you only restart the app. Works together with notifications.',
+        toggleSwitch(s.settings.updAuto === true, v => { Store.setSetting('updAuto', v); Updates.changed(); }));
+      autoRow.classList.toggle('off', !notify);
+      updGroup = group('Updates', upd.box,
+        row(G.info, 'Notify about new versions', 'A notice appears above the sync button when a new version is out.',
+          toggleSwitch(notify, v => { Store.setSetting('updNotify', v); autoRow.classList.toggle('off', !v); Updates.changed(); })),
+        autoRow);
+    }
+
+    let fontRows = null;
+    if (fontScope() !== 'none') {
+
+      const picks = [row(G.edit, 'Text font', 'Any font installed on the computer.', fontPick('font')),
+        row(G.edit, 'Heading font', 'Board, tier and button names.', fontPick('fontHead'))];
+      const showPicks = sc => picks.forEach(x => x.classList.toggle('hidden', sc === 'board'));
+      showPicks(fontScope());
+      fontRows = [row(G.edit, 'Fonts', 'Shared: the same for all boards. Per board: each board has its own, set in its design.',
+        segControl([['all', 'Shared'], ['board', 'Per board']], fontScope(), v => { Store.setSetting('fontScope', v); showPicks(v); })), picks];
+    }
+
     const crtRow = row(G.motion, 'Tube grille', 'Vertical lines behind the EDA theme. "Minimum" is half as strong.',
       segControl([['full', 'Full'], ['min', 'Minimal']], s.settings.crtFx === 'min' ? 'min' : 'full', v => Store.setSetting('crtFx', v)));
     const fpsRow = row(G.speed, 'Frame rate', 'EDA theme animations run like film, at 24 frames per second. "Like the monitor" is smooth, at the screen\'s refresh rate.',
@@ -3124,8 +3161,7 @@ const App = (() => {
         row(G.theme, 'Theme', null, h('div', { class: 'stack-ctl' },
           segControl([['dark', 'Dark'], ['light', 'Light'], ['crt', 'EDA'], ['system', 'System']], s.settings.theme || 'dark', v => { Store.setSetting('theme', v); showCrtRows(v); }))),
         crtRow, fpsRow,
-        Sync.Tg.available ? null : row(G.edit, 'Text font', 'Any font installed on the computer.', fontPick('font')),
-        Sync.Tg.available ? null : row(G.edit, 'Heading font', 'Board, tier and button names.', fontPick('fontHead')),
+        fontRows,
         row(G.motion, 'Animations', 'Fewer animations means less load on your computer.', segControl([['full', 'Smooth'], ['reduced', 'Minimal'], ['off', 'Off']], motion(), setMotion)),
         Sync.Native.available ? row(G.search, 'Zoom', 'Size of the whole interface. Until you change it, it fits the screen. You can also use Ctrl + mouse wheel.', zoomControl())
           : zoomable() ? row(G.search, 'Zoom', 'Size of the whole interface on this device: smaller fits more on the screen.', zoomControl()) : null),
@@ -3140,6 +3176,7 @@ const App = (() => {
         row(G.tag, 'Tags', null, h('button', { class: 'btn', onClick: () => openTags() }, 'Open')),
         row(G.del, 'Delete all data', Sync.Native.platform === 'windows' ? 'Tier lists, files on Google Drive, Google sign-in and the program itself' : 'Tier lists, files on Google Drive and Google sign-in',
           h('button', { class: 'btn danger', onClick: () => openWipe() }, 'Delete…'))),
+      updGroup,
       group('About',
         row(G.keyboard, 'Shortcuts and tips', null, h('button', { class: 'btn', onClick: () => openHelp() }, 'Open')),
         row(G.lock, 'Privacy', 'What data the app keeps and where', h('button', { class: 'btn', onClick: () => openPrivacy() }, 'Open')),
@@ -3149,7 +3186,6 @@ const App = (() => {
             h('div', { class: 'set-title' }, 'EasyTierLister'),
             h('div', { class: 'set-desc' }, 'A tier list app. Works offline, and your data stays with you.'),
             h('div', { class: 'set-desc' }, h('span', null, 'Version'), ' ' + APP_VERSION)),
-          Updates.supported() ? h('button', { class: 'btn', onClick: () => Updates.checkNow() }, ic(G.sync), ' Check for updates') : null,
           nativeInfo && nativeInfo.dataDir ? h('button', { class: 'btn', onClick: () => Sync.Native.call('openFolder', { path: nativeInfo.dataDir }) }, ic(G.folder), ' App data folder') : null))]);
   }
 
@@ -3241,6 +3277,11 @@ const App = (() => {
   }
 
   async function exportPng(b) {
+    const other = fontScope() === 'board' && b.id !== Store.board().id;
+    if (other) await applyFonts(b);
+    try { return await drawPng(b); } finally { if (other) applyFonts(Store.board()); }
+  }
+  async function drawPng(b) {
 
     const css = getComputedStyle(document.documentElement), cssVar = (v, def) => css.getPropertyValue(v).trim() || def;
     const sys = 'system-ui, Segoe UI, sans-serif';
@@ -3474,7 +3515,7 @@ const App = (() => {
     viewSeg = null; addTierBtn = null; poolEmpty = null;
     if (battleCtl && battleCtl.redraw) battleCtl.redraw();
     render(new Set(['init']));
-    Updates.paint(true);
+    Updates.paint();
   }
 
   async function init() {
@@ -3530,59 +3571,97 @@ const App = (() => {
       nowrite: 'The app folder is read-only: download the new version yourself',
       hash: 'The file failed the check: download the new version yourself',
     };
-    let info = null, busy = false, err = '', painted = '';
-    const supported = () => Sync.Native.platform === 'windows' && !Sync.Tg.available;
+
+    let info = null, phase = '', err = '', hidden = false, checkedAt = 0, restarting = false;
+    const listeners = new Set();
+
+    const supported = () => !!Sync.Native.platform && !Sync.Tg.available;
+    const opts = () => { const st = Store.get().settings, notify = st.updNotify !== false; return { notify, auto: notify && st.updAuto === true }; };
     const call = (cmd, a) => Sync.Native.call(cmd, a).catch(() => null);
+    const saveFirst = () => saveBeforeExit(6000).catch(() => {  });
 
     const newer = (a, b) => Number(a) > Number(b);
     const skipped = v => { try { return localStorage.getItem(SKIP) === v; } catch (e) { return false; } };
+
+    const autoInstall = () => { if (info && !phase && !err && info.exe && opts().auto) install(false); };
     async function check(manual) {
+      checkedAt = Date.now();
       const r = await call('updateCheck');
-      if (r && newer(r.version, APP_VERSION) && (manual || !skipped(r.version))) { info = r; err = ''; paint(); }
+      if (r && newer(r.version, APP_VERSION) && !phase) {
+        if (!info || info.version !== r.version) { err = ''; hidden = skipped(r.version); }
+        if (manual) hidden = false;
+        info = r;
+        paint();
+        autoInstall();
+      }
       return r;
     }
-    async function install() {
-      if (busy || !info) return;
-      busy = true; err = ''; paint();
-      let r = await call('updateDownload', { version: info.version });
-      if (r && r.ok) {
 
-        try { await saveBeforeExit(6000); } catch (e) {  }
-        r = await call('updateInstall');
-        if (r && r.ok) return;
+    async function install(restart) {
+      if (!info || phase) return;
+      phase = 'busy'; err = ''; paint();
+      let r = await call('updateDownload', { version: info.version });
+      if (r && r.ok) r = await call('updateInstall');
+      if (r && r.ok) {
+        phase = 'ready'; hidden = false; paint();
+        if (restart) restartNow();
+        return;
       }
-      busy = false;
+      phase = '';
       err = ERRORS[r && r.error] || 'Could not update: download the new version yourself';
       paint();
     }
+
+    async function restartNow() {
+      if (restarting) return;
+      restarting = true; paint();
+      await saveFirst();
+      if (await call('restart')) return;
+      restarting = false; paint();
+      UI.toast('Could not restart: close the app and open it again', { type: 'error' });
+    }
+
     function hide() {
-      try { localStorage.setItem(SKIP, info.version); } catch (e) {  }
-      info = null;
+      if (phase !== 'ready') try { localStorage.setItem(SKIP, info.version); } catch (e) {  }
+      hidden = true;
       paint();
     }
 
-    function paint(force) {
-      const el = $('#update-banner');
-      const sig = info ? info.version + '|' + busy + '|' + err : '';
-      if (!el || (sig === painted && !force)) return;
-      painted = sig;
-      el.innerHTML = '';
-      el.classList.toggle('hidden', !info);
-      if (!info) return;
-      U.append(el, [
-        h('div', { class: 'upd-head' }, ic(G.download, 'upd-ic'),
-          h('span', { class: 'upd-title', textContent: I18n.tr('New version') + ' ' + info.version }),
-          h('button', { class: 'icon-btn upd-close', title: 'Not now', 'aria-label': 'Not now', onClick: hide }, ic(G.close))),
-        err ? h('div', { class: 'upd-err', textContent: I18n.tr(err) }) : null,
-        h('div', { class: 'upd-btns' },
-          info.exe ? h('button', { class: 'btn small primary', disabled: busy, onClick: () => install() }, busy ? 'Updating…' : 'Update') : null,
-          h('button', { class: 'btn small', onClick: () => Sync.openExternal(info.url) }, 'Download')),
-      ]);
+    function state() {
+      if (phase === 'ready') return { cls: 'upd-ready', icon: G.check, title: I18n.tr('Update installed'), text: I18n.tr('Restart the app to switch to the new version'),
+        btns: () => [h('button', { class: 'btn small primary', disabled: restarting, onClick: () => restartNow() }, 'Restart')] };
+      if (!info) return null;
+      return { cls: 'upd-new', icon: G.download, title: I18n.tr('New version') + ' ' + info.version, text: err ? I18n.tr(err) : '',
+        btns: () => [info.exe ? h('button', { class: 'btn small primary', disabled: phase === 'busy', onClick: () => install(true) }, phase === 'busy' ? 'Updating…' : 'Update') : null,
+          h('button', { class: 'btn small', onClick: () => Sync.openExternal(info.url) }, 'Download')] };
     }
+    function paint() {
+      const el = $('#update-banner'), st = state();
+      const show = !!st && !hidden && (opts().notify || phase === 'ready');
+      if (el) {
+        el.innerHTML = '';
+        el.className = show ? st.cls : 'hidden';
+        if (show) U.append(el, [
+          h('div', { class: 'upd-head' }, ic(st.icon, 'upd-ic'),
+            h('span', { class: 'upd-title', textContent: st.title }),
+            h('button', { class: 'icon-btn upd-close', title: 'Hide', 'aria-label': 'Hide', onClick: hide }, ic(G.close))),
+          st.text ? h('div', { class: 'upd-err', textContent: st.text }) : null,
+          h('div', { class: 'upd-btns' }, st.btns())]);
+      }
+      listeners.forEach(fn => fn(st));
+    }
+
     function start() {
       if (!supported()) return;
-      setTimeout(() => check(false), 5000);
-      setInterval(() => check(false), 6 * 3600 * 1000);
+      const tick = () => { if (opts().notify) check(false); };
+      setInterval(tick, 6 * 3600 * 1000);
+      setTimeout(tick, 5000);
+    }
+
+    function changed() {
+      paint();
+      if (info) autoInstall();
+      else if (opts().notify && Date.now() - checkedAt > 10 * 60 * 1000) check(false);
     }
 
     async function checkNow() {
@@ -3590,7 +3669,20 @@ const App = (() => {
       if (!r) UI.toast('Could not check for updates');
       else if (!newer(r.version, APP_VERSION)) UI.toast('You have the latest version');
     }
-    return { start, checkNow, supported, paint };
+
+    function settingsBox(row) {
+      const box = h('div', { class: 'set-slot' });
+      const draw = st => {
+        box.innerHTML = '';
+        box.appendChild(st ? row(st.icon, st.title, st.text || null, st.btns())
+          : row(G.info, I18n.tr('Version') + ' ' + APP_VERSION, null, h('button', { class: 'btn', onClick: () => checkNow() }, ic(G.sync), ' Check for updates')));
+        if (st) box.firstChild.classList.add('upd-row', st.cls);
+      };
+      draw(state());
+      listeners.add(draw);
+      return { box, off: () => listeners.delete(draw) };
+    }
+    return { start, supported, paint, changed, settingsBox };
   })();
 
   async function saveBeforeExit(syncMs) {

@@ -52,12 +52,21 @@ jobs:
         working-directory: desktop
         run: npx tauri build ${{ matrix.args }}
 
+      # the app updates itself from this archive (the .dmg is for the first install)
+      - name: App archive for updates
+        if: runner.os == 'macOS'
+        working-directory: desktop/src-tauri/target/universal-apple-darwin/release/bundle
+        run: |
+          v=$(node -p "require('../../../../tauri.conf.json').version")
+          tar -czf "macos/EasyTierLister_${v}_universal.app.tar.gz" -C macos EasyTierLister.app
+
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
           name: EasyTierLister-${{ matrix.name }}
           path: |
             desktop/src-tauri/target/**/release/bundle/dmg/*.dmg
+            desktop/src-tauri/target/**/release/bundle/macos/*.app.tar.gz
             desktop/src-tauri/target/**/release/bundle/appimage/*.AppImage
             desktop/src-tauri/target/**/release/bundle/deb/*.deb
           if-no-files-found: error

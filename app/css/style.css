@@ -14,6 +14,7 @@
   --primary-bg: #F4F4F5;
   --primary-fg: #111113;
   --green: #6EDC9C;
+  --blue: #5AA9F2;
   --warn: #F2C14E;
   --danger: #F87171;
   --green-soft: rgba(110, 220, 156, .11);
@@ -46,6 +47,7 @@
   --primary-bg: #17191D;
   --primary-fg: #EEEFF1;
   --green: #1F9D5A;
+  --blue: #2B7BCB;
   --warn: #B7860F;
   --danger: #DC3B3B;
   --shadow: 0 10px 30px rgba(23, 25, 29, .16);
@@ -1760,12 +1762,24 @@ body[data-shape="circle"] .card-ghost .tag-dots { left: 50%; top: 9%; transform:
 .font-row small { flex: none; font-family: var(--font-base); font-size: 12px; color: var(--muted); }
 .font-row .font-sample { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-#update-banner { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); }
+.upd-new { --upd: var(--green); }
+.upd-ready { --upd: var(--blue); }
+#update-banner { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--upd, var(--line)) 50%, var(--line));
+  background: color-mix(in srgb, var(--upd, var(--surface-2)) 13%, var(--surface-2)); }
 #update-banner.hidden { display: none; }
-.upd-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.upd-ic { flex: none; color: var(--accent); }
-.upd-title { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.upd-close { flex: none; width: 26px; height: 26px; margin: -4px -6px -4px 0; }
+.upd-head { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.upd-ic { flex: none; margin-top: 1px; color: var(--upd, var(--accent)); }
+
+.set-row.upd-row .ic.tile { color: var(--upd); background: color-mix(in srgb, var(--upd) 16%, var(--surface)); }
+
+.set-row.off { opacity: .45; pointer-events: none; }
+
+.board-fonts { display: flex; flex-direction: column; gap: 8px; }
+.board-font { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.board-font > span { color: var(--muted); font-size: 13px; }
+.upd-title { flex: 1; min-width: 0; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.upd-close { flex: none; width: 26px; height: 26px; margin: 1px -6px -4px 0; }
 .upd-err { font-size: 12.5px; line-height: 1.35; color: var(--muted); }
 .upd-btns { display: flex; gap: 6px; }
 .upd-btns > .btn { flex: 1 1 0; justify-content: center; }
