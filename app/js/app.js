@@ -4,7 +4,7 @@ const App = (() => {
   const { h, ic, G } = U;
   const $ = s => document.querySelector(s);
 
-  const APP_VERSION = '2.33';
+  const APP_VERSION = '2.42';
   const BOT_URL = 'https://t.me/EasyTierLister_bot';
   const RELEASES_URL = Privacy.REPO + '/releases/latest';
 
@@ -88,12 +88,28 @@ const App = (() => {
   function applyTheme() {
     const t = Store.get().settings.theme || 'dark';
     const resolved = t === 'system' ? (mqDark && !mqDark.matches ? 'light' : 'dark') : t;
-    if (document.documentElement.dataset.theme === resolved && themePainted) return;
-    document.documentElement.dataset.theme = resolved;
+    const root = document.documentElement;
+
+    const fx = Store.get().settings.crtFx === 'min' ? 'min' : 'full';
+    if (root.dataset.crtfx !== fx) root.dataset.crtfx = fx;
+
+    const lock = resolved === 'crt' && Store.get().settings.crtFps !== 'native';
+    if (lock) root.dataset.fps = '24'; else delete root.dataset.fps;
+    U.frame.set(lock);
+    if (root.dataset.theme === resolved && themePainted) return;
+    root.dataset.theme = resolved;
     themePainted = true;
     Sync.Tg.paint();
   }
   let themePainted = false;
+
+  const fontName = v => (typeof v === 'string' && !['base', 'sans', 'tall', 'cond'].includes(v.trim()) ? v.replace(/["\\\n\r;{}<>]/g, '').trim().slice(0, 100) : '');
+
+  function applyFonts() {
+    const st = Store.get().settings, tg = Sync.Tg.available;
+    Fonts.apply('text', tg ? '' : fontName(st.font));
+    Fonts.apply('head', tg ? '' : fontName(st.fontHead));
+  }
 
   const FLIP_SEL = '#tiers > .tier, #tiers > .add-tier, #pool-wrap, #tiers .card, #pool-items > .card';
   const hostOf = el => el.closest('.tier, #pool-wrap');
@@ -169,6 +185,7 @@ const App = (() => {
     const s = Store.get();
     const b = Store.board();
     applyTheme();
+    applyFonts();
     document.body.classList.toggle('sidebar-hidden', !s.settings.sidebar);
     const first = lastBoardId === null;
     const boardChanged = !first && lastBoardId !== b.id;
@@ -379,13 +396,14 @@ const App = (() => {
     const d = picNum(b.coverDim, 0, 0, 0.9);
     return { backgroundImage: (d ? `linear-gradient(rgba(0,0,0,${d}), rgba(0,0,0,${d})), ` : '') + `url("${url}")`, backgroundPosition: `${picNum(b.coverPosX, 50, 0, 100)}% ${picNum(b.coverPos, 50, 0, 100)}%` };
   };
+
+  const bgKey = () => Store.BG_KEYS[document.documentElement.dataset.theme] || 'color';
   function renderBg(b) {
     const bg = b.bg || {};
     const imgEl = $('#bg-img'), shade = $('#bg-shade');
     const url = Img.urlSync(bg.image);
 
-    const light = document.documentElement.dataset.theme === 'light';
-    const key = light ? 'colorLight' : 'color', col = bg[key + 'Off'] ? '' : bg[key];
+    const key = bgKey(), col = bg[key + 'Off'] ? '' : bg[key];
     $('#board-bg').style.backgroundColor = U.HEX.test(col || '') ? col : '';
     if (url) {
       imgEl.style.backgroundImage = `url("${url}")`;
@@ -588,6 +606,9 @@ const App = (() => {
       if (c.label) c.label.replaceWith(nl); else c.labelBox.insertBefore(nl, c.count);
       c.label = nl;
       c.labelText = t.label;
+
+      const ln = Math.max(0, ...String(t.label || '').split(/\s+/).map(w => w.length));
+      c.labelBox.dataset.len = ln <= 2 ? 'short' : ln <= 5 ? 'mid' : ln <= 8 ? 'long' : 'xlong';
     }
     c.count.textContent = t.items.length ? String(t.items.length) : '';
   }
@@ -1181,7 +1202,11 @@ const App = (() => {
     els.forEach(x => x.getAnimations().forEach(a => a.cancel()));
     const last = new Map(els.map(x => [x, x.getBoundingClientRect()]));
     const delta = x => { const f = first.get(x), l = last.get(x); return f && l ? [f.left - l.left, f.top - l.top] : [0, 0]; };
+
+    const M = 80;
+    const seen = r => r.bottom > -M && r.top < innerHeight + M && r.right > -M && r.left < innerWidth + M;
     els.forEach(x => {
+      if (!seen(first.get(x)) && !seen(last.get(x))) return;
       let [dx, dy] = delta(x);
       const row = x.classList.contains('card') && x.closest(rowsSel);
       if (row && first.has(row)) { const [rx, ry] = delta(row); dx -= rx; dy -= ry; }
@@ -1299,12 +1324,10 @@ const App = (() => {
   }
 
   function liveCounts() {
-    document.querySelectorAll('#tiers > .tier').forEach(t => {
-      const n = t.querySelectorAll('.dropzone > .card').length, el = t.querySelector('.tl-count');
-      if (el) el.textContent = n ? String(n) : '';
-    });
-    const n = document.querySelectorAll('#pool-items > .card').length;
-    $('#pool-count').textContent = n ? String(n) : '';
+
+    const put = (el, n) => { const v = n ? String(n) : ''; if (el && el.textContent !== v) el.textContent = v; };
+    document.querySelectorAll('#tiers > .tier').forEach(t => put(t.querySelector('.tl-count'), t.querySelectorAll('.dropzone > .card').length));
+    put($('#pool-count'), document.querySelectorAll('#pool-items > .card').length);
   }
 
   let cardDrag = null;
@@ -1343,7 +1366,7 @@ const App = (() => {
         start();
       }
       e.preventDefault();
-      follow();
+      U.frame.gate(follow);
     }, { passive: false });
     document.addEventListener('pointerup', e => {
       const d = cardDrag;
@@ -1357,7 +1380,7 @@ const App = (() => {
     document.addEventListener('pointercancel', () => { if (cardDrag) { if (cardDrag.active) finish(false); else reset(); } });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && cardDrag && cardDrag.active) { e.stopPropagation(); finish(false); } }, true);
 
-    scroller().addEventListener('scroll', () => { if (cardDrag && cardDrag.active) follow(); }, { passive: true });
+    scroller().addEventListener('scroll', () => { if (cardDrag && cardDrag.active) U.frame.gate(follow); }, { passive: true });
 
     function reset() {
       const d = cardDrag;
@@ -1432,6 +1455,7 @@ const App = (() => {
       raf = requestAnimationFrame(step);
     }
     function finish(commit) {
+      U.frame.flush();
       const d = cardDrag;
       cancelAnimationFrame(raf);
       document.removeEventListener('touchmove', noScroll, { passive: false });
@@ -1444,6 +1468,8 @@ const App = (() => {
 
         let nx = d.c.nextElementSibling;
         while (nx && (!nx.classList.contains('card') || d.ids.includes(nx.dataset.id))) nx = nx.nextElementSibling;
+
+        if (d.ids.length === 1) skipFlip = true;
         Store.moveItems(d.ids, target.dataset.zone, nx ? nx.dataset.id : null);
       } else returnHome();
       liveCounts();
@@ -2171,13 +2197,14 @@ const App = (() => {
           sel('Pattern', [['none', 'No'], ['grid', 'Grid']], cu.pattern === 'dots' ? 'grid' : cu.pattern, v => { setCustom({ pattern: v }); renderSlots(); }),
         ] : null,
         (() => {
-          const light = document.documentElement.dataset.theme === 'light', key = light ? 'colorLight' : 'color', off = key + 'Off';
+          const th = document.documentElement.dataset.theme, light = th === 'light', crt = th === 'crt';
+          const key = bgKey(), off = key + 'Off';
           const custom = U.HEX.test(bg[key] || '') && !bg[off];
           const setBg = (patch, undoKey) => Store.updateBoard(x => ({ bg: Object.assign({}, x.bg, patch) }), undoKey);
-          return h('div', { class: 'range base-color' }, h('span', null, 'Base color', h('span', { class: 'muted small' }, ' · ', light ? 'for the light theme' : 'for the dark theme')),
+          return h('div', { class: 'range base-color' }, h('span', null, 'Base color', h('span', { class: 'muted small' }, ' · ', light ? 'for the light theme' : crt ? 'for the EDA theme' : 'for the dark theme')),
             segControl([['theme', 'Same as theme'], ['custom', 'Custom']], custom ? 'custom' : 'theme', v => {
               if (v === 'theme') setBg({ [off]: true });
-              else setBg({ [off]: false, [key]: U.HEX.test(bg[key] || '') ? bg[key] : (light ? '#eeeff1' : '#111113') });
+              else setBg({ [off]: false, [key]: U.HEX.test(bg[key] || '') ? bg[key] : (getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#111113') });
               renderSlots();
             }),
             custom ? colorInput(bg[key], v => setBg({ [key]: v }, 'bgcolor'), 'Click to pick a color') : null);
@@ -2928,6 +2955,87 @@ const App = (() => {
     });
   }
 
+  let fontCache = null;
+  async function systemFonts() {
+    if (fontCache) return fontCache;
+    let names = [];
+    try { const r = await Sync.Native.call('listFonts'); if (Array.isArray(r)) names = r; } catch (e) {  }
+    if (!names.length && typeof window.queryLocalFonts === 'function') {
+      try { names = (await window.queryLocalFonts()).map(f => f.family); } catch (e) {  }
+    }
+
+    const list = [...new Set(names.map(fontName).filter(Boolean))].sort((x, y) => x.localeCompare(y));
+
+    const checks = [];
+    for (let i = 0; i < list.length; i++) {
+      if (i && i % 20 === 0) await new Promise(r => requestAnimationFrame(r));
+      checks.push(await Fonts.check(list[i]));
+    }
+    fontCache = list.map((n, i) => ({ n, q: U.norm(n), c: checks[i] })).filter(x => x.c.ok);
+    return fontCache;
+  }
+  function fontPick(key) {
+    const cur = () => fontName(Store.get().settings[key]);
+    const label = h('span', { class: 'font-name' });
+    const paint = () => {
+      const n = cur();
+      label.textContent = n || I18n.tr('System default');
+      label.style.fontFamily = Fonts.sample(n);
+      if (n) Fonts.check(n).then(c => { if (cur() === n) label.style.fontFamily = Fonts.sample(n, c); });
+      reset.classList.toggle('hidden', !n);
+    };
+    const reset = h('button', { type: 'button', class: 'link-btn', onClick: () => { Store.setSetting(key, ''); paint(); } }, 'Restore defaults');
+    const btn = h('button', { type: 'button', class: 'btn font-btn', onClick: () => openFontList(key, () => paint()) }, label, ic(G.down));
+    paint();
+    return h('div', { class: 'font-ctl' }, reset, btn);
+  }
+  async function openFontList(key, done) {
+    const sample = I18n.tr('Sample text') + ' Aa 123';
+    const search = h('input', { class: 'input', type: 'search', placeholder: I18n.tr('Search or font name'), onInput: U.debounce(() => draw(), 120) });
+    const list = h('div', { class: 'font-list' }, h('div', { class: 'muted small', style: { padding: '12px 14px' } }, 'Looking for fonts…'));
+    const note = h('p', { class: 'muted small' }, 'Any font installed on the computer works. Install a new font in the system, then restart the app.');
+    let names = [];
+    const pick = n => { Store.setSetting(key, n); m.close(); done(); };
+
+    const cyrUi = ['ru', 'uk', 'kk', 'sr'].includes(I18n.lang);
+
+    const row = (n, cur, title, c) => h('button', { type: 'button', class: 'font-row' + (cur === n ? ' on' : ''), onClick: () => pick(n) },
+      h('span', { class: 'font-sample', style: { fontFamily: Fonts.sample(n, c) }, textContent: sample }),
+      title ? h('small', null, title) : h('small', { textContent: n + (cyrUi && c && !c.cyr ? ' · ' + I18n.tr('no Cyrillic') : '') }));
+    let typedJob = 0;
+    const typedChecks = new Map();
+    function draw() {
+      const q = U.norm(search.value || '');
+      const typed = fontName(search.value || ''), tq = U.norm(typed);
+      const cur = fontName(Store.get().settings[key]);
+      const shown = names.filter(x => !q || x.q.includes(q)).slice(0, 400);
+
+      const unknown = typed && !names.some(x => x.q === tq);
+      const slot = h('div');
+      if (unknown) {
+        const job = ++typedJob;
+        if (!typedChecks.has(typed)) typedChecks.set(typed, Fonts.check(typed));
+        typedChecks.get(typed).then(c => {
+          if (job !== typedJob) return;
+
+          if (c.ok) slot.appendChild(row(typed, cur, I18n.tr('Apply') + ': ' + typed, c));
+          else if (!shown.length) slot.appendChild(h('div', { class: 'muted small', style: { padding: '9px 14px' }, textContent: I18n.tr('This font is not on the computer') + ': ' + typed }));
+        });
+      }
+      list.innerHTML = '';
+      U.append(list, [
+        q ? null : row('', cur, I18n.tr('System default')),
+        unknown ? slot : null,
+        shown.map(x => row(x.n, cur, null, x.c)),
+        !shown.length && !typed ? h('div', { class: 'muted small', style: { padding: '12px 14px' } }, names.length ? 'Nothing found' : 'The font list is not available: type the font name') : null,
+      ]);
+    }
+    const m = UI.modal({ title: key === 'fontHead' ? 'Heading font' : 'Text font', cls: 'font-modal',
+      body: [search, list, note], footer: [h('div', { class: 'spacer' }), h('button', { class: 'btn ghost', onClick: () => m.close() }, 'Close')] });
+    setTimeout(() => search.focus(), 30);
+    names = await systemFonts();
+    draw();
+  }
   function segControl(options, value, onPick) {
     const idx = Math.max(0, options.findIndex(o => o[0] === value));
     const seg = h('div', { class: 'segment slide', style: { '--seg-n': options.length, '--seg-i': idx } },
@@ -3000,6 +3108,12 @@ const App = (() => {
     }
     drawAccount();
 
+    const crtRow = row(G.motion, 'Tube grille', 'Vertical lines behind the EDA theme. "Minimum" is half as strong.',
+      segControl([['full', 'Full'], ['min', 'Minimal']], s.settings.crtFx === 'min' ? 'min' : 'full', v => Store.setSetting('crtFx', v)));
+    const fpsRow = row(G.speed, 'Frame rate', 'EDA theme animations run like film, at 24 frames per second. "Like the monitor" is smooth, at the screen\'s refresh rate.',
+      segControl([['24', '24 per second'], ['native', 'Like the monitor']], s.settings.crtFps === 'native' ? 'native' : '24', v => Store.setSetting('crtFps', v)));
+    const showCrtRows = th => [crtRow, fpsRow].forEach(x => x.classList.toggle('hidden', th !== 'crt'));
+    showCrtRows(s.settings.theme || 'dark');
     U.append(body, [
       group('Appearance',
         row(G.globe, 'Interface language', 'Changes right away, no restart needed.', langSel),
@@ -3007,7 +3121,11 @@ const App = (() => {
           h('div', { class: 'stack-ctl' },
             segControl([['year', 'Year'], ['month', 'Month and year'], ['full', 'DD.MM.YYYY']], s.settings.dateFormat || 'year', v => Store.setSetting('dateFormat', v)),
             segControl([[false, 'Arabic 1987'], [true, 'Roman MCMLXXXVII']], !!s.settings.dateRoman, v => Store.setSetting('dateRoman', v)))),
-        row(G.theme, 'Theme', null, segControl([['dark', 'Dark'], ['light', 'Light'], ['system', 'System']], s.settings.theme || 'dark', v => Store.setSetting('theme', v))),
+        row(G.theme, 'Theme', null, h('div', { class: 'stack-ctl' },
+          segControl([['dark', 'Dark'], ['light', 'Light'], ['crt', 'EDA'], ['system', 'System']], s.settings.theme || 'dark', v => { Store.setSetting('theme', v); showCrtRows(v); }))),
+        crtRow, fpsRow,
+        Sync.Tg.available ? null : row(G.edit, 'Text font', 'Any font installed on the computer.', fontPick('font')),
+        Sync.Tg.available ? null : row(G.edit, 'Heading font', 'Board, tier and button names.', fontPick('fontHead')),
         row(G.motion, 'Animations', 'Fewer animations means less load on your computer.', segControl([['full', 'Smooth'], ['reduced', 'Minimal'], ['off', 'Off']], motion(), setMotion)),
         Sync.Native.available ? row(G.search, 'Zoom', 'Size of the whole interface. Until you change it, it fits the screen. You can also use Ctrl + mouse wheel.', zoomControl())
           : zoomable() ? row(G.search, 'Zoom', 'Size of the whole interface on this device: smaller fits more on the screen.', zoomControl()) : null),
@@ -3031,6 +3149,7 @@ const App = (() => {
             h('div', { class: 'set-title' }, 'EasyTierLister'),
             h('div', { class: 'set-desc' }, 'A tier list app. Works offline, and your data stays with you.'),
             h('div', { class: 'set-desc' }, h('span', null, 'Version'), ' ' + APP_VERSION)),
+          Updates.supported() ? h('button', { class: 'btn', onClick: () => Updates.checkNow() }, ic(G.sync), ' Check for updates') : null,
           nativeInfo && nativeInfo.dataDir ? h('button', { class: 'btn', onClick: () => Sync.Native.call('openFolder', { path: nativeInfo.dataDir }) }, ic(G.folder), ' App data folder') : null))]);
   }
 
@@ -3121,8 +3240,19 @@ const App = (() => {
     });
   }
 
-  const shade = (hex, k) => { const m = /^#([\da-f]{6})$/i.exec(hex || ''); if (!m) return '#333333'; const n = parseInt(m[1], 16); return '#' + [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.round(v * k).toString(16).padStart(2, '0')).join(''); };
   async function exportPng(b) {
+
+    const css = getComputedStyle(document.documentElement), cssVar = (v, def) => css.getPropertyValue(v).trim() || def;
+    const sys = 'system-ui, Segoe UI, sans-serif';
+
+    const crt = document.documentElement.dataset.theme === 'crt';
+    const HF = cssVar('--display', sys), TF = cssVar('--font', sys), LF = crt ? cssVar('--crt-tall', HF) : HF;
+    const P = crt
+      ? { bg: cssVar('--bg', '#121614'), row: 'rgba(21,26,23,.92)', text: cssVar('--text', '#EDEDE6'), r: 3, label: 48, capW: '700', grille: true, tone: true }
+      : { bg: '#121319', row: '#1b1c25', text: '#fff', r: 10, label: 40, capW: '600', grille: false, tone: false };
+
+    const fontsReady = Promise.all(['700 40px ' + HF, '700 40px ' + LF, '400 24px ' + TF, '600 14px ' + TF].map(f => document.fonts.load(f)))
+      .then(() => document.fonts.ready).catch(() => {  });
     UI.toast('Preparing image…', { timeout: 1500 });
     const W = 1600, pad = 24, gap = 6, cs = 120;
     const lw = b.tierNames === false ? 40 : Math.max(110, Math.round((b.labelWidth || 110) * 1.2));
@@ -3133,10 +3263,14 @@ const App = (() => {
     const c = document.createElement('canvas');
     c.width = W; c.height = H;
     const g = c.getContext('2d');
-    g.fillStyle = '#121319'; g.fillRect(0, 0, W, H);
+    g.fillStyle = P.bg; g.fillRect(0, 0, W, H);
+    if (P.grille) {
+      g.fillStyle = 'rgba(255,255,255,.035)'; for (let x = 0; x < W; x += 5) g.fillRect(x, 0, 1, H);
+      g.fillStyle = 'rgba(0,0,0,.16)'; for (let x = 1; x < W; x += 5) g.fillRect(x, 0, 2, H);
+    }
 
     const load = src => (src ? Img.load(src, { cors: true }).catch(() => null) : Promise.resolve(null));
-    const cover = await load(Img.urlSync(b.cover));
+    const [cover] = await Promise.all([load(Img.urlSync(b.cover)), fontsReady]);
     if (cover) {
       const ch = pad + headH;
       Img.drawCover(g, cover, 0, 0, W, ch, (b.coverPos == null ? 50 : b.coverPos) / 100);
@@ -3144,28 +3278,30 @@ const App = (() => {
       gr.addColorStop(0, 'rgba(18,19,25,.2)'); gr.addColorStop(1, 'rgba(18,19,25,.92)');
       g.fillStyle = gr; g.fillRect(0, 0, W, ch);
     }
-    g.fillStyle = '#fff'; g.font = '700 44px system-ui, Segoe UI, sans-serif'; g.textBaseline = 'top';
+    g.fillStyle = P.text; g.font = '700 44px ' + LF; g.textBaseline = 'top';
     g.fillText(b.title, pad, pad + 8, W - pad * 2);
-    if (b.subtitle) { g.fillStyle = 'rgba(255,255,255,.7)'; g.font = '400 24px system-ui, Segoe UI, sans-serif'; g.fillText(b.subtitle, pad, pad + 66, W - pad * 2); }
+    if (b.subtitle) { g.fillStyle = 'rgba(255,255,255,.7)'; g.font = '400 24px ' + TF; g.fillText(b.subtitle, pad, pad + 66, W - pad * 2); }
 
     let y = pad + headH;
     const inks = U.inkFor(b.tiers.map(t => t.color));
     for (let ti = 0; ti < b.tiers.length; ti++) {
       const t = b.tiers[ti];
       const rh = rows[ti] * (cs + gap) + gap;
-      g.fillStyle = '#1b1c25'; roundRect(g, pad, y, W - pad * 2, rh, 10); g.fill();
+      g.fillStyle = P.row; roundRect(g, pad, y, W - pad * 2, rh, P.r); g.fill();
 
       const g2 = /^#[\da-f]{6}$/i.test(t.grad || '') ? t.grad : b.labelStyle === 'gradient' ? (/^#[\da-f]{6}$/i.test(b.gradColor || '') ? b.gradColor : null) : null;
-      if (g2 || b.labelStyle === 'gradient') {
+
+      const tone = P.tone && !g2 && b.tierNames !== false;
+      if (g2 || (b.labelStyle === 'gradient' && !P.tone)) {
         const lg = g.createLinearGradient(pad, y, pad + lw, y + rh);
         lg.addColorStop(0, t.color);
-        lg.addColorStop(1, g2 || shade(t.color, 0.62));
+        lg.addColorStop(1, g2 || U.mix(t.color, '#000000', 0.62));
         g.fillStyle = lg;
-      } else g.fillStyle = t.color;
-      roundRect(g, pad, y, lw, rh, 10); g.fill();
-      g.fillStyle = t.textColor || inks[ti]; g.textAlign = 'center'; g.textBaseline = 'middle';
-      let fs = 40; g.font = `700 ${fs}px system-ui, Segoe UI, sans-serif`;
-      while (g.measureText(t.label).width > lw - 16 && fs > 12) { fs -= 2; g.font = `700 ${fs}px system-ui, Segoe UI, sans-serif`; }
+      } else g.fillStyle = tone ? U.mix(t.color, P.bg, 0.2) : t.color;
+      roundRect(g, pad, y, lw, rh, P.r); g.fill();
+      g.fillStyle = t.textColor || (tone ? U.mix(t.color, '#ffffff', 0.7) : inks[ti]); g.textAlign = 'center'; g.textBaseline = 'middle';
+      let fs = P.label; g.font = `700 ${fs}px ${LF}`;
+      while (g.measureText(t.label).width > lw - 16 && fs > 12) { fs -= 2; g.font = `700 ${fs}px ${LF}`; }
       if (b.tierNames !== false) g.fillText(t.label, pad + lw / 2, y + rh / 2);
       g.textAlign = 'left'; g.textBaseline = 'top';
       for (let i = 0; i < t.items.length; i++) {
@@ -3177,15 +3313,16 @@ const App = (() => {
         if (im) Img.drawCover(g, im, x, yy, cs, cs);
         else { g.fillStyle = `hsl(${U.hashHue(it.title || it.id)} 45% 32%)`; g.fillRect(x, yy, cs, cs); }
         if (it.title && (!im || b.captions !== 'none')) {
-          if (im) { const gr = g.createLinearGradient(0, yy + cs * 0.55, 0, yy + cs); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.85)'); g.fillStyle = gr; g.fillRect(x, yy + cs * 0.5, cs, cs * 0.5); }
-          g.fillStyle = '#fff'; g.font = '600 14px system-ui, Segoe UI, sans-serif';
+          if (im && P.tone) { g.fillStyle = 'rgba(12,14,13,.92)'; g.fillRect(x, yy + cs - 46, cs, 46); }
+          else if (im) { const gr = g.createLinearGradient(0, yy + cs * 0.55, 0, yy + cs); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.85)'); g.fillStyle = gr; g.fillRect(x, yy + cs * 0.5, cs, cs * 0.5); }
+          g.fillStyle = P.text; g.font = P.capW + ' 14px ' + TF;
           wrapText(g, it.title, x + 6, im ? yy + cs - 38 : yy + 8, cs - 12, 17, im ? 2 : 6);
         }
         g.restore();
       }
       y += rh + 4;
     }
-    g.fillStyle = 'rgba(255,255,255,.35)'; g.font = '400 14px system-ui, sans-serif'; g.textAlign = 'right';
+    g.fillStyle = 'rgba(255,255,255,.35)'; g.font = '400 14px ' + TF; g.textAlign = 'right';
     g.fillText(new Date().toLocaleDateString(I18n.locale()), W - pad, H - pad - 4);
     c.toBlob(blob => { if (blob) U.download((b.title || 'tierlist').replace(/[\\/:*?"<>|]+/g, '_') + '.png', blob); }, 'image/png');
   }
@@ -3337,12 +3474,18 @@ const App = (() => {
     viewSeg = null; addTierBtn = null; poolEmpty = null;
     if (battleCtl && battleCtl.redraw) battleCtl.redraw();
     render(new Set(['init']));
+    Updates.paint(true);
   }
 
   async function init() {
+
+    const mark = n => performance.mark('etl-' + n);
+    mark('init');
     try {
       await Img.preloadAll();
+      mark('images');
       await Store.load();
+      mark('store');
     } catch (e) {
       console.error(e);
       document.body.appendChild(h('div', { class: 'fatal' }, 'Could not open the app storage: ' + e.message));
@@ -3361,7 +3504,9 @@ const App = (() => {
     Store.on(reason => { scheduleRender(reason); if (reason !== 'active') updateTagDatalist(); });
     Sync.onStatus(renderSyncState);
     render();
+    mark('render');
     setupCloseGuard();
+    Updates.start();
     if (Sync.Native.available) {
       Sync.Native.call('getNative').then(info => {
         nativeInfo = info;
@@ -3376,6 +3521,84 @@ const App = (() => {
       else if (Sync.Tg.available && Sync.providers.every(p => p.status === 'off') && !(await DB.get('kv', 'storage:chosen'))) openStorageSetup(true);
     }).catch(e => console.error(e));
     window.__ready = true;
+    mark('ready');
+  }
+
+  const Updates = (() => {
+    const SKIP = 'etl-update-skip';
+    const ERRORS = {
+      nowrite: 'The app folder is read-only: download the new version yourself',
+      hash: 'The file failed the check: download the new version yourself',
+    };
+    let info = null, busy = false, err = '', painted = '';
+    const supported = () => Sync.Native.platform === 'windows' && !Sync.Tg.available;
+    const call = (cmd, a) => Sync.Native.call(cmd, a).catch(() => null);
+
+    const newer = (a, b) => Number(a) > Number(b);
+    const skipped = v => { try { return localStorage.getItem(SKIP) === v; } catch (e) { return false; } };
+    async function check(manual) {
+      const r = await call('updateCheck');
+      if (r && newer(r.version, APP_VERSION) && (manual || !skipped(r.version))) { info = r; err = ''; paint(); }
+      return r;
+    }
+    async function install() {
+      if (busy || !info) return;
+      busy = true; err = ''; paint();
+      let r = await call('updateDownload', { version: info.version });
+      if (r && r.ok) {
+
+        try { await saveBeforeExit(6000); } catch (e) {  }
+        r = await call('updateInstall');
+        if (r && r.ok) return;
+      }
+      busy = false;
+      err = ERRORS[r && r.error] || 'Could not update: download the new version yourself';
+      paint();
+    }
+    function hide() {
+      try { localStorage.setItem(SKIP, info.version); } catch (e) {  }
+      info = null;
+      paint();
+    }
+
+    function paint(force) {
+      const el = $('#update-banner');
+      const sig = info ? info.version + '|' + busy + '|' + err : '';
+      if (!el || (sig === painted && !force)) return;
+      painted = sig;
+      el.innerHTML = '';
+      el.classList.toggle('hidden', !info);
+      if (!info) return;
+      U.append(el, [
+        h('div', { class: 'upd-head' }, ic(G.download, 'upd-ic'),
+          h('span', { class: 'upd-title', textContent: I18n.tr('New version') + ' ' + info.version }),
+          h('button', { class: 'icon-btn upd-close', title: 'Not now', 'aria-label': 'Not now', onClick: hide }, ic(G.close))),
+        err ? h('div', { class: 'upd-err', textContent: I18n.tr(err) }) : null,
+        h('div', { class: 'upd-btns' },
+          info.exe ? h('button', { class: 'btn small primary', disabled: busy, onClick: () => install() }, busy ? 'Updating…' : 'Update') : null,
+          h('button', { class: 'btn small', onClick: () => Sync.openExternal(info.url) }, 'Download')),
+      ]);
+    }
+    function start() {
+      if (!supported()) return;
+      setTimeout(() => check(false), 5000);
+      setInterval(() => check(false), 6 * 3600 * 1000);
+    }
+
+    async function checkNow() {
+      const r = await check(true);
+      if (!r) UI.toast('Could not check for updates');
+      else if (!newer(r.version, APP_VERSION)) UI.toast('You have the latest version');
+    }
+    return { start, checkNow, supported, paint };
+  })();
+
+  async function saveBeforeExit(syncMs) {
+    await Promise.race([Promise.resolve(Store.flush()), sleep(2000)]);
+    const settle = () => (syncMs ? Promise.race([Sync.settled(), sleep(syncMs)]) : Sync.settled());
+    await settle();
+    if (Sync.pendingWork()) { Sync.flushNow(); if (syncMs) await settle(); }
+    return !Sync.pendingWork();
   }
 
   let closing = false;
@@ -3387,10 +3610,7 @@ const App = (() => {
     (async () => {
       let ok = true;
       try {
-        await Promise.race([Promise.resolve(Store.flush()), sleep(2000)]);
-        await Sync.settled();
-        if (Sync.pendingWork()) Sync.flushNow();
-        if (Sync.pendingWork()) {
+        if (!(await saveBeforeExit())) {
 
           const idle = new Promise(res => { const off = Sync.onStatus(() => { if (!Sync.pendingWork()) { off(); res(true); } }); });
           ok = await Promise.race([

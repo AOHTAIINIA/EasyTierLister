@@ -60,7 +60,7 @@ const UI = (() => {
       const fin = v => { if (done) return; done = true; m.close(); res(v); };
       const okBtn = h('button', { class: 'btn ' + (danger ? 'danger' : 'primary'), onClick: () => fin(true) }, ok);
       const m = modal({ dup: true,
-        title, cls: 'small',
+        title, cls: danger ? 'small danger-modal' : 'small',
         body: h('p', { class: 'confirm-text' }, text),
         footer: [cancel === null ? null : h('button', { class: 'btn', onClick: () => fin(false) }, cancel), okBtn],
         onClose: () => { if (!done) { done = true; res(false); } },

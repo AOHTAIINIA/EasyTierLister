@@ -1,12 +1,16 @@
 'use strict';
 
 const Store = (() => {
+
+  const BG_KEYS = { dark: 'color', light: 'colorLight', crt: 'colorCrt' };
   const TIER_PALETTES = {
     classic: { name: 'Classic', colors: ['#ff7f7f', '#ffbf7f', '#ffdf7f', '#ffff7f', '#bfff7f', '#7fff7f', '#7fffff', '#7fbfff', '#bf7fff', '#ff7fdf'] },
     neon: { name: 'Bright', colors: ['#e5484d', '#f76b15', '#ffc53d', '#46a758', '#12a594', '#0090ff', '#3e63dd', '#8e4ec6', '#d6409f', '#ad7f58'] },
     pastel: { name: 'Soft|palette', colors: ['#d9878f', '#dba071', '#d8bf6a', '#93b87c', '#6fb0a6', '#7ba3cf', '#958bc9', '#c58bb3', '#b59b84', '#8fa39a'] },
     sunset: { name: 'Sunset', colors: ['#ff4e6a', '#ff6f59', '#ff9152', '#ffb35c', '#ffd27a', '#d9a7e0', '#ab8ff0', '#7f86f5', '#5f9cf5', '#4fc1e9'] },
     ocean: { name: 'Ocean', colors: ['#00c2ff', '#00a6e0', '#1f8bd6', '#3d6fcc', '#5a58c0', '#7547b0', '#8f3aa0', '#a8318f', '#bd2b7c', '#d02a69'] },
+
+    crt: { name: 'EDA', colors: ['#ffc861', '#f2ad45', '#e0943a', '#c97c33', '#ad672e', '#8f5529', '#744624', '#5c3a20', '#47301c', '#352718'] },
     mono: { name: 'Monochrome', colors: ['#f4f4f6', '#dcdce2', '#c2c2cc', '#a8a8b4', '#8e8e9c', '#757584', '#5d5d6c', '#474756', '#353542', '#262630'] },
 
     protan: { name: 'Protanopia', colors: ['#ffe066', '#ffb000', '#ff8c1a', '#9ecbff', '#5b9bf0', '#2f64d6', '#1d3f8f', '#d4d4d4', '#999999', '#5e5e5e'] },
@@ -108,6 +112,8 @@ const Store = (() => {
 
       ...(pct(x.whole) != null ? { whole: pct(x.whole), seg: pct(x.seg) != null ? pct(x.seg) : pct(x.avg) || 0 } : {}),
       ...(U.HEX.test(x.mix || '') ? { mix: x.mix } : {}),
+
+      ...(Number.isFinite(x.pct) && x.pct > 0 && x.pct <= 100 ? { pct: Math.round(x.pct * 100) / 100 } : {}),
     };
   }
 
@@ -167,6 +173,9 @@ const Store = (() => {
 
       if (typeof nb.bg.colorOff !== 'boolean' && U.HEX.test(nb.bg.color || '') && !nb.bg.colorLight && U.luminance(U.hexToRgb(nb.bg.color)) >= 0.18) { nb.bg.colorLight = nb.bg.color; nb.bg.color = ''; }
       nb.bg.colorOff = !!nb.bg.colorOff; nb.bg.colorLightOff = !!nb.bg.colorLightOff;
+
+      if (!U.HEX.test(nb.bg.colorCrt || '')) nb.bg.colorCrt = '';
+      nb.bg.colorCrtOff = !!nb.bg.colorCrtOff;
 
       const placed = new Set(nb.pool);
       nb.tiers.forEach(t => t.items.forEach(id => placed.add(id)));
@@ -350,13 +359,13 @@ const Store = (() => {
     }, { board: false });
   }
 
-  function cloneBoard(b, title) {
+  function cloneBoard(b, title, itemMap) {
     const c = JSON.parse(JSON.stringify(b));
     c.id = U.uid('b_');
     c.title = title || (b.title + I18n.t(' (copy)'));
     c.createdAt = c.updatedAt = Date.now();
 
-    const map = {};
+    const map = itemMap || {};
     const items = {};
     for (const id in c.items) { const nid = U.uid('i_'); map[id] = nid; items[nid] = Object.assign(c.items[id], { id: nid }); }
     c.items = items;
@@ -371,10 +380,10 @@ const Store = (() => {
     return c;
   }
 
-  function duplicateBoard(id) {
+  function duplicateBoard(id, itemMap) {
     return update(s => {
       const src = board(id);
-      const c = cloneBoard(src);
+      const c = cloneBoard(src, undefined, itemMap);
       s.boards.splice(s.boards.indexOf(src) + 1, 0, c);
       s.activeId = c.id;
       return c.id;
@@ -924,7 +933,7 @@ const Store = (() => {
   function setSyncedSetting(k, v) { update(s => { s.settings[k] = v; s.settings[k + 'At'] = Date.now(); }, { board: false, undo: false, reason: 'settings' }); }
 
   return {
-    TIER_PALETTES, TEMPLATES, TAG_COLORS,
+    TIER_PALETTES, BG_KEYS, TEMPLATES, TAG_COLORS,
     load, get, on, onSaved, update, undo, redo, replaceState, normalize, flush: () => save.flush() || writing, unsaved: () => save.pending() || !!writing,
     tierCounts, battlePlan, planZones, placesOf, applyBattleLayout,
     isStarter, dropStarters, hasRealBoards, addNewFrom,

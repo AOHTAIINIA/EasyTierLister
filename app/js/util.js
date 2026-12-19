@@ -276,6 +276,8 @@ const U = (() => {
   const hexToRgb = hex => { const m = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})/i.exec(hex || ''); return m ? [m[1], m[2], m[3]].map(x => parseInt(x, 16)) : null; };
   const rgbToHex = c => '#' + c.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
 
+  const mix = (a, b, k) => { const x = hexToRgb(a), y = hexToRgb(b); return x && y ? rgbToHex(x.map((v, i) => v * k + y[i] * (1 - k))) : (x ? a : b); };
+
   const luminance = rgb => {
     const [r, g, b] = rgb.map(x => { const v = x / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -319,13 +321,61 @@ const U = (() => {
   };
   const ic = (glyph, cls = '') => h('span', { class: 'ic' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true' }, glyph);
 
+  const frame = (() => {
+    const STEP = 1000 / 24;
+    let on = false, raf = 0, tick = 0, pending = null;
+    const tracked = new Map();
+    function loop(t) {
+      raf = 0;
+
+      for (const a of document.getAnimations()) {
+        if (a.playState !== 'running' || tracked.has(a)) continue;
+        tracked.set(a, t - (a.currentTime || 0));
+        a.pause();
+      }
+      if (!tick || t - tick >= STEP - 0.5) {
+        tick = tick && t - tick < STEP * 2 ? tick + STEP : t;
+        tracked.forEach((t0, a) => {
+          if (a.playState !== 'paused') { tracked.delete(a); return; }
+          let end = Infinity;
+          try { end = a.effect.getComputedTiming().endTime; } catch (e) {  }
+          const ct = Math.floor((t - t0) / STEP) * STEP;
+          if (ct >= end) { tracked.delete(a); a.finish(); return; }
+          a.currentTime = ct;
+        });
+        flush();
+      }
+      if (tracked.size || pending) wake(); else tick = 0;
+    }
+    const wake = () => { if (on && !raf) raf = requestAnimationFrame(loop); };
+    function flush() { if (pending) { const f = pending; pending = null; f(); } }
+
+    ['animationstart', 'transitionrun'].forEach(ev => document.addEventListener(ev, wake, true));
+    if (typeof Element !== 'undefined' && Element.prototype.animate) {
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function () { const a = animate.apply(this, arguments); wake(); return a; };
+    }
+    function set(v) {
+      if (v === on || typeof document.getAnimations !== 'function') return;
+      on = v;
+      if (on) { wake(); return; }
+      cancelAnimationFrame(raf); raf = 0; tick = 0;
+      tracked.forEach((t0, a) => { try { if (a.playState === 'paused') a.play(); } catch (e) {  } });
+      tracked.clear();
+      flush();
+    }
+
+    const gate = fn => { if (on) { pending = fn; wake(); } else fn(); };
+    return { set, gate, flush };
+  })();
+
   const isTyping = el =>!!(el && el.closest && el.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'));
 
   return {
     h, append, uid, safeUrl, validImgId, shuffle, pickRandom, motion, isActivation, logoMark, norm, clamp, debounce, linkInfo, linkServices, youtubeId, isUrl, isImageUrl, titleFromUrl,
     parseDate, validDate, fmtDate, dateYear, roman,
     levenshtein, download, pickFiles, blobToDataURL, dataURLToBlob, fmtBytes, fmtTime, plural, hashHue,
-    HEX, hexToRgb, luminance, inkFor, pickingColor, copyText, isTyping, G, ic, BOARD_ICONS, boardIcon, boardIconKey,
+    HEX, hexToRgb, rgbToHex, mix, frame, luminance, inkFor, pickingColor, copyText, isTyping, G, ic, BOARD_ICONS, boardIcon, boardIconKey,
   };
 })();
 
