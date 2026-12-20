@@ -1,7 +1,7 @@
 <p align="center"><img src="../../docs/logo.png" width="120" alt="EasyTierLister"></p>
 <h1 align="center">EasyTierLister</h1>
 <p align="center">适用于 Windows、macOS、Linux 和 Telegram 的等级列表</p>
-<p align="center"><a href="../../README.md">English</a> · <a href="../../readme/ru/README.md">Русский</a> · <a href="../../readme/uk/README.md">Українська</a> · <a href="../../readme/kk/README.md">Қазақша</a> · <a href="../../readme/pl/README.md">Polski</a> · <a href="../../readme/de/README.md">Deutsch</a> · <a href="../../readme/cs/README.md">Čeština</a> · <a href="../../readme/sr/README.md">Српски</a> · <a href="../../readme/et/README.md">Eesti</a> · <a href="../../readme/es/README.md">Español</a> · 中文 · <a href="../../readme/ja/README.md">日本語</a> · <a href="../../readme/ko/README.md">한국어</a> · <a href="../../readme/ar/README.md">العربية</a> · <a href="../../readme/tr/README.md">Türkçe</a> · <a href="../../readme/he/README.md">עברית</a></p>
+<p align="center"><a href="../../README.md">English</a> · <a href="../../readme/cs/README.md">Čeština</a> · <a href="../../readme/de/README.md">Deutsch</a> · <a href="../../readme/et/README.md">Eesti</a> · <a href="../../readme/es/README.md">Español</a> · <a href="../../readme/pl/README.md">Polski</a> · <a href="../../readme/tr/README.md">Türkçe</a> · <a href="../../readme/kk/README.md">Қазақша</a> · <a href="../../readme/ru/README.md">Русский</a> · <a href="../../readme/sr/README.md">Српски</a> · <a href="../../readme/uk/README.md">Українська</a> · <a href="../../readme/he/README.md">עברית</a> · <a href="../../readme/ar/README.md">العربية</a> · <a href="../../readme/ko/README.md">한국어</a> · 中文 · <a href="../../readme/ja/README.md">日本語</a></p>
 
 <p align="center"><img src="../../docs/screenshots/board.png" alt="EasyTierLister"></p>
 
@@ -11,8 +11,9 @@ EasyTierLister 是一款等级列表应用：歌曲、电影、游戏，什么�
 - **macOS 和 Linux：** 测试版同样在 [Releases](https://github.com/AOHTAIINIA/EasyTierLister/releases/latest) 中：macOS 用 `.dmg`（Intel 和 Apple Silicon），Linux 用 `.AppImage` 或 `.deb`。
 - **Telegram：** [@EasyTierLister_bot](https://t.me/EasyTierLister_bot) 是同一个应用，直接在 Telegram 中使用。
 - **同步：** 在所有设备上登录同一个 Google 云端硬盘、Dropbox 或 Yandex Disk，等级列表在各处保持一致。
+- **更新：** 桌面版应用会在新版本发布时提醒你，并可以自动安装。
 
-**语言：** English, Русский, Українська, Қазақша, Polski, Deutsch, Čeština, Српски, Eesti, Español, 中文, 日本語, 한국어, العربية, Türkçe, עברית。应用使用系统语言；如果不在列表中，则使用英语。
+**语言：** English, Čeština, Deutsch, Eesti, Español, Polski, Türkçe, Қазақша, Русский, Српски, Українська, עברית, العربية, 한국어, 中文, 日本語。应用使用系统语言；如果不在列表中，则使用英语。
 
 ## 功能
 
@@ -24,6 +25,9 @@ EasyTierLister 是一款等级列表应用：歌曲、电影、游戏，什么�
 - 每个看板自行决定卡片显示什么：显示在卡片上、只在卡片内部，或不显示。
 - 智能筛选：`#标签`、`tier:S,A`、`has:link`、`rating>1100`、`year>2000`、`"短语"`、`-词`、`A | B`，还能同时搜索所有看板。
 - 对决：Elo 评分、“山丘之王”（按名次或淘汰赛）以及纸牌游戏“傻瓜”，可与机器人或朋友对战，牌组来自你的等级列表。对决结束后可按结果把卡片分到各等级。
+- 卡片图片可以按卡片形状裁剪。每个看板可选择卡片形状：方形、圆角、圆形、海报或宽幅。
+- 可使用电脑上安装的任意字体，所有看板通用或每个看板单独设置。深色、浅色和 EDA 主题。
+- 分段评分：边听歌曲边逐段评分，平均分决定它进入哪个等级。
 - 合并看板，导出 PNG 和 JSON，通过 Google 云端硬盘、Dropbox、Yandex Disk 或任意文件夹同步。
 
 **隐私。** 没有广告，也没有统计。等级列表保存在你的设备上；登录后还会保存在你 Google 云端硬盘的 `EasyTierLister` 文件夹中，应用只能看到它自己创建的文件。使用 Dropbox 或 Yandex Disk 时，它们只保存在云端的应用专属文件夹中。设置 → “删除所有数据”会删除一切。与朋友玩“傻瓜”时，出牌和牌组只在房间开启期间经过机器人服务器。在 Telegram 中，Spotify 和 Steam 的信息由机器人服务器获取，它只把链接发给对应服务。完整政策见应用：设置 → 隐私。
@@ -32,8 +36,13 @@ EasyTierLister 是一款等级列表应用：歌曲、电影、游戏，什么�
 
 | | |
 | --- | --- |
-| <img src="../../docs/screenshots/card.png" alt="卡片"> | <img src="../../docs/screenshots/battle.png" alt="对决"> |
-| <img src="../../docs/screenshots/light.png" alt="浅色主题"> | <img src="../../docs/screenshots/board.png" alt="看板"> |
+| <img src="../../docs/screenshots/board.png" alt="看板"><br><sub>看板</sub> | <img src="../../docs/screenshots/light.png" alt="浅色主题"><br><sub>浅色主题</sub> |
+| <img src="../../docs/screenshots/eda.png" alt="EDA 主题"><br><sub>EDA 主题</sub> | <img src="../../docs/screenshots/card.png" alt="卡片"><br><sub>卡片</sub> |
+| <img src="../../docs/screenshots/crop.png" alt="裁剪图片"><br><sub>裁剪图片</sub> | <img src="../../docs/screenshots/links.png" alt="从链接生成卡片"><br><sub>从链接生成卡片</sub> |
+| <img src="../../docs/screenshots/battle.png" alt="对决：排名"><br><sub>对决：排名</sub> | <img src="../../docs/screenshots/king.png" alt="山丘之王"><br><sub>山丘之王</sub> |
+| <img src="../../docs/screenshots/segment.png" alt="分段评分"><br><sub>分段评分</sub> | <img src="../../docs/screenshots/durak.png" alt="傻瓜牌"><br><sub>傻瓜牌</sub> |
+| <img src="../../docs/screenshots/search.png" alt="在所有看板中搜索"><br><sub>在所有看板中搜索</sub> | <img src="../../docs/screenshots/design.png" alt="看板外观"><br><sub>看板外观</sub> |
+| <img src="../../docs/screenshots/settings.png" alt="设置"><br><sub>设置</sub> | <img src="../../docs/screenshots/rtl.png" alt="希伯来语，从右到左"><br><sub>希伯来语，从右到左</sub> |
 
 ## 代码签名与安全
 

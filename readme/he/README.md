@@ -1,7 +1,7 @@
 <p align="center"><img src="../../docs/logo.png" width="120" alt="EasyTierLister"></p>
 <h1 align="center">EasyTierLister</h1>
 <p align="center">רשימות דירוג ל-Windows, ל-macOS, ל-Linux ולטלגרם</p>
-<p align="center"><a href="../../README.md">English</a> · <a href="../../readme/ru/README.md">Русский</a> · <a href="../../readme/uk/README.md">Українська</a> · <a href="../../readme/kk/README.md">Қазақша</a> · <a href="../../readme/pl/README.md">Polski</a> · <a href="../../readme/de/README.md">Deutsch</a> · <a href="../../readme/cs/README.md">Čeština</a> · <a href="../../readme/sr/README.md">Српски</a> · <a href="../../readme/et/README.md">Eesti</a> · <a href="../../readme/es/README.md">Español</a> · <a href="../../readme/zh/README.md">中文</a> · <a href="../../readme/ja/README.md">日本語</a> · <a href="../../readme/ko/README.md">한국어</a> · <a href="../../readme/ar/README.md">العربية</a> · <a href="../../readme/tr/README.md">Türkçe</a> · עברית</p>
+<p align="center"><a href="../../README.md">English</a> · <a href="../../readme/cs/README.md">Čeština</a> · <a href="../../readme/de/README.md">Deutsch</a> · <a href="../../readme/et/README.md">Eesti</a> · <a href="../../readme/es/README.md">Español</a> · <a href="../../readme/pl/README.md">Polski</a> · <a href="../../readme/tr/README.md">Türkçe</a> · <a href="../../readme/kk/README.md">Қазақша</a> · <a href="../../readme/ru/README.md">Русский</a> · <a href="../../readme/sr/README.md">Српски</a> · <a href="../../readme/uk/README.md">Українська</a> · עברית · <a href="../../readme/ar/README.md">العربية</a> · <a href="../../readme/ko/README.md">한국어</a> · <a href="../../readme/zh/README.md">中文</a> · <a href="../../readme/ja/README.md">日本語</a></p>
 
 <p align="center"><img src="../../docs/screenshots/board.png" alt="EasyTierLister"></p>
 
@@ -15,7 +15,7 @@ EasyTierLister היא אפליקציה לרשימות דירוג: שירים, ס
 - **סנכרון:** התחברו לאותו Google Drive, Dropbox או Yandex Disk בכל המכשירים, ורשימות הדירוג יהיו זהות בכל מקום.
 - **עדכונים:** האפליקציה למחשב מודיעה כשיוצאת גרסה חדשה ויכולה להתקין אותה בעצמה.
 
-**שפות:** English, Русский, Українська, Қазақша, Polski, Deutsch, Čeština, Српски, Eesti, Español, 中文, 日本語, 한국어, العربية, Türkçe, עברית. האפליקציה משתמשת בשפת המערכת, ואם היא לא ברשימה, באנגלית.
+**שפות:** English, Čeština, Deutsch, Eesti, Español, Polski, Türkçe, Қазақша, Русский, Српски, Українська, עברית, العربية, 한국어, 中文, 日本語. האפליקציה משתמשת בשפת המערכת, ואם היא לא ברשימה, באנגלית.
 
 ## מה יש בה
 
@@ -38,8 +38,13 @@ EasyTierLister היא אפליקציה לרשימות דירוג: שירים, ס
 
 | | |
 | --- | --- |
-| <img src="../../docs/screenshots/card.png" alt="כרטיס"> | <img src="../../docs/screenshots/battle.png" alt="קרב"> |
-| <img src="../../docs/screenshots/light.png" alt="ערכה בהירה"> | <img src="../../docs/screenshots/board.png" alt="לוח"> |
+| <img src="../../docs/screenshots/board.png" alt="לוח"><br><sub>לוח</sub> | <img src="../../docs/screenshots/light.png" alt="ערכה בהירה"><br><sub>ערכה בהירה</sub> |
+| <img src="../../docs/screenshots/eda.png" alt="ערכת EDA"><br><sub>ערכת EDA</sub> | <img src="../../docs/screenshots/card.png" alt="כרטיס"><br><sub>כרטיס</sub> |
+| <img src="../../docs/screenshots/crop.png" alt="חיתוך תמונה"><br><sub>חיתוך תמונה</sub> | <img src="../../docs/screenshots/links.png" alt="כרטיס מקישור"><br><sub>כרטיס מקישור</sub> |
+| <img src="../../docs/screenshots/battle.png" alt="קרב: דירוג"><br><sub>קרב: דירוג</sub> | <img src="../../docs/screenshots/king.png" alt="מלך הגבעה"><br><sub>מלך הגבעה</sub> |
+| <img src="../../docs/screenshots/segment.png" alt="דירוג לפי קטעים"><br><sub>דירוג לפי קטעים</sub> | <img src="../../docs/screenshots/durak.png" alt="דורק"><br><sub>דורק</sub> |
+| <img src="../../docs/screenshots/search.png" alt="חיפוש בכל הלוחות"><br><sub>חיפוש בכל הלוחות</sub> | <img src="../../docs/screenshots/design.png" alt="עיצוב הלוח"><br><sub>עיצוב הלוח</sub> |
+| <img src="../../docs/screenshots/settings.png" alt="הגדרות"><br><sub>הגדרות</sub> | <img src="../../docs/screenshots/rtl.png" alt="עברית, מימין לשמאל"><br><sub>עברית, מימין לשמאל</sub> |
 
 <div dir="rtl">
 

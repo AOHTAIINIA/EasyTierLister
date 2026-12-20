@@ -1,7 +1,7 @@
 <p align="center"><img src="../../docs/logo.png" width="120" alt="EasyTierLister"></p>
 <h1 align="center">EasyTierLister</h1>
 <p align="center">Edetabelid Windowsile, macOS-ile, Linuxile ja Telegramile</p>
-<p align="center"><a href="../../README.md">English</a> · <a href="../../readme/ru/README.md">Русский</a> · <a href="../../readme/uk/README.md">Українська</a> · <a href="../../readme/kk/README.md">Қазақша</a> · <a href="../../readme/pl/README.md">Polski</a> · <a href="../../readme/de/README.md">Deutsch</a> · <a href="../../readme/cs/README.md">Čeština</a> · <a href="../../readme/sr/README.md">Српски</a> · Eesti · <a href="../../readme/es/README.md">Español</a> · <a href="../../readme/zh/README.md">中文</a> · <a href="../../readme/ja/README.md">日本語</a> · <a href="../../readme/ko/README.md">한국어</a> · <a href="../../readme/ar/README.md">العربية</a> · <a href="../../readme/tr/README.md">Türkçe</a> · <a href="../../readme/he/README.md">עברית</a></p>
+<p align="center"><a href="../../README.md">English</a> · <a href="../../readme/cs/README.md">Čeština</a> · <a href="../../readme/de/README.md">Deutsch</a> · Eesti · <a href="../../readme/es/README.md">Español</a> · <a href="../../readme/pl/README.md">Polski</a> · <a href="../../readme/tr/README.md">Türkçe</a> · <a href="../../readme/kk/README.md">Қазақша</a> · <a href="../../readme/ru/README.md">Русский</a> · <a href="../../readme/sr/README.md">Српски</a> · <a href="../../readme/uk/README.md">Українська</a> · <a href="../../readme/he/README.md">עברית</a> · <a href="../../readme/ar/README.md">العربية</a> · <a href="../../readme/ko/README.md">한국어</a> · <a href="../../readme/zh/README.md">中文</a> · <a href="../../readme/ja/README.md">日本語</a></p>
 
 <p align="center"><img src="../../docs/screenshots/board.png" alt="EasyTierLister"></p>
 
@@ -11,8 +11,9 @@ EasyTierLister on rakendus edetabelite jaoks: laulud, filmid, mängud ja kõik m
 - **macOS ja Linux:** testversioonid on samades [Releases](https://github.com/AOHTAIINIA/EasyTierLister/releases/latest): macOS-ile `.dmg` (Intel ja Apple Silicon), Linuxile `.AppImage` või `.deb`.
 - **Telegram:** [@EasyTierLister_bot](https://t.me/EasyTierLister_bot) on sama rakendus otse Telegramis.
 - **Sünkroonimine:** logi kõigis seadmetes sisse samasse Google Drive’i, Dropboxi või Yandex Diski ning edetabelid on igal pool samad.
+- **Uuendused:** arvutirakendus annab uuest versioonist teada ja oskab selle ise paigaldada.
 
-**Keeled:** English, Русский, Українська, Қазақша, Polski, Deutsch, Čeština, Српски, Eesti, Español, 中文, 日本語, 한국어, العربية, Türkçe, עברית. Rakendus kasutab süsteemi keelt; kui seda loendis pole, lülitub sisse inglise keel.
+**Keeled:** English, Čeština, Deutsch, Eesti, Español, Polski, Türkçe, Қазақша, Русский, Српски, Українська, עברית, العربية, 한국어, 中文, 日本語. Rakendus kasutab süsteemi keelt; kui seda loendis pole, lülitub sisse inglise keel.
 
 ## Mida see oskab
 
@@ -24,6 +25,9 @@ EasyTierLister on rakendus edetabelite jaoks: laulud, filmid, mängud ja kõik m
 - Iga tahvel otsustab ise, mida kaartidel näidata: kaardil, ainult sees või mitte kusagil.
 - Nutikas filter: `#silt`, `tier:S,A`, `has:link`, `rating>1100`, `year>2000`, `"fraas"`, `-sõna`, `A | B` ja otsing kõigilt tahvlitelt korraga.
 - Lahingud: Elo reiting, „Mäekuningas” (kohtade järgi või väljalangemisturniirina) ja kaardimäng „Durak” boti või sõbra vastu, pakk tuleb sinu edetabelist. Pärast lahingut saab kaardid tasemetesse jagada.
+- Kaardi pildi saab kärpida kaartide kujuliseks. Igal tahvlil on oma kaardikuju: ruut, ümarate nurkadega, ring, plakat või lai.
+- Iga arvutisse paigaldatud font, kõigile tahvlitele ühine või igale tahvlile oma. Tume, hele ja EDA teema.
+- Hindamine lõikude kaupa: kuulad lugu ja hindad seda tükkhaaval, keskmine paneb selle tasemele.
 - Tahvlite ühendamine, eksport PNG ja JSON vormingusse, sünkroonimine Google Drive’i, Dropboxi, Yandex Diski või mis tahes kausta kaudu.
 
 **Privaatsus.** Ei mingit reklaami ega statistikat. Edetabelid jäävad sinu seadmesse ja sisselogimisel sinu Google Drive’i kausta `EasyTierLister`; rakendus näeb ainult faile, mille ta ise lõi. Dropboxis ja Yandex Diskis on need ainult rakenduse enda kaustas pilves. Seaded → „Kustuta kõik andmed” eemaldab kõik. „Durakis” sõbraga liiguvad käigud ja pakk boti serveri kaudu ainult siis, kui tuba on avatud. Telegramis küsib Spotify ja Steami andmeid boti server, mis saadab teenusele ainult lingi. Täielik poliitika on rakenduses: Seaded → Privaatsus.
@@ -32,8 +36,13 @@ EasyTierLister on rakendus edetabelite jaoks: laulud, filmid, mängud ja kõik m
 
 | | |
 | --- | --- |
-| <img src="../../docs/screenshots/card.png" alt="Kaart"> | <img src="../../docs/screenshots/battle.png" alt="Lahing"> |
-| <img src="../../docs/screenshots/light.png" alt="Hele teema"> | <img src="../../docs/screenshots/board.png" alt="Tahvel"> |
+| <img src="../../docs/screenshots/board.png" alt="Tahvel"><br><sub>Tahvel</sub> | <img src="../../docs/screenshots/light.png" alt="Hele teema"><br><sub>Hele teema</sub> |
+| <img src="../../docs/screenshots/eda.png" alt="EDA teema"><br><sub>EDA teema</sub> | <img src="../../docs/screenshots/card.png" alt="Kaart"><br><sub>Kaart</sub> |
+| <img src="../../docs/screenshots/crop.png" alt="Pildi kärpimine"><br><sub>Pildi kärpimine</sub> | <img src="../../docs/screenshots/links.png" alt="Kaart lingist"><br><sub>Kaart lingist</sub> |
+| <img src="../../docs/screenshots/battle.png" alt="Lahing: reiting"><br><sub>Lahing: reiting</sub> | <img src="../../docs/screenshots/king.png" alt="Mäekuningas"><br><sub>Mäekuningas</sub> |
+| <img src="../../docs/screenshots/segment.png" alt="Hindamine lõikude kaupa"><br><sub>Hindamine lõikude kaupa</sub> | <img src="../../docs/screenshots/durak.png" alt="Turakas"><br><sub>Turakas</sub> |
+| <img src="../../docs/screenshots/search.png" alt="Otsing kõigist tahvlitest"><br><sub>Otsing kõigist tahvlitest</sub> | <img src="../../docs/screenshots/design.png" alt="Tahvli kujundus"><br><sub>Tahvli kujundus</sub> |
+| <img src="../../docs/screenshots/settings.png" alt="Seaded"><br><sub>Seaded</sub> | <img src="../../docs/screenshots/rtl.png" alt="Heebrea, paremalt vasakule"><br><sub>Heebrea, paremalt vasakule</sub> |
 
 ## Koodiallkiri ja turvalisus
 

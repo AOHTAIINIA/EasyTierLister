@@ -1,7 +1,7 @@
 <p align="center"><img src="../../docs/logo.png" width="120" alt="EasyTierLister"></p>
 <h1 align="center">EasyTierLister</h1>
 <p align="center">Windows, macOS, Linux와 Telegram용 티어 리스트</p>
-<p align="center"><a href="../../README.md">English</a> · <a href="../../readme/ru/README.md">Русский</a> · <a href="../../readme/uk/README.md">Українська</a> · <a href="../../readme/kk/README.md">Қазақша</a> · <a href="../../readme/pl/README.md">Polski</a> · <a href="../../readme/de/README.md">Deutsch</a> · <a href="../../readme/cs/README.md">Čeština</a> · <a href="../../readme/sr/README.md">Српски</a> · <a href="../../readme/et/README.md">Eesti</a> · <a href="../../readme/es/README.md">Español</a> · <a href="../../readme/zh/README.md">中文</a> · <a href="../../readme/ja/README.md">日本語</a> · 한국어 · <a href="../../readme/ar/README.md">العربية</a> · <a href="../../readme/tr/README.md">Türkçe</a> · <a href="../../readme/he/README.md">עברית</a></p>
+<p align="center"><a href="../../README.md">English</a> · <a href="../../readme/cs/README.md">Čeština</a> · <a href="../../readme/de/README.md">Deutsch</a> · <a href="../../readme/et/README.md">Eesti</a> · <a href="../../readme/es/README.md">Español</a> · <a href="../../readme/pl/README.md">Polski</a> · <a href="../../readme/tr/README.md">Türkçe</a> · <a href="../../readme/kk/README.md">Қазақша</a> · <a href="../../readme/ru/README.md">Русский</a> · <a href="../../readme/sr/README.md">Српски</a> · <a href="../../readme/uk/README.md">Українська</a> · <a href="../../readme/he/README.md">עברית</a> · <a href="../../readme/ar/README.md">العربية</a> · 한국어 · <a href="../../readme/zh/README.md">中文</a> · <a href="../../readme/ja/README.md">日本語</a></p>
 
 <p align="center"><img src="../../docs/screenshots/board.png" alt="EasyTierLister"></p>
 
@@ -11,8 +11,9 @@ EasyTierLister는 노래, 영화, 게임 등 무엇이든 순위를 매기는 �
 - **macOS와 Linux:** 테스트 버전도 같은 [Releases](https://github.com/AOHTAIINIA/EasyTierLister/releases/latest)에 있어요. macOS는 `.dmg`(Intel과 Apple Silicon), Linux는 `.AppImage` 또는 `.deb`예요.
 - **Telegram:** [@EasyTierLister_bot](https://t.me/EasyTierLister_bot)은 Telegram 안에서 쓰는 같은 앱이에요.
 - **동기화:** 모든 기기에서 같은 Google 드라이브, Dropbox 또는 Yandex Disk에 로그인하면 티어 리스트가 어디서나 같아져요.
+- **업데이트:** 컴퓨터용 앱은 새 버전이 나오면 알려 주고 직접 설치할 수도 있어요.
 
-**언어:** English, Русский, Українська, Қазақша, Polski, Deutsch, Čeština, Српски, Eesti, Español, 中文, 日本語, 한국어, العربية, Türkçe, עברית. 앱은 시스템 언어를 쓰고, 목록에 없으면 영어를 써요.
+**언어:** English, Čeština, Deutsch, Eesti, Español, Polski, Türkçe, Қазақша, Русский, Српски, Українська, עברית, العربية, 한국어, 中文, 日本語. 앱은 시스템 언어를 쓰고, 목록에 없으면 영어를 써요.
 
 ## 할 수 있는 것
 
@@ -24,6 +25,9 @@ EasyTierLister는 노래, 영화, 게임 등 무엇이든 순위를 매기는 �
 - 각 보드가 카드에 무엇을 보여 줄지 정해요: 카드에, 카드 안에만, 또는 보이지 않게.
 - 스마트 필터: `#태그`, `tier:S,A`, `has:link`, `rating>1100`, `year>2000`, `"문구"`, `-단어`, `A | B`, 그리고 모든 보드 한꺼번에 검색.
 - 대결: Elo 점수, “언덕의 왕”(순위별 또는 토너먼트), 봇이나 친구와 하는 카드 게임 “두락”(덱은 내 티어 리스트로 만들어요). 대결 결과로 카드를 티어에 나눌 수 있어요.
+- 카드 이미지를 카드 모양에 맞춰 자를 수 있어요. 보드마다 카드 모양을 고를 수 있어요: 정사각형, 둥근 모서리, 원, 포스터, 와이드.
+- 컴퓨터에 설치된 모든 글꼴을 모든 보드에 공통으로 또는 보드마다 따로 쓸 수 있어요. 다크, 라이트, EDA 테마.
+- 구간별 평가: 곡을 들으면서 구간마다 평가하고, 평균으로 티어가 정해져요.
 - 보드 합치기, PNG와 JSON 내보내기, Google 드라이브, Dropbox, Yandex Disk나 원하는 폴더로 동기화.
 
 **개인정보.** 광고도 통계도 없어요. 티어 리스트는 내 기기에 저장되고, 로그인하면 내 Google 드라이브의 `EasyTierLister` 폴더에도 저장돼요. 앱은 직접 만든 파일만 볼 수 있어요. Dropbox나 Yandex Disk에서는 클라우드의 앱 전용 폴더에만 저장돼요. 설정 → “모든 데이터 삭제”로 전부 지워요. 친구와 하는 “두락”에서는 수와 덱이 방이 열려 있는 동안에만 봇 서버를 거쳐요. Telegram에서는 Spotify와 Steam 정보를 봇 서버가 가져오고, 서비스에는 링크만 보내요. 전체 정책은 앱 안에 있어요: 설정 → 개인정보.
@@ -32,8 +36,13 @@ EasyTierLister는 노래, 영화, 게임 등 무엇이든 순위를 매기는 �
 
 | | |
 | --- | --- |
-| <img src="../../docs/screenshots/card.png" alt="카드"> | <img src="../../docs/screenshots/battle.png" alt="대결"> |
-| <img src="../../docs/screenshots/light.png" alt="밝은 테마"> | <img src="../../docs/screenshots/board.png" alt="보드"> |
+| <img src="../../docs/screenshots/board.png" alt="보드"><br><sub>보드</sub> | <img src="../../docs/screenshots/light.png" alt="라이트 테마"><br><sub>라이트 테마</sub> |
+| <img src="../../docs/screenshots/eda.png" alt="EDA 테마"><br><sub>EDA 테마</sub> | <img src="../../docs/screenshots/card.png" alt="카드"><br><sub>카드</sub> |
+| <img src="../../docs/screenshots/crop.png" alt="이미지 자르기"><br><sub>이미지 자르기</sub> | <img src="../../docs/screenshots/links.png" alt="링크로 만든 카드"><br><sub>링크로 만든 카드</sub> |
+| <img src="../../docs/screenshots/battle.png" alt="대결: 랭킹"><br><sub>대결: 랭킹</sub> | <img src="../../docs/screenshots/king.png" alt="언덕의 왕"><br><sub>언덕의 왕</sub> |
+| <img src="../../docs/screenshots/segment.png" alt="구간별 평가"><br><sub>구간별 평가</sub> | <img src="../../docs/screenshots/durak.png" alt="두라크"><br><sub>두라크</sub> |
+| <img src="../../docs/screenshots/search.png" alt="모든 보드 검색"><br><sub>모든 보드 검색</sub> | <img src="../../docs/screenshots/design.png" alt="보드 꾸미기"><br><sub>보드 꾸미기</sub> |
+| <img src="../../docs/screenshots/settings.png" alt="설정"><br><sub>설정</sub> | <img src="../../docs/screenshots/rtl.png" alt="히브리어, 오른쪽에서 왼쪽"><br><sub>히브리어, 오른쪽에서 왼쪽</sub> |
 
 ## 코드 서명과 보안
 
