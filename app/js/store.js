@@ -126,7 +126,11 @@ const Store = (() => {
 
   const COUNTERS = ['wins', 'losses', 'draws', 'battles', 'picks', 'cups'];
 
+  const text = v => (typeof v === 'string' ? v : v == null ? '' : String(v));
+  const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
   function cleanItem(it) {
+    it.title = text(it.title); it.note = text(it.note);
+    it.tags = [...new Set((Array.isArray(it.tags) ? it.tags : []).filter(x => typeof x === 'string'))];
     it.links = (Array.isArray(it.links) ? it.links : []).filter(l => l && U.safeUrl(l.url));
     it.rating = Number.isFinite(it.rating) ? Math.round(it.rating) : 1000;
     COUNTERS.forEach(k => { it[k] = Number.isInteger(it[k]) && it[k] > 0 ? it[k] : 0; });
@@ -162,17 +166,25 @@ const Store = (() => {
     const d = defaultState();
     s = Object.assign({}, { v: 1, tags: [], savedFilters: [], settings: d.settings }, s);
     s.settings = Object.assign({}, d.settings, s.settings);
-    if (!Array.isArray(s.boards) || !s.boards.length) { s.boards = d.boards; s.activeId = d.activeId; }
+    s.tags = (Array.isArray(s.tags) ? s.tags : []).filter(t => isObj(t) && t.id && text(t.name).trim())
+      .map(t => Object.assign({}, t, { name: text(t.name), color: U.HEX.test(t.color || '') ? t.color : TAG_COLORS[9] }));
+    s.savedFilters = (Array.isArray(s.savedFilters) ? s.savedFilters : []).filter(f => isObj(f) && f.id && typeof f.q === 'string');
+    s.boards = (Array.isArray(s.boards) ? s.boards : []).filter(isObj);
+    if (!s.boards.length) { s.boards = d.boards; s.activeId = d.activeId; }
     s.boards = s.boards.map(b => {
       const base = makeBoard(b.title);
       const nb = Object.assign(base, b);
       nb.icon = U.boardIconKey(b);
       nb.bg = Object.assign(makeBoard().bg, b.bg || {});
-      nb.items = nb.items || {};
-      nb.pool = (nb.pool || []).filter(id => nb.items[id]);
-      nb.tiers = (nb.tiers || []).map(t => Object.assign({ id: U.uid('t_'), label: '?', color: '#999', items: [] }, t));
-      nb.tiers.forEach(t => { t.items = t.items.filter(id => nb.items[id]); if (t.textColor != null && !U.HEX.test(t.textColor)) delete t.textColor; if (t.grad != null && !U.HEX.test(t.grad)) delete t.grad; });
+      nb.title = text(nb.title);
+      nb.items = isObj(nb.items) ? nb.items : {};
+
+      const seen = new Set();
+      const place = list => (Array.isArray(list) ? list : []).filter(id => Object.prototype.hasOwnProperty.call(nb.items, id) && !seen.has(id) && seen.add(id));
+      nb.tiers = (Array.isArray(nb.tiers) ? nb.tiers : []).filter(isObj).map(t => Object.assign({ id: U.uid('t_'), label: '?', color: '#999999', items: [] }, t));
+      nb.tiers.forEach(t => { t.items = place(t.items); t.label = text(t.label); if (!/^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(t.color || '')) t.color = '#999999'; if (t.textColor != null && !U.HEX.test(t.textColor)) delete t.textColor; if (t.grad != null && !U.HEX.test(t.grad)) delete t.grad; });
       for (const id in nb.items) nb.items[id] = cleanItem(makeItem(Object.assign({}, nb.items[id], { id })));
+      nb.pool = place(nb.pool);
       nb.battlePlan = cleanPlan(nb.battlePlan, nb.tiers);
       nb.pinned = !!b.pinned;
       nb.hide = cleanHide(b.hide);
@@ -180,6 +192,7 @@ const Store = (() => {
       if (!U.validImgId(nb.iconImage)) nb.iconImage = null;
       if (!U.validImgId(nb.bg.image)) nb.bg.image = null;
       cleanPics(nb);
+      if (!U.HEX.test(nb.accent || '')) nb.accent = '#6EDC9C';
       if (nb.gradColor != null && !U.HEX.test(nb.gradColor)) delete nb.gradColor;
       if (nb.mix != null && typeof nb.mix !== 'boolean') delete nb.mix;
       if (!SHAPES.includes(nb.imageShape)) delete nb.imageShape;
@@ -205,8 +218,15 @@ const Store = (() => {
   }
 
   async function load() {
+
     let s = null;
-    try { s = await DB.get('kv', 'state'); } catch (e) { console.error(e); }
+    for (let i = 0; ; i++) {
+      try { s = await DB.get('kv', 'state'); break; } catch (e) {
+        console.error(e);
+        if (i >= 4) throw e;
+        await new Promise(r => setTimeout(r, 200 * (i + 1)));
+      }
+    }
     state = normalize(s || defaultState());
     if (!s) await saveNow();
     return state;
@@ -626,7 +646,7 @@ const Store = (() => {
     return t.id;
   }
 
-  function updateTag(id, patch) { update(() => { const t = tag(id); if (t) Object.assign(t, patch); }, { board: false }); }
+  function updateTag(id, patch) { update(s => { const t = tag(id); if (!t) return; Object.assign(t, patch); if (patch.name) sameTags(s); }, { board: false }); }
 
   function deleteTag(id) {
     update(s => {
@@ -744,6 +764,7 @@ const Store = (() => {
     });
   }
 
+  const tierLook = t => { const o = {}; ['textColor', 'grad'].forEach(k => { if (t[k] != null) o[k] = t[k]; }); return o; };
   function mergeBoards(opts) {
     return update(s => {
       const sources = opts.sources.map(id => s.boards.find(b => b.id === id)).filter(Boolean);
@@ -754,12 +775,13 @@ const Store = (() => {
       } else {
         dest = makeBoard(opts.title || I18n.t('Merged tier list'));
         const first = sources[0];
-        dest.tiers = first.tiers.map(t => makeTier(t.label, t.color));
-        ['emoji', 'icon', 'accent', 'cover', 'coverPos', 'coverHeight', 'captions', 'cardSize'].forEach(k => { dest[k] = first[k]; });
+        dest.tiers = first.tiers.map(t => Object.assign(makeTier(t.label, t.color), tierLook(t)));
+        ['emoji', 'icon', 'iconImage', 'accent', 'cover', 'coverPos', 'coverPosX', 'coverDim', 'coverHeight', 'captions', 'cardSize', 'cardShape', 'imageShape',
+          'labelWidth', 'labelStyle', 'tierNames', 'gradColor', 'hide', 'mix', ...FONT_KEYS].forEach(k => { if (first[k] !== undefined) dest[k] = JSON.parse(JSON.stringify(first[k])); });
         dest.bg = Object.assign({}, first.bg);
         dest.subtitle = I18n.t('Merged: ') + sources.map(b => b.title).join(' + ');
       }
-      const destTiers = dest.tiers.map(t => ({ id: t.id, label: t.label, color: t.color }));
+      const destTiers = dest.tiers.map(t => ({ id: t.id, label: t.label, color: t.color, ...tierLook(t) }));
       const tierIndexFor = (srcBoard, t, ti) => {
         if (opts.tierMode === 'index') {
           if (ti < destTiers.length) return ti;
@@ -767,7 +789,7 @@ const Store = (() => {
           const j = destTiers.findIndex(d => U.norm(d.label) === U.norm(t.label));
           if (j >= 0) return j;
         }
-        destTiers.push({ id: U.uid('t_'), label: t.label, color: t.color });
+        destTiers.push({ id: U.uid('t_'), label: t.label, color: t.color, ...tierLook(t) });
         return destTiers.length - 1;
       };
 
@@ -806,7 +828,9 @@ const Store = (() => {
           grp.forEach(e => {
             e.item.tags.forEach(tg => { if (!it.tags.includes(tg)) it.tags.push(tg); });
             e.item.links.forEach(l => { if (!it.links.find(x => x.url === l.url)) it.links.push(Object.assign({}, l)); });
-            if (!it.image && e.item.image) it.image = e.item.image;
+            if (!it.image && e.item.image) ['image', 'imageFull', 'crop'].forEach(k => { if (e.item[k]) it[k] = JSON.parse(JSON.stringify(e.item[k])); });
+            if (!it.date && e.item.date) it.date = e.item.date;
+            if (!it.segments && e.item.segments) it.segments = JSON.parse(JSON.stringify(e.item.segments));
             if (!it.imageUrl && e.item.imageUrl) it.imageUrl = e.item.imageUrl;
             if (e.item.note && e.item.note.trim()) notes.push(grp.length > 1 ? `[${e.from.title}] ${e.item.note.trim()}` : e.item.note.trim());
           });
@@ -816,6 +840,7 @@ const Store = (() => {
           it.battles = grp.reduce((a, e) => a + e.item.battles, 0);
           it.wins = grp.reduce((a, e) => a + e.item.wins, 0);
           it.losses = grp.reduce((a, e) => a + e.item.losses, 0);
+          it.draws = grp.reduce((a, e) => a + (e.item.draws || 0), 0);
           it.picks = grp.reduce((a, e) => a + (e.item.picks || 0), 0);
           it.cups = grp.reduce((a, e) => a + (e.item.cups || 0), 0);
         }
@@ -827,7 +852,7 @@ const Store = (() => {
       }
 
       dest.items = newItems;
-      dest.tiers = destTiers.map((t, i) => ({ id: t.id, label: t.label, color: t.color, items: lists[i] }));
+      dest.tiers = destTiers.map((t, i) => Object.assign({}, t, { items: lists[i] }));
       dest.pool = pool;
       if (opts.target !== 'current') s.boards.unshift(dest);
       s.activeId = dest.id;
@@ -835,6 +860,17 @@ const Store = (() => {
     });
   }
 
+  function sameTags(s) {
+    const first = new Map(), map = {};
+    s.tags = s.tags.filter(t => {
+      const k = U.norm(t.name), was = first.get(k);
+      if (!was) { first.set(k, t.id); return true; }
+      map[t.id] = was;
+      return false;
+    });
+    if (!Object.keys(map).length) return;
+    for (const b of s.boards) for (const id in b.items) { const it = b.items[id]; if (it && (it.tags || []).some(x => map[x])) it.tags = [...new Set(it.tags.map(x => map[x] || x))]; }
+  }
   function mergeStates(a, b) {
     const out = JSON.parse(JSON.stringify(a));
     const byId = new Map(out.boards.map(x => [x.id, x]));
@@ -846,6 +882,7 @@ const Store = (() => {
     for (const t of b.tags || []) if (!out.tags.find(x => x.id === t.id)) out.tags.push(Object.assign({}, t));
     for (const f of b.savedFilters || []) if (!out.savedFilters.find(x => x.id === f.id)) out.savedFilters.push(Object.assign({}, f));
     mergeSyncedSettings(out.settings, b.settings);
+    sameTags(out);
     return dropStarters(out);
   }
 
@@ -948,9 +985,11 @@ const Store = (() => {
   function saveFilter(name, q) { update(s => { s.savedFilters.push({ id: U.uid('f_'), name, q }); }, { board: false }); }
   function deleteFilter(id) { update(s => { s.savedFilters = s.savedFilters.filter(f => f.id !== id); }, { board: false }); }
 
-  const DEVICE_SETTINGS = ['font', 'fontHead', 'fontScope', 'updNotify', 'updAuto'];
+  const DEVICE_SETTINGS = ['font', 'fontHead', 'fontScope', 'updNotify', 'updAuto', 'sidebar'];
 
-  const deviceSettings = s => { const o = {}; DEVICE_SETTINGS.forEach(k => { o[k] = s.settings ? s.settings[k] : undefined; }); return o; };
+  const VIEW_SETTINGS = ['theme', 'filterMode', 'crtFx', 'crtFps', 'dateFormat', 'dateRoman', 'battleShow', 'segRate', 'dkSpeed', 'dkHints'];
+
+  const deviceSettings = (s, fresh = false) => { const o = {}; DEVICE_SETTINGS.concat(fresh ? [] : VIEW_SETTINGS).forEach(k => { o[k] = s.settings ? s.settings[k] : undefined; }); return o; };
   function setSetting(k, v) { state.settings[k] = v; emit('settings'); save(); }
 
   function setSyncedSetting(k, v) { update(s => { s.settings[k] = v; s.settings[k + 'At'] = Date.now(); }, { board: false, undo: false, reason: 'settings' }); }

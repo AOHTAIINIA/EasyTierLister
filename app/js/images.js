@@ -79,7 +79,7 @@ const Img = (() => {
   async function url(id) {
     if (!id) return null;
     if (urls.has(id)) return urls.get(id);
-    if (!pending.has(id)) pending.set(id, getBlob(id).then(() => { pending.delete(id); return urls.get(id) || null; }));
+    if (!pending.has(id)) pending.set(id, getBlob(id).then(() => urls.get(id) || null, e => { console.warn('image', id, e); return null; }).finally(() => pending.delete(id)));
     return pending.get(id);
   }
 
@@ -104,11 +104,11 @@ const Img = (() => {
     return (it && ((it.image && await url(it.image)) || U.safeUrl(it.imageUrl))) || '';
   }
 
-  function drawCover(g, im, x, y, w, hh, posY = 0.5) {
+  function drawCover(g, im, x, y, w, hh, posY = 0.5, posX = 0.5) {
     const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height;
     const s = Math.max(w / iw, hh / ih);
     const sw = w / s, sh = hh / s;
-    g.drawImage(im, (iw - sw) / 2, (ih - sh) * posY, sw, sh, x, y, w, hh);
+    g.drawImage(im, (iw - sw) * posX, (ih - sh) * posY, sw, sh, x, y, w, hh);
   }
 
   function forItem(it, props) {
@@ -122,7 +122,9 @@ const Img = (() => {
     const src = U.safeUrl(remoteUrl);
     if (!src) return null;
     try {
-      const r = await fetch(src, { mode: 'cors', referrerPolicy: 'no-referrer' });
+
+      const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined;
+      const r = await fetch(src, { mode: 'cors', referrerPolicy: 'no-referrer', signal });
       if (!r.ok) return null;
       const b = await r.blob();
       if (!b.type.startsWith('image/')) return null;

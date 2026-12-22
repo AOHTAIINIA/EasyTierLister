@@ -433,7 +433,7 @@ const Durak = (() => {
     }
 
     const face = (it, img) => h('div', { class: 'dk-art' + (img ? '' : ' empty'), style: img ? null : { '--hue': U.hashHue(it.title || it.id) } },
-      img || h('span', { textContent: it.title || '' }));
+      img || h('span', { own: it.title || '' }));
 
     function art(c) {
       if (isGuest()) { const f = net.faces.get(c.id); return f && f.img ? h('img', { src: f.img, alt: '', draggable: 'false' }) : null; }
@@ -447,9 +447,9 @@ const Durak = (() => {
       if (el) return el;
       const it = item(c.id);
       const corner = pos => h('span', { class: 'dk-corner ' + pos }, h('b', null, RANKS[c.rank]), suitIcon(c.suit));
-      el = h('button', { class: 'dk-card', title: it.title || '', onClick: () => onCard(c) },
+      el = h('button', { class: 'dk-card', ownTitle: it.title || '', onClick: () => onCard(c) },
         face(it, art(c)), corner('tl'), corner('br'),
-        h('div', { class: 'dk-name', textContent: it.title || '' }));
+        h('div', { class: 'dk-name', own: it.title || '' }));
       cardEls.set(c, el);
       elCard.set(el, c);
       return el;
@@ -504,7 +504,7 @@ const Durak = (() => {
       groups.forEach(gr => { const last = byTier[byTier.length - 1]; if (last && last.tier === gr.tier) last.ranks.push(RANKS[gr.rank]); else byTier.push({ tier: gr.tier, ranks: [RANKS[gr.rank]] }); });
       return h('div', { class: 'dk-preview' }, fan,
         h('div', { class: 'dk-map' }, byTier.map(x => h('span', { class: 'dk-map-i' },
-          h('i', { style: { background: tierColor[x.tier] || 'var(--line-3)' } }), h('b', { textContent: x.tier }), h('span', null, x.ranks.join(' '))))));
+          h('i', { style: { background: tierColor[x.tier] || 'var(--line-3)' } }), h('b', { own: x.tier }), h('span', null, x.ranks.join(' '))))));
     }
 
     let setupCache = null;
@@ -701,7 +701,7 @@ const Durak = (() => {
       if (m.t === 'closed' || m.t === 'left') {
         const who = net.peer;
         dropNet();
-        UI.toast(m.t === 'left' && who ? h('span', null, h('span', { textContent: who }), ': ', h('span', null, 'left the game')) : 'The room is closed');
+        UI.toast(m.t === 'left' && who ? h('span', null, h('span', { own: who }), ': ', h('span', null, 'left the game')) : 'The room is closed');
         render();
         return;
       }
@@ -709,7 +709,7 @@ const Durak = (() => {
         if (m.t === 'joined') {
           net.peer = Online.cleanName(m.name) || '?';
           net.online = true;
-          UI.toast(h('span', null, h('span', { textContent: net.peer }), ': ', h('span', null, 'joined')));
+          UI.toast(h('span', null, h('span', { own: net.peer }), ': ', h('span', null, 'joined')));
           if (!game) deal(false); else sendState();
         } else if (m.t === 'hello') {
 
@@ -906,7 +906,7 @@ const Durak = (() => {
       } else {
         root.appendChild(h('div', { class: 'dk-setup card-box dk-room' },
           h('div', { class: 'side-title' }, 'Play with a friend'),
-          h('p', null, h('span', { class: 'muted' }, 'Opponent'), ': ', h('b', { textContent: net.peer || '?' })),
+          h('p', null, h('span', { class: 'muted' }, 'Opponent'), ': ', h('b', { own: net.peer || '?' })),
           h('div', { class: 'muted' }, 'Waiting for the opponent to deal…'),
           h('div', { class: 'row gap wrap' }, h('button', { class: 'btn ghost', onClick: leaveRoom }, 'Leave the game'))));
       }
@@ -1068,7 +1068,7 @@ const Durak = (() => {
       const playable = c => (myTurnToAttack() ? canAttack(g, c) : myTurnToDefend() ? g.table.some(p => canDefend(g, c, p)) : false);
 
       const who = net
-        ? [h('i', { class: 'dk-online' + (net.online ? ' on' : ''), title: 'Online' }), h('span', { textContent: net.peer || '?' })]
+        ? [h('i', { class: 'dk-online' + (net.online ? ' on' : ''), title: 'Online' }), h('span', { own: net.peer || '?' })]
         : [h('span', null, LEVELS[level][0])];
       const oppN = g.hands[opp].length;
       const oppFan = h('div', { class: 'dk-backs' }, g.hands[opp].slice(0, 16).map((_, i, a) => {

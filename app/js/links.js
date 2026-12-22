@@ -225,7 +225,7 @@ const Links = (() => {
       const fieldsHere = TFIELDS.filter(k => !sample || val(k));
 
       const blockEl = (b, extra = {}) => h('span', Object.assign({ class: 'lf-block ' + (b.f ? 'is-field f-' + b.f : 'is-text') }, extra),
-        b.f ? fieldLabel(b.f, svc.id) : h('span', { class: 'lf-text', textContent: b.t || ' ' }));
+        b.f ? fieldLabel(b.f, svc.id) : h('span', { class: 'lf-text', own: b.t || ' ' }));
       const box = h('div', { class: 'lf-builder' });
       const result = h('div', { class: 'lf-result' });
 
@@ -320,7 +320,7 @@ const Links = (() => {
           h('div', { class: 'lf-label muted small' }, 'Blocks'),
           h('div', { class: 'lf-palette' },
             fieldsHere.map(k => h('span', { class: 'lf-pal-item' }, blockEl(F(k), { onPointerdown: e => startDrag(e, F(k), null, 0) }),
-              sample ? h('span', { class: 'lf-pal-val muted small', textContent: val(k) }) : null))),
+              sample ? h('span', { class: 'lf-pal-val muted small', own: val(k) }) : null))),
           h('div', { class: 'lf-palette' },
             SEPS.map(t => blockEl(T(t), { onPointerdown: e => startDrag(e, T(t), null, 0) })),
             h('span', { class: 'lf-block is-text', onPointerdown: e => startDrag(e, Object.assign(T(''), { custom: true }), null, 0) }, '+ ', h('span', null, 'Own text'))),
@@ -333,9 +333,9 @@ const Links = (() => {
         if (!sample) return;
         const c = toCard(sample, st);
         U.append(result, [h('div', { class: 'lf-label muted small' }, 'Result'),
-          h('div', { class: 'lf-res-title', textContent: c.title || '—' }),
+          h('div', { class: 'lf-res-title', own: c.title || '—' }),
           c.date ? h('div', { class: 'muted small', textContent: c.date }) : null,
-          c.note ? h('div', { class: 'lf-res-note muted', textContent: c.note }) : null]);
+          c.note ? h('div', { class: 'lf-res-note muted', own: c.note }) : null]);
       }
       const remember = h('input', { type: 'checkbox', checked: true });
       let done = false;

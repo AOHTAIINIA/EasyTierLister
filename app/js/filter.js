@@ -137,6 +137,8 @@ const Filter = (() => {
           default: return false;
         }
       case 'num': {
+
+        if (t.key === 'year' && !item.date) return false;
         const x = t.key === 'year' ? U.dateYear(item.date) : item[t.key] || 0;
         switch (t.op) {
           case '>': return x > t.v; case '<': return x < t.v;
@@ -198,7 +200,7 @@ const Filter = (() => {
       const prefix = body.slice(0, body.indexOf(':') + 1);
       const hosts = {};
       Object.values(board.items).forEach(it => it.links.forEach(l => { const s = U.linkInfo(l.url).host; if (s) hosts[s] = (hosts[s] || 0) + 1; }));
-      Object.entries(hosts).sort((a, b) => b[1] - a[1]).slice(0, 8).forEach(([hst, n]) => out.push({ insert: neg + prefix + hst.split('.')[0], label: hst, hint: n + ' links' }));
+      Object.entries(hosts).sort((a, b) => b[1] - a[1]).slice(0, 8).forEach(([hst, n]) => out.push({ insert: neg + prefix + hst, label: hst, hint: n + ' links' }));
     } else if (!q.trim()) {
       [['#', 'by tag'], ['tier:', 'by tier'], ['has:link', 'with a link'], ['no:note', 'without description'], ['rating>1100', 'by battle rating'], ['site:', 'by site'], ['"', 'exact phrase']]
         .forEach(([ins, hint]) => out.push({ insert: ins, label: ins, hint, partial: true }));
