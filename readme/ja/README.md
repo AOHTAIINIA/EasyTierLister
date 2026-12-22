@@ -1,7 +1,7 @@
 <p align="center"><img src="../../docs/logo.png" width="120" alt="EasyTierLister"></p>
 <h1 align="center">EasyTierLister</h1>
 <p align="center">Windows・macOS・Linux・Telegram のティアリスト</p>
-<p align="center"><a href="../../README.md">English</a> · <a href="../../readme/ru/README.md">Русский</a> · <a href="../../readme/uk/README.md">Українська</a> · <a href="../../readme/kk/README.md">Қазақша</a> · <a href="../../readme/pl/README.md">Polski</a> · <a href="../../readme/de/README.md">Deutsch</a> · <a href="../../readme/cs/README.md">Čeština</a> · <a href="../../readme/sr/README.md">Српски</a> · <a href="../../readme/et/README.md">Eesti</a> · <a href="../../readme/es/README.md">Español</a> · <a href="../../readme/zh/README.md">中文</a> · 日本語 · <a href="../../readme/ko/README.md">한국어</a> · <a href="../../readme/ar/README.md">العربية</a> · <a href="../../readme/tr/README.md">Türkçe</a> · <a href="../../readme/he/README.md">עברית</a></p>
+<p align="center"><a href="../../README.md">English</a> · <a href="../../readme/cs/README.md">Čeština</a> · <a href="../../readme/de/README.md">Deutsch</a> · <a href="../../readme/et/README.md">Eesti</a> · <a href="../../readme/es/README.md">Español</a> · <a href="../../readme/pl/README.md">Polski</a> · <a href="../../readme/tr/README.md">Türkçe</a> · <a href="../../readme/kk/README.md">Қазақша</a> · <a href="../../readme/ru/README.md">Русский</a> · <a href="../../readme/sr/README.md">Српски</a> · <a href="../../readme/uk/README.md">Українська</a> · <a href="../../readme/he/README.md">עברית</a> · <a href="../../readme/ar/README.md">العربية</a> · <a href="../../readme/ko/README.md">한국어</a> · <a href="../../readme/zh/README.md">中文</a> · 日本語</p>
 
 <p align="center"><img src="../../docs/screenshots/board.png" alt="EasyTierLister"></p>
 
@@ -11,8 +11,9 @@ EasyTierLister は、曲、映画、ゲームなど何でもランク付けで�
 - **macOS と Linux：** テスト版も同じ [Releases](https://github.com/AOHTAIINIA/EasyTierLister/releases/latest) にあります。macOS は `.dmg`（Intel と Apple Silicon）、Linux は `.AppImage` または `.deb`。
 - **Telegram：** [@EasyTierLister_bot](https://t.me/EasyTierLister_bot) は同じアプリを Telegram の中で使えます。
 - **同期：** すべての端末で同じ Google ドライブ、Dropbox、Yandex Disk にログインすると、ティアリストがどこでも同じになります。
+- **アップデート：** パソコン版アプリは新しいバージョンが出ると知らせ、自分でインストールすることもできます。
 
-**言語：** English, Русский, Українська, Қазақша, Polski, Deutsch, Čeština, Српски, Eesti, Español, 中文, 日本語, 한국어, العربية, Türkçe, עברית。アプリはシステムの言語を使い、一覧にない場合は英語になります。
+**言語：** English, Čeština, Deutsch, Eesti, Español, Polski, Türkçe, Қазақша, Русский, Српски, Українська, עברית, العربية, 한국어, 中文, 日本語。アプリはシステムの言語を使い、一覧にない場合は英語になります。
 
 ## できること
 
@@ -24,6 +25,9 @@ EasyTierLister は、曲、映画、ゲームなど何でもランク付けで�
 - カードに何を表示するかはボードごとに選べます：カード上、カードの中だけ、表示しない。
 - スマートフィルター：`#タグ`、`tier:S,A`、`has:link`、`rating>1100`、`year>2000`、`"フレーズ"`、`-単語`、`A | B`、すべてのボードの横断検索。
 - 対決：Elo レーティング、「キング・オブ・ザ・ヒル」（順位決めまたはトーナメント）、ボットや友だちと遊べるカードゲーム「ドゥラーク」（デッキはあなたのティアリストから作成）。対決の結果でカードをティアに振り分けられます。
+- カードの画像はカードの形に合わせてトリミングできます。ボードごとにカードの形を選べます：正方形、角丸、円、ポスター、ワイド。
+- パソコンにインストールされた任意のフォントを、全ボード共通またはボードごとに使えます。ダーク、ライト、EDA テーマ。
+- パートごとの評価：曲を聴きながらパートごとに評価し、その平均でティアが決まります。
 - ボードの統合、PNG と JSON への書き出し、Google ドライブ・Dropbox・Yandex Disk や任意のフォルダーでの同期。
 
 **プライバシー。** 広告も統計もありません。ティアリストはあなたの端末に保存され、ログインした場合は Google ドライブの `EasyTierLister` フォルダーにも保存されます。アプリが見られるのは自分で作ったファイルだけです。Dropbox や Yandex Disk では、クラウド上のアプリ専用フォルダーにだけ保存されます。設定 →「すべてのデータを削除」ですべて消えます。友だちとの「ドゥラーク」では、手とデッキは部屋が開いている間だけボットのサーバーを通ります。Telegram では Spotify と Steam の情報をボットのサーバーが取得し、サービスにはリンクだけを送ります。詳しいポリシーはアプリ内：設定 → プライバシー。
@@ -32,8 +36,13 @@ EasyTierLister は、曲、映画、ゲームなど何でもランク付けで�
 
 | | |
 | --- | --- |
-| <img src="../../docs/screenshots/card.png" alt="カード"> | <img src="../../docs/screenshots/battle.png" alt="対決"> |
-| <img src="../../docs/screenshots/light.png" alt="ライトテーマ"> | <img src="../../docs/screenshots/board.png" alt="ボード"> |
+| <img src="../../docs/screenshots/board.png" alt="ボード"><br><sub>ボード</sub> | <img src="../../docs/screenshots/light.png" alt="ライトテーマ"><br><sub>ライトテーマ</sub> |
+| <img src="../../docs/screenshots/eda.png" alt="EDA テーマ"><br><sub>EDA テーマ</sub> | <img src="../../docs/screenshots/card.png" alt="カード"><br><sub>カード</sub> |
+| <img src="../../docs/screenshots/crop.png" alt="画像のトリミング"><br><sub>画像のトリミング</sub> | <img src="../../docs/screenshots/links.png" alt="リンクからカード"><br><sub>リンクからカード</sub> |
+| <img src="../../docs/screenshots/battle.png" alt="対決：ランキング"><br><sub>対決：ランキング</sub> | <img src="../../docs/screenshots/king.png" alt="キング・オブ・ザ・ヒル"><br><sub>キング・オブ・ザ・ヒル</sub> |
+| <img src="../../docs/screenshots/segment.png" alt="パートごとの評価"><br><sub>パートごとの評価</sub> | <img src="../../docs/screenshots/durak.png" alt="ドゥラーク"><br><sub>ドゥラーク</sub> |
+| <img src="../../docs/screenshots/search.png" alt="全ボード検索"><br><sub>全ボード検索</sub> | <img src="../../docs/screenshots/design.png" alt="ボードのデザイン"><br><sub>ボードのデザイン</sub> |
+| <img src="../../docs/screenshots/settings.png" alt="設定"><br><sub>設定</sub> | <img src="../../docs/screenshots/rtl.png" alt="ヘブライ語（右から左）"><br><sub>ヘブライ語（右から左）</sub> |
 
 ## コード署名とセキュリティ
 

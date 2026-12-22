@@ -1576,7 +1576,7 @@ body[data-shape="circle"] .card-ghost .tag-dots { left: 50%; top: 9%; transform:
 .seg-whole-q { font-family: var(--display); font-size: 34px; font-weight: 700; line-height: 1.15; }
 .seg-whole p { margin: 0; }
 
-#action-bar { flex-wrap: wrap; row-gap: 10px; }
+#action-bar { flex-wrap: wrap; gap: 10px; }
 #action-bar > .btn { flex-shrink: 1; min-width: 0; }
 #action-bar > .btn > span:not(.ic) { overflow: hidden; text-overflow: ellipsis; }
 

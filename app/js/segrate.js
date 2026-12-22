@@ -172,8 +172,8 @@ const Seg = (() => {
       return k;
     });
   }
-  const rateBtn = (x, fn, cls = '') => h('button', { class: 'seg-rate' + (x.text.length > 5 ? ' long' : '') + cls, style: { '--c': x.color, '--fg': x.ink }, title: x.text, tabindex: fn ? null : '-1', onClick: fn || null },
-    h('span', { class: 'seg-rate-t', textContent: x.text }));
+  const rateBtn = (x, fn, cls = '') => h('button', { class: 'seg-rate' + (x.text.length > 5 ? ' long' : '') + cls, style: { '--c': x.color, '--fg': x.ink }, ownTitle: x.text, tabindex: fn ? null : '-1', onClick: fn || null },
+    h('span', { class: 'seg-rate-t', own: x.text }));
 
   const initials = t => (String(t || '').match(/[\p{L}\p{N}]+/gu) || ['?']).slice(0, 2).map(w => w[0]).join('').toUpperCase();
 
@@ -368,7 +368,7 @@ const Seg = (() => {
         const th = h('span', { class: 'seg-li-thumb' });
         if (it && (it.image || it.imageUrl)) { const im = h('img', { alt: '', loading: 'lazy' }); Img.attach(im, it.image, it.imageUrl); th.appendChild(im); }
         const badge = h('span', { class: 'seg-li-badge hidden' });
-        const title = h('span', { class: 'seg-li-title', textContent: (it && it.title) || I18n.tr('Untitled') });
+        const title = h('span', { class: 'seg-li-title', own: (it && it.title) || I18n.tr('Untitled') });
         const where = h('span', { class: 'seg-li-where muted' });
         const row = h('button', { class: 'seg-li', onClick: () => pick(i) }, th, h('span', { class: 'seg-li-text' }, title, where), badge);
         return { id, row, badge, title, where };
@@ -470,7 +470,7 @@ const Seg = (() => {
 
       const cover = h('div', { class: 'seg-hero-cover', dataset: { shape: b.cardShape || 'square' } });
       if (it.image || it.imageUrl) { const im = h('img', { alt: '' }); Img.attach(im, it.image, it.imageUrl); cover.appendChild(im); }
-      else { cover.classList.add('empty'); cover.style.setProperty('--hue', U.hashHue(it.title || it.id)); cover.appendChild(h('div', { class: 'seg-hero-ph', textContent: initials(it.title) })); }
+      else { cover.classList.add('empty'); cover.style.setProperty('--hue', U.hashHue(it.title || it.id)); cover.appendChild(h('div', { class: 'seg-hero-ph', own: initials(it.title) })); }
       cover.appendChild(playBtn);
       const zone = b.tiers.find(t => t.items.includes(it.id));
       const durInp = h('input', { class: 'input seg-dur', inputmode: 'decimal', placeholder: '3:25', value: track.dur ? fmt(track.dur) : '', onInput: () => { track.dur = parseDur(durInp.value); update(); } });
@@ -581,7 +581,7 @@ const Seg = (() => {
       const colorBoard = B().mix === true || B().tierNames === false;
       show([
         h('div', { class: 'seg-hero' }, cover, h('div', { class: 'seg-head-text' },
-          h('div', { class: 'seg-title big', textContent: it.title || I18n.tr('Untitled') }),
+          h('div', { class: 'seg-title big', own: it.title || I18n.tr('Untitled') }),
           h('div', { class: 'muted seg-meta' }, [
             zone ? I18n.tr('Tier') + ' ' + zone.label : I18n.tr('Unsorted|many'),
             it.segments ? ' · ' + I18n.tr('Average rating') + ': ' + it.segments.avg + '%' : '',
@@ -676,7 +676,7 @@ const Seg = (() => {
       show(h('div', { class: 'seg-run' }, cd,
         h('div', { class: 'seg-stage-top' }, discEl,
           h('div', { class: 'seg-now' },
-            h('div', { class: 'seg-title', textContent: (cur && cur.title) || I18n.tr('Untitled') }),
+            h('div', { class: 'seg-title', own: (cur && cur.title) || I18n.tr('Untitled') }),
             h('div', { class: 'seg-clock' }, time, h('span', { class: 'muted' }, ' / ' + fmt(o.dur))),
             segNum),
           score),
@@ -796,7 +796,7 @@ const Seg = (() => {
     function pop(i, k) {
       if (U.motion() === 'off') return;
       const x = run.bs[k], col = run.el.cols[i];
-      const el = h('div', { class: 'seg-pop', style: { left: (col.offsetLeft + col.offsetWidth / 2) + 'px', '--c': x.color, '--fg': x.ink } }, x.text);
+      const el = h('div', { class: 'seg-pop', style: { left: (col.offsetLeft + col.offsetWidth / 2) + 'px', '--c': x.color, '--fg': x.ink }, own: x.text });
       run.el.graphEl.appendChild(el);
       timers.push(setTimeout(() => el.remove(), 900));
     }
@@ -873,7 +873,7 @@ const Seg = (() => {
       const cols = graphCols(r.n, r.step, r.dur, null);
       fillCols(cols, r.scores.map(v => (v == null ? null : Math.round(v * 100))), b, r.mix);
       show(h('div', { class: 'seg-whole' },
-        h('div', { class: 'seg-title big', textContent: (it && it.title) || I18n.tr('Untitled') }),
+        h('div', { class: 'seg-title big', own: (it && it.title) || I18n.tr('Untitled') }),
         h('div', { class: 'seg-whole-q' }, 'How is the track as a whole?'),
         h('div', { class: 'muted' }, r.mix ? I18n.tr('Color blend') + ': ' + r.bs[r.segTi].text : I18n.tr('Segment rating') + ': ' + Math.round(segAvg * 100) + '% · ' + r.bs[si].text),
         h('div', { class: 'seg-graph mini' + (r.n > 150 ? ' dense' : '') }, cols),
@@ -957,14 +957,14 @@ const Seg = (() => {
           h('div', { class: 'seg-donut-hole', style: { '--mix': blend, '--fg': U.inkFor([blend])[0] } }, mixed ? '' : data.avg + '%')),
         h('div', { class: 'seg-legend' },
           h('div', { class: 'seg-legend-list' }, parts.map(p => h('div', { class: 'seg-leg' },
-            h('span', { class: 'seg-leg-chip', style: { '--c': p.color, '--fg': p.ink }, title: p.label, textContent: p.label }),
+            h('span', { class: 'seg-leg-chip', style: { '--c': p.color, '--fg': p.ink }, ownTitle: p.label, own: p.label }),
             h('span', { class: 'seg-leg-bar' }, h('i', { style: { '--c': p.color, '--w': p.k / rated.length } })),
             h('span', { class: 'muted small seg-leg-n' }, p.k + ' · ' + Math.round(p.k / rated.length * 100) + '%')))))) : null;
       const stat = (label, value) => h('div', { class: 'seg-stat' }, h('span', { class: 'muted small' }, label), h('b', { textContent: value }));
       show([
         h('div', { class: 'seg-stage-top' }, discEl,
           h('div', { class: 'seg-now' },
-            h('div', { class: 'seg-title', textContent: it.title || I18n.tr('Untitled') }),
+            h('div', { class: 'seg-title', own: it.title || I18n.tr('Untitled') }),
             h('div', { class: 'seg-stats' },
               stat(I18n.tr('Segments rated'), rated.length + '/' + r.n),
               stat(I18n.tr('Segment length'), data.pct ? data.pct + '%' : fmt(r.step)),

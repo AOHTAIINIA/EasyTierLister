@@ -1,7 +1,7 @@
 <p align="center"><img src="../../docs/logo.png" width="120" alt="EasyTierLister"></p>
 <h1 align="center">EasyTierLister</h1>
 <p align="center">قوائم التصنيف لـ Windows وmacOS وLinux وTelegram</p>
-<p align="center"><a href="../../README.md">English</a> · <a href="../../readme/ru/README.md">Русский</a> · <a href="../../readme/uk/README.md">Українська</a> · <a href="../../readme/kk/README.md">Қазақша</a> · <a href="../../readme/pl/README.md">Polski</a> · <a href="../../readme/de/README.md">Deutsch</a> · <a href="../../readme/cs/README.md">Čeština</a> · <a href="../../readme/sr/README.md">Српски</a> · <a href="../../readme/et/README.md">Eesti</a> · <a href="../../readme/es/README.md">Español</a> · <a href="../../readme/zh/README.md">中文</a> · <a href="../../readme/ja/README.md">日本語</a> · <a href="../../readme/ko/README.md">한국어</a> · العربية · <a href="../../readme/tr/README.md">Türkçe</a> · <a href="../../readme/he/README.md">עברית</a></p>
+<p align="center"><a href="../../README.md">English</a> · <a href="../../readme/cs/README.md">Čeština</a> · <a href="../../readme/de/README.md">Deutsch</a> · <a href="../../readme/et/README.md">Eesti</a> · <a href="../../readme/es/README.md">Español</a> · <a href="../../readme/pl/README.md">Polski</a> · <a href="../../readme/tr/README.md">Türkçe</a> · <a href="../../readme/kk/README.md">Қазақша</a> · <a href="../../readme/ru/README.md">Русский</a> · <a href="../../readme/sr/README.md">Српски</a> · <a href="../../readme/uk/README.md">Українська</a> · <a href="../../readme/he/README.md">עברית</a> · العربية · <a href="../../readme/ko/README.md">한국어</a> · <a href="../../readme/zh/README.md">中文</a> · <a href="../../readme/ja/README.md">日本語</a></p>
 
 <p align="center"><img src="../../docs/screenshots/board.png" alt="EasyTierLister"></p>
 
@@ -13,8 +13,9 @@ EasyTierLister تطبيق لقوائم التصنيف: الأغاني والأف
 - **macOS وLinux:** النسخ التجريبية في [Releases](https://github.com/AOHTAIINIA/EasyTierLister/releases/latest) نفسها: ملف `.dmg` لـ macOS (Intel وApple Silicon)، و`.AppImage` أو `.deb` لـ Linux.
 - **Telegram:** [@EasyTierLister_bot](https://t.me/EasyTierLister_bot) هو التطبيق نفسه داخل Telegram.
 - **المزامنة:** سجّل الدخول إلى Google Drive أو Dropbox أو Yandex Disk نفسه على كل أجهزتك لتبقى قوائمك متطابقة في كل مكان.
+- **التحديثات:** يخبرك تطبيق الكمبيوتر بصدور إصدار جديد ويمكنه تثبيته بنفسه.
 
-**اللغات:** English, Русский, Українська, Қазақша, Polski, Deutsch, Čeština, Српски, Eesti, Español, 中文, 日本語, 한국어, العربية, Türkçe, עברית. يستخدم التطبيق لغة النظام، وإن لم تكن في القائمة يستخدم الإنجليزية.
+**اللغات:** English, Čeština, Deutsch, Eesti, Español, Polski, Türkçe, Қазақша, Русский, Српски, Українська, עברית, العربية, 한국어, 中文, 日本語. يستخدم التطبيق لغة النظام، وإن لم تكن في القائمة يستخدم الإنجليزية.
 
 ## ما الذي يقدمه
 
@@ -26,6 +27,9 @@ EasyTierLister تطبيق لقوائم التصنيف: الأغاني والأف
 - كل لوحة تختار ما تعرضه بطاقاتها: على البطاقة أو داخلها فقط أو لا شيء.
 - فلتر ذكي: `#وسم` و`tier:S,A` و`has:link` و`rating>1100` و`year>2000` و`"عبارة"` و`-كلمة` و`A | B`، مع البحث في كل اللوحات معًا.
 - المواجهات: تقييم Elo و«ملك التل» (حسب المراكز أو كبطولة إقصائية) ولعبة الورق «دوراك» ضد بوت أو صديق بمجموعة أوراق من قائمتك. بعد المواجهة يمكن توزيع البطاقات على المستويات.
+- يمكن قص صورة البطاقة بشكل البطاقات. كل لوحة تختار شكل بطاقاتها: مربع أو مستدير الحواف أو دائرة أو ملصق أو عريض.
+- أي خط مثبت على الكمبيوتر، مشترك لكل اللوحات أو خاص بكل لوحة. سمات داكنة وفاتحة وEDA.
+- التقييم بالمقاطع: استمع إلى المقطوعة وقيّمها جزءًا بعد جزء، والمتوسط يضعها في مستوى.
 - دمج اللوحات، والتصدير إلى PNG وJSON، والمزامنة عبر Google Drive أو Dropbox أو Yandex Disk أو أي مجلد.
 
 **الخصوصية.** لا إعلانات ولا إحصاءات. تبقى القوائم على جهازك، وعند تسجيل الدخول في مجلد `EasyTierLister` على Google Drive الخاص بك؛ ولا يرى التطبيق إلا الملفات التي أنشأها بنفسه. مع Dropbox أو Yandex Disk تُحفظ فقط في مجلد التطبيق الخاص في السحابة. الإعدادات ← «حذف كل البيانات» يحذف كل شيء. في «دوراك» مع صديق تمر الحركات والأوراق عبر خادم البوت فقط ما دامت الغرفة مفتوحة. في Telegram يجلب خادم البوت بيانات Spotify وSteam ويرسل الرابط فقط إلى الخدمة. السياسة الكاملة داخل التطبيق: الإعدادات ← الخصوصية.
@@ -36,8 +40,13 @@ EasyTierLister تطبيق لقوائم التصنيف: الأغاني والأف
 
 | | |
 | --- | --- |
-| <img src="../../docs/screenshots/card.png" alt="البطاقة"> | <img src="../../docs/screenshots/battle.png" alt="المواجهة"> |
-| <img src="../../docs/screenshots/light.png" alt="السمة الفاتحة"> | <img src="../../docs/screenshots/board.png" alt="اللوحة"> |
+| <img src="../../docs/screenshots/board.png" alt="اللوحة"><br><sub>اللوحة</sub> | <img src="../../docs/screenshots/light.png" alt="السمة الفاتحة"><br><sub>السمة الفاتحة</sub> |
+| <img src="../../docs/screenshots/eda.png" alt="سمة EDA"><br><sub>سمة EDA</sub> | <img src="../../docs/screenshots/card.png" alt="البطاقة"><br><sub>البطاقة</sub> |
+| <img src="../../docs/screenshots/crop.png" alt="قص الصورة"><br><sub>قص الصورة</sub> | <img src="../../docs/screenshots/links.png" alt="بطاقة من رابط"><br><sub>بطاقة من رابط</sub> |
+| <img src="../../docs/screenshots/battle.png" alt="المواجهة: التصنيف"><br><sub>المواجهة: التصنيف</sub> | <img src="../../docs/screenshots/king.png" alt="ملك التل"><br><sub>ملك التل</sub> |
+| <img src="../../docs/screenshots/segment.png" alt="التقييم بالمقاطع"><br><sub>التقييم بالمقاطع</sub> | <img src="../../docs/screenshots/durak.png" alt="دوراك"><br><sub>دوراك</sub> |
+| <img src="../../docs/screenshots/search.png" alt="البحث في كل اللوحات"><br><sub>البحث في كل اللوحات</sub> | <img src="../../docs/screenshots/design.png" alt="تصميم اللوحة"><br><sub>تصميم اللوحة</sub> |
+| <img src="../../docs/screenshots/settings.png" alt="الإعدادات"><br><sub>الإعدادات</sub> | <img src="../../docs/screenshots/rtl.png" alt="العبرية من اليمين إلى اليسار"><br><sub>العبرية من اليمين إلى اليسار</sub> |
 
 <div dir="rtl">
 

@@ -23,7 +23,7 @@ const DB = (() => {
           res(d);
         };
         r.onerror = () => { if (dbp === p) dbp = null; rej(r.error); };
-        r.onblocked = () => rej(new Error('The database is locked by another tab'));
+        r.onblocked = () => { if (dbp === p) dbp = null; rej(new Error('The database is locked by another tab')); };
       });
     }
     return dbp;

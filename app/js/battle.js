@@ -125,11 +125,11 @@ const Battle = (() => {
     const zoneOf = (k, n) => Store.planZones(board(), n)[k];
     const zoneLabel = z => { const t = board().tiers.find(x => x.id === z); return t ? t.label : I18n.tr('Unsorted|many'); };
     const zoneColor = z => { const t = board().tiers.find(x => x.id === z); return t ? t.color : 'var(--line-3)'; };
-    const zonePill = z => h('span', { class: 'pill-badge zone-pill', style: { '--c': zoneColor(z) }, textContent: zoneLabel(z) });
+    const zonePill = z => h('span', { class: 'pill-badge zone-pill', style: { '--c': zoneColor(z) }, own: zoneLabel(z) });
     function placeToast(k, id, n) {
       const it = board().items[id];
       if (!it) return;
-      UI.toast(h('span', null, h('span', null, 'Place'), ' ' + k + ': ', h('b', { textContent: it.title || I18n.tr('Untitled') }), ' → ', h('b', { textContent: zoneLabel(zoneOf(k - 1, n)) })), { timeout: 1600 });
+      UI.toast(h('span', null, h('span', null, 'Place'), ' ' + k + ': ', h('b', { own: it.title || I18n.tr('Untitled') }), ' → ', h('b', { own: zoneLabel(zoneOf(k - 1, n)) })), { timeout: 1600 });
     }
 
     const crown = () => { K.places.push(K.king); K.champ = K.king; };
@@ -363,7 +363,7 @@ const Battle = (() => {
       const plan = Store.battlePlan(b, n);
       planBtn.innerHTML = '';
       const parts = [];
-      plan.tiers.filter(t => t.n > 0).forEach(t => { if (parts.length) parts.push(' · '); parts.push(h('b', { textContent: zoneLabel(t.id) }), ' ' + t.n); });
+      plan.tiers.filter(t => t.n > 0).forEach(t => { if (parts.length) parts.push(' · '); parts.push(h('b', { own: zoneLabel(t.id) }), ' ' + t.n); });
       if (!parts.length) parts.push(h('span', null, 'Tier plan'));
       U.append(planBtn, [ic(G.list), ' ', parts]);
     }
@@ -434,7 +434,7 @@ const Battle = (() => {
       const step = (i, d) => { inputs[i].value = String(Math.max(0, Math.floor(+inputs[i].value || 0) + d)); upd(); };
       const presets = [['equal', 'Evenly'], ['pyramid', 'Pyramid'], ['bell', 'Bell curve']].map(([v, label]) => [v, h('button', { type: 'button', onClick: () => preset(v) }, label)]);
       const restSel = h('select', { class: 'input select', onChange: upd },
-        b.tiers.map(t => h('option', { value: t.id, textContent: t.label })), h('option', { value: 'pool' }, 'Unsorted|many'));
+        b.tiers.map(t => h('option', { value: t.id, own: t.label })), h('option', { value: 'pool' }, 'Unsorted|many'));
       restSel.value = plan.rest;
       const info = h('div', { class: 'plan-info muted small' });
       const counts = () => inputs.map(i => Math.max(0, Math.min(100000, Math.floor(+i.value || 0))));
@@ -444,7 +444,7 @@ const Battle = (() => {
         presets.forEach(([v, btn]) => btn.classList.toggle('on', Store.tierCounts(n, b.tiers.length, v).every((x, i) => x === c[i])));
         info.innerHTML = '';
         U.append(info, [h('span', null, 'Participants'), ': ' + n + ' · ', h('span', null, 'In the plan'), ': ' + sum,
-          sum < n ? [' · ', h('span', null, 'The rest'), ': ' + (n - sum) + ' → ', h('b', { textContent: zoneLabel(restSel.value) })] : null,
+          sum < n ? [' · ', h('span', null, 'The rest'), ': ' + (n - sum) + ' → ', h('b', { own: zoneLabel(restSel.value) })] : null,
           sum > n ? h('div', { class: 'plan-warn' }, 'There are fewer cards than places: the lower tiers get fewer cards or stay empty.') : null]);
       }
       const preset = mode => { Store.tierCounts(n, b.tiers.length, mode).forEach((c, i) => { inputs[i].value = String(c); }); upd(); };
@@ -455,7 +455,7 @@ const Battle = (() => {
           h('p', { class: 'muted' }, 'How many cards go into each tier after the game. If there is a tie at a tier boundary, a separate match decides the place.'),
           h('div', { class: 'segment small plan-presets' }, presets.map(x => x[1])),
           h('div', { class: 'plan-list' }, b.tiers.map((t, i) => h('div', { class: 'plan-line', style: { '--c': t.color } },
-            h('span', { class: 'plan-tier', style: { color: inks[i] }, textContent: t.label }),
+            h('span', { class: 'plan-tier', style: { color: inks[i] }, own: t.label }),
             h('span', { class: 'plan-bar' }, bars[i]),
             h('div', { class: 'stepper' },
               h('button', { type: 'button', class: 'step-btn', 'aria-label': '-1', onClick: () => step(i, -1) }, '−'), inputs[i],
@@ -562,6 +562,7 @@ const Battle = (() => {
     }
 
     function undoVote() {
+      if (voting) return;
       const snap = history.pop();
       if (!snap) return;
       Store.restoreStats(snap.stats);
@@ -635,6 +636,7 @@ const Battle = (() => {
       UI.menu(anchor, [{ header: 'Show on cards' }, { el: list }]);
     }
 
+    const name = it => (it.title ? U.raw(it.title) : 'Untitled');
     function fighter(id, cls, crown) {
       const it = board().items[id];
       const img = Img.forItem(it);
@@ -642,16 +644,16 @@ const Battle = (() => {
       const loc = Store.locate(board(), id);
       const li = it.links[0] ? U.linkInfo(it.links[0].url) : null;
       return h('button', { class: 'fighter ' + cls, onClick: () => vote(cls === 'left' ? 1 : 0) },
-        h('div', { class: 'f-img' + (img ? '' : ' empty'), style: img ? null : { '--hue': U.hashHue(it.title || it.id) } }, img || h('span', null, it.title || 'Untitled')),
+        h('div', { class: 'f-img' + (img ? '' : ' empty'), style: img ? null : { '--hue': U.hashHue(it.title || it.id) } }, img || h('span', null, name(it))),
         crown ? h('div', { class: 'king-badge' }, ic(G.starFill), h('span', null, 'King of the hill'), crown > 1 ? ' · ' + crown : null) : null,
         h('div', { class: 'f-info' },
-          h('div', { class: 'f-title' }, it.title || 'Untitled'),
+          h('div', { class: 'f-title' }, name(it)),
           shown('tier') || shown('rating') ? h('div', { class: 'f-meta' },
-            !shown('tier') ? null : loc && loc.tier ? h('span', { class: 'pill-badge', style: { '--c': loc.tier.color } }, loc.tier.label) : h('span', { class: 'pill-badge muted-b' }, 'unsorted'),
+            !shown('tier') ? null : loc && loc.tier ? h('span', { class: 'pill-badge', style: { '--c': loc.tier.color }, own: loc.tier.label }) : h('span', { class: 'pill-badge muted-b' }, 'unsorted'),
             shown('rating') ? h('span', { class: 'muted' }, `${it.rating} · ${it.wins}-${it.losses}`) : null,
             shown('rating') && it.cups ? h('span', { class: 'f-cups', title: I18n.tr('Tournament wins') }, ic(G.trophy), ' ' + it.cups) : null) : null,
-          shown('tags') && tags.length ? h('div', { class: 'f-tags' }, tags.map(t => h('span', { class: 'tag', style: { '--c': t.color } }, '#' + t.name))) : null,
-          shown('note') && it.note ? h('div', { class: 'f-note' }, it.note.length > 220 ? it.note.slice(0, 220) + '…' : it.note) : null,
+          shown('tags') && tags.length ? h('div', { class: 'f-tags' }, tags.map(t => h('span', { class: 'tag', style: { '--c': t.color }, own: '#' + t.name }))) : null,
+          shown('note') && it.note ? h('div', { class: 'f-note', own: it.note.length > 220 ? it.note.slice(0, 220) + '…' : it.note }) : null,
           shown('link') && li ? h('a', { class: 'f-link', href: U.safeUrl(it.links[0].url), target: '_blank', rel: 'noopener noreferrer', onClick: e => e.stopPropagation() }, ic(G.link), ' ' + li.service) : null));
     }
 
@@ -664,7 +666,7 @@ const Battle = (() => {
       return h('div', { class: 'empty-state king-done' },
         h('div', { class: 'empty-ic' }, ic(G.starFill)),
         h('div', { class: 'muted' }, h('span', null, 'Place'), ' ' + place),
-        h('div', { class: 'empty-title' }, it ? it.title || 'Untitled' : ''),
+        h('div', { class: 'empty-title' }, it ? name(it) : ''),
         h('div', { class: 'king-row' },
           left ? h('button', { class: 'btn primary', onClick: () => { newRound(); next(); } }, 'Find the next place') : h('span', { class: 'muted' }, 'All places are decided'),
           h('button', { class: 'btn ghost', onClick: () => { restart(); next(); } }, 'Start over')));
@@ -676,7 +678,7 @@ const Battle = (() => {
       return h('div', { class: 'empty-state king-done tour-done' },
         img ? h('div', { class: 'tour-img' }, img) : h('div', { class: 'empty-ic' }, ic(G.trophy)),
         h('div', { class: 'muted' }, 'Tournament winner'),
-        h('div', { class: 'empty-title' }, it ? it.title || 'Untitled' : ''),
+        h('div', { class: 'empty-title' }, it ? name(it) : ''),
         it ? h('div', { class: 'muted small' }, h('span', null, 'Tournament wins'), ': ' + it.cups + ' · ', h('span', null, 'Points'), ': ' + points(it)) : null,
         h('div', { class: 'king-row' }, h('button', { class: 'btn primary', onClick: () => { restart(); next(); } }, 'New tournament')));
     }
@@ -692,7 +694,7 @@ const Battle = (() => {
       return h('div', { class: 'empty-state king-done tour-done layout-done' },
         img ? h('div', { class: 'tour-img' }, img) : h('div', { class: 'empty-ic' }, ic(G.trophy)),
         h('div', { class: 'muted' }, 'The board is sorted by the game results'),
-        h('div', { class: 'empty-title' }, first ? first.title || 'Untitled' : ''),
+        h('div', { class: 'empty-title' }, first ? name(first) : ''),
         h('div', { class: 'zone-sum' }, zones.map(z => h('span', { class: 'zone-sum-i' }, zonePill(z), ' ' + per.get(z)))),
         h('div', { class: 'king-row' },
           h('button', { class: 'btn primary', onClick: () => { if (onDone) onDone(); } }, 'View the board'),
@@ -747,7 +749,7 @@ const Battle = (() => {
         const its = order.map(id => b.items[id]).filter(Boolean);
         const zones = change ? Store.planZones(b, ids.length) : null;
         return its.length ? h('ol', { class: 'rank-list' }, its.map((it, i) => h('li', { class: it.id === now ? 'now' : '' }, thumb(it),
-          h('span', { class: 'rk-title' }, it.title || 'Untitled'), zones ? zonePill(zones[i]) : null)))
+          h('span', { class: 'rk-title' }, name(it)), zones ? zonePill(zones[i]) : null)))
           : h('div', { class: 'muted small' }, 'No places yet');
       };
       if (king && K) {
@@ -767,7 +769,7 @@ const Battle = (() => {
         const rows = groupLayout().map(({ g, off, zone, open }) => h('div', { class: 'pg-row' + (open ? ' open' : '') },
           h('span', { class: 'pg-place' }, g.length === 1 ? String(off + 1) : `${off + 1}–${off + g.length}`),
 
-          h('div', { class: 'pg-cards' }, (open ? g : byRating(g)).slice(0, 8).map(id => { const it = b.items[id]; return it ? h('span', { class: 'pg-card' }, thumb(it), h('span', { class: 'rk-title' }, it.title || 'Untitled')) : null; }),
+          h('div', { class: 'pg-cards' }, (open ? g : byRating(g)).slice(0, 8).map(id => { const it = b.items[id]; return it ? h('span', { class: 'pg-card' }, thumb(it), h('span', { class: 'rk-title' }, name(it))) : null; }),
             g.length > 8 ? h('span', { class: 'pg-more muted small' }, '+' + (g.length - 8)) : null),
           open ? h('span', { class: 'pg-open' }, '?') : zonePill(zone)));
         side.append(h('div', { class: 'side-head' }, h('div', { class: 'side-title' }, 'Places'),
@@ -782,7 +784,7 @@ const Battle = (() => {
         side.append(h('div', { class: 'side-head' }, h('div', { class: 'side-title' }, 'Points'),
             h('div', { class: 'muted small' }, 'Pick in a round: +1 point, tournament win: +5.')),
           h('ol', { class: 'rank-list' }, top.slice(0, 60).map(it => h('li', { class: pair && pair.includes(it.id) ? 'now' : '' }, thumb(it),
-            h('span', { class: 'rk-title' }, it.title || 'Untitled'),
+            h('span', { class: 'rk-title' }, name(it)),
             it.cups ? h('span', { class: 'rk-cups', title: I18n.tr('Tournament wins') }, ic(G.trophy), ' ' + it.cups) : null,
             h('span', { class: 'rk-score' }, String(points(it)))))));
         if (onChange) onChange(st);
@@ -793,7 +795,7 @@ const Battle = (() => {
       side.append(h('div', { class: 'side-head' }, h('div', { class: 'side-title' }, 'Ranking'),
           h('div', { class: 'muted small' }, change ? 'The board is sorted by rating after every vote. Close pairs at tier boundaries come up more often.' : 'Updates after every vote.')),
         h('ol', { class: 'rank-list' }, ranked.slice(0, 60).map((it, i) =>
-          h('li', { class: pair && pair.includes(it.id) ? 'now' : '' }, thumb(it), h('span', { class: 'rk-title' }, it.title || 'Untitled'),
+          h('li', { class: pair && pair.includes(it.id) ? 'now' : '' }, thumb(it), h('span', { class: 'rk-title' }, name(it)),
             zones ? zonePill(zones[i]) : null, h('span', { class: 'rk-score' }, it.rating)))),
         restoreBtn());
       if (onChange) onChange(st);

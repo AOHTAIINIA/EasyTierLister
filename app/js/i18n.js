@@ -112,7 +112,7 @@ const I18n = (() => {
     ['all devices', 'все устройства', 'todos los dispositivos', '所有设备', '全デバイス', 'كل الأجهزة', 'усі пристрої', 'барлық құрылғылар', 'wszystkie urządzenia', 'alle Geräte', 'kõik seadmed', 'сви уређаји', 'všechna zařízení', '모든 기기', 'tüm cihazlar', 'כל המכשירים'],
     ['Always', 'Всегда', 'Siempre', '始终', '常に', 'دائمًا', 'Завжди', 'Әрқашан', 'Zawsze', 'Immer', 'Alati', 'Увек', 'Vždy', '항상', 'Her zaman', 'תמיד'],
     ['always on', 'всегда включено', 'siempre activo', '始终开启', '常にオン', 'مفعّل دائمًا', 'завжди ввімкнено', 'әрқашан қосулы', 'zawsze włączone', 'immer an', 'alati sees', 'увек укључено', 'vždy zapnuto', '항상 켜짐', 'her zaman açık', 'פועל תמיד'],
-    ['paste an image / links / a list of names (into the tier under the cursor or unsorted)', 'вставить картинку / ссылки / список названий (в тир под курсором или в неразобранное)', 'pegar imagen / enlaces / lista de nombres (en el nivel bajo el cursor o sin clasificar)', '粘贴图片 / 链接 / 名称列表（到光标所在等级或未分类）', '画像 / リンク / 名前リストを貼り付け（カーソル下のティアまたは未分類へ）', 'لصق صورة / روابط / قائمة أسماء (في المستوى تحت المؤشر أو في غير المرتبة)', 'вставити картинку / посилання / список назв (у тір під курсором або в нерозібране)', 'сурет / сілтемелер / атаулар тізімін қою (курсор астындағы деңгейге немесе сұрыпталмағандарға)', 'wklej obraz / linki / listę nazw (do poziomu pod kursorem lub do nieposortowanych)', 'Bild / Links / Namensliste einfügen (in die Stufe unter dem Mauszeiger oder zu Unsortiert)', 'kleebi pilt / lingid / nimede loend (kursori all olevale tasemele või sorteerimata hulka)', 'налепи слику / линкове / списак назива (у ниво испод курсора или у неразврстане)', 'vložit obrázek / odkazy / seznam názvů (do úrovně pod kurzorem nebo do neroztříděných)', '이미지 / 링크 / 이름 목록 붙여넣기 (커서 아래 티어나 미분류로)', 'görsel / bağlantı / ad listesi yapıştır (imlecin altındaki seviyeye ya da ayrılmamışlara)', 'הדבקת תמונה / קישורים / רשימת שמות (לדרג שמתחת לסמן או ללא ממוינים)'],
+    ['paste an image / links / a list of names (into unsorted)', 'вставить картинку / ссылки / список названий (в неразобранное)', 'pegar imagen / enlaces / lista de nombres (sin clasificar)', '粘贴图片 / 链接 / 名称列表（到未分类）', '画像 / リンク / 名前リストを貼り付け（未分類へ）', 'لصق صورة / روابط / قائمة أسماء (في غير المرتبة)', 'вставити картинку / посилання / список назв (у нерозібране)', 'сурет / сілтемелер / атаулар тізімін қою (сұрыпталмағандарға)', 'wklej obraz / linki / listę nazw (do nieposortowanych)', 'Bild / Links / Namensliste einfügen (zu Unsortiert)', 'kleebi pilt / lingid / nimede loend (sorteerimata hulka)', 'налепи слику / линкове / списак назива (у неразврстане)', 'vložit obrázek / odkazy / seznam názvů (do neroztříděných)', '이미지 / 링크 / 이름 목록 붙여넣기 (미분류로)', 'görsel / bağlantı / ad listesi yapıştır (ayrılmamışlara)', 'הדבקת תמונה / קישורים / רשימת שמות (ללא ממוינים)'],
     ['Insert tier below', 'Вставить тир ниже', 'Insertar nivel debajo', '在下方插入等级', '下にティアを挿入', 'إدراج مستوى أسفل', 'Вставити тір нижче', 'Төменге деңгей қосу', 'Wstaw poziom poniżej', 'Stufe darunter einfügen', 'Lisa tase alla', 'Убаци ниво испод', 'Vložit úroveň pod', '아래에 티어 넣기', 'Altına seviye ekle', 'הוספת דרג מתחת'],
     ['Paste an image with Ctrl+V or drop files', 'Вставьте картинку через Ctrl+V или перетащите файлы', 'Pega una imagen con Ctrl+V o suelta archivos', '用 Ctrl+V 粘贴图片或拖入文件', 'Ctrl+V で画像を貼り付けるか、ファイルをドロップ', 'الصق صورة بـ Ctrl+V أو أسقط الملفات', 'Вставте картинку через Ctrl+V або перетягніть файли', 'Суретті Ctrl+V арқылы қойыңыз немесе файлдарды сүйреп әкеліңіз', 'Wklej obraz przez Ctrl+V lub upuść pliki', 'Bild mit Strg+V einfügen oder Dateien ablegen', 'Kleebi pilt Ctrl+V abil või lohista failid', 'Налепи слику помоћу Ctrl+V или превуци датотеке', 'Vlož obrázek pomocí Ctrl+V nebo přetáhni soubory', 'Ctrl+V로 이미지를 붙여넣거나 파일을 끌어 놓으세요', 'Ctrl+V ile görsel yapıştırın veya dosyaları bırakın', 'הדביקו תמונה עם Ctrl+V או גררו קבצים'],
     ['Whole board', 'Вся доска', 'Todo el tablero', '整个看板', 'ボード全体', 'اللوحة كاملة', 'Уся дошка', 'Бүкіл тақта', 'Cała tablica', 'Ganzes Board', 'Kogu tahvel', 'Цела табла', 'Celá nástěnka', '보드 전체', 'Tüm pano', 'כל הלוח'],
@@ -999,6 +999,8 @@ const I18n = (() => {
     ['After cropping, a GIF no longer moves.', 'GIF после обрезки перестанет двигаться.', 'Tras recortarlo, el GIF dejará de moverse.', '裁剪后 GIF 将不再动。', 'トリミングすると GIF は動かなくなります。', 'بعد القص لن يتحرك ملف GIF.', 'Після обрізання GIF перестане рухатися.', 'Қиылғаннан кейін GIF қозғалмайды.', 'Po przycięciu GIF przestanie się ruszać.', 'Nach dem Zuschneiden bewegt sich das GIF nicht mehr.', 'Pärast kärpimist GIF enam ei liigu.', 'После исецања GIF више неће да се помера.', 'Po oříznutí se GIF přestane hýbat.', '자르면 GIF가 더 이상 움직이지 않아요.', 'Kırpıldıktan sonra GIF artık hareket etmez.', 'אחרי חיתוך, GIF כבר לא זז.'],
     ['This picture could not be cropped: add it as a file', 'Эту картинку не получилось обрезать: добавьте её файлом', 'No se pudo recortar esta imagen: añádela como archivo', '无法裁剪这张图片：请以文件形式添加', 'この画像はトリミングできませんでした。ファイルとして追加してください', 'تعذّر قص هذه الصورة: أضفها كملف', 'Цю картинку не вдалося обрізати: додайте її файлом', 'Бұл суретті қию мүмкін болмады: оны файл ретінде қосыңыз', 'Nie udało się przyciąć tego obrazu: dodaj go jako plik', 'Dieses Bild ließ sich nicht zuschneiden: Füge es als Datei hinzu', 'Seda pilti ei õnnestunud kärpida: lisa see failina', 'Ову слику није било могуће исећи: додајте је као датотеку', 'Tento obrázek se nepodařilo oříznout: přidejte ho jako soubor', '이 이미지는 자를 수 없어요. 파일로 추가하세요', 'Bu resim kırpılamadı: dosya olarak ekleyin', 'לא הצלחנו לחתוך את התמונה הזו: הוסיפו אותה כקובץ'],
     ['Picture in the card window', 'Картинка в окне карточки', 'Imagen en la ventana de la tarjeta', '卡片窗口中的图片', 'カード画面の画像', 'الصورة في نافذة البطاقة', 'Картинка у вікні картки', 'Карточка терезесіндегі сурет', 'Obraz w oknie karty', 'Bild im Kartenfenster', 'Pilt kaardi aknas', 'Слика у прозору картице', 'Obrázek v okně karty', '카드 창의 이미지', 'Kart penceresindeki resim', 'התמונה בחלון הכרטיס'],
+    ['Right-click or double-click', 'Правый или двойной клик', 'Clic derecho o doble clic', '右键单击或双击', '右クリックかダブルクリック', 'النقر بالزر الأيمن أو النقر المزدوج', 'Правий або подвійний клік', 'Оң жақпен немесе екі рет басу', 'Prawy przycisk lub dwuklik', 'Rechtsklick oder Doppelklick', 'Paremklõps või topeltklõps', 'Десни или двоструки клик', 'Pravý klik nebo dvojklik', '오른쪽 클릭 또는 더블 클릭', 'Sağ tık ya da çift tık', 'לחיצה ימנית או לחיצה כפולה'],
+    ['select it; hold Ctrl or Shift to select several', 'выделить; с Ctrl или Shift - сразу несколько', 'seleccionarla; con Ctrl o Shift, varias a la vez', '选中；按住 Ctrl 或 Shift 可多选', '選択。Ctrl か Shift を押しながらで複数選択', 'لتحديدها، ومع Ctrl أو Shift لتحديد عدة بطاقات', 'виділити; з Ctrl або Shift - одразу кілька', 'белгілеу; Ctrl немесе Shift басып тұрса, бірнешеуін бірден', 'zaznacz ją; z Ctrl lub Shift od razu kilka', 'auswählen; mit Strg oder Umschalt mehrere auf einmal', 'vali; Ctrl või Shift all hoides mitu korraga', 'изабери; уз Ctrl или Shift више одједном', 'vybrat; s Ctrl nebo Shift více najednou', '선택, Ctrl이나 Shift를 누르면 여러 장 선택', 'seçer; Ctrl ya da Shift ile birden fazlasını', 'בחירה; עם Ctrl או Shift אפשר לבחור כמה'],
     ['Protanopia', 'Протанопия', 'Protanopía', '红色盲', '1型2色覚', 'بروتانوبيا', 'Протанопія', 'Протанопия', 'Protanopia', 'Protanopie', 'Protanoopia', 'Протанопија', 'Protanopie', '제1색맹', 'Protanopi', 'פרוטנופיה'],
     ['Deuteranopia', 'Дейтеранопия', 'Deuteranopía', '绿色盲', '2型2色覚', 'ديوترانوبيا', 'Дейтеранопія', 'Дейтеранопия', 'Deuteranopia', 'Deuteranopie', 'Deuteranoopia', 'Деутеранопија', 'Deuteranopie', '제2색맹', 'Döteranopi', 'דאוטרנופיה'],
     ['Tritanopia', 'Тританопия', 'Tritanopía', '蓝色盲', '3型2色覚', 'تريتانوبيا', 'Тританопія', 'Тританопия', 'Tritanopia', 'Tritanopie', 'Tritanoopia', 'Тританопија', 'Tritanopie', '제3색맹', 'Tritanopi', 'טריטנופיה'],
@@ -1162,7 +1164,7 @@ const I18n = (() => {
     [/^(.+): changes from another device loaded$/, {
       ru: n => `${tr(n)}: загружены изменения с другого устройства`,
       es: n => `${tr(n)}: cambios de otro dispositivo cargados`, zh: n => `${tr(n)}：已载入其他设备的更改`, ja: n => `${tr(n)}：他のデバイスの変更を読み込みました`, ar: n => `${tr(n)}: حُمّلت التغييرات من جهاز آخر`, uk: n => `${tr(n)}: завантажено зміни з іншого пристрою`, kk: n => `${tr(n)}: басқа құрылғыдағы өзгерістер жүктелді`, pl: n => `${tr(n)}: wczytano zmiany z innego urządzenia`, de: n => `${tr(n)}: Änderungen von einem anderen Gerät geladen`, et: n => `${tr(n)}: laaditi muudatused teisest seadmest`, sr: n => `${tr(n)}: учитане су измене са другог уређаја`, cs: n => `${tr(n)}: načteny změny z jiného zařízení`, ko: n => `${tr(n)}: 다른 기기의 변경 사항을 불러왔어요`, tr: n => `${tr(n)}: başka bir cihazdaki değişiklikler yüklendi`, he: n => `${tr(n)}: נטענו שינויים ממכשיר אחר` }],
-    [/^(Folder|Google Drive): (.+)$/, {
+    [/^(Folder|Google Drive|Yandex Disk|Dropbox): (.+)$/, {
       ru: (n, e) => tr(n) + ': ' + tr(e),
       es: (n, e) => tr(n) + ': ' + tr(e), zh: (n, e) => tr(n) + '：' + tr(e), ja: (n, e) => tr(n) + '：' + tr(e), ar: (n, e) => tr(n) + ': ' + tr(e), uk: (n, e) => tr(n) + ': ' + tr(e), kk: (n, e) => tr(n) + ': ' + tr(e), pl: (n, e) => tr(n) + ': ' + tr(e), de: (n, e) => tr(n) + ': ' + tr(e), et: (n, e) => tr(n) + ': ' + tr(e), sr: (n, e) => tr(n) + ': ' + tr(e), cs: (n, e) => tr(n) + ': ' + tr(e), ko: (n, e) => tr(n) + ': ' + tr(e), tr: (n, e) => tr(n) + ': ' + tr(e), he: (n, e) => tr(n) + ': ' + tr(e) }],
     [/^(\d+) pcs$/, {
@@ -1178,10 +1180,10 @@ const I18n = (() => {
       ru: e => `Не удалось сохранить: ${e}`,
       es: e => `No se pudo guardar: ${e}`, zh: e => `无法保存：${e}`, ja: e => `保存できません：${e}`, ar: e => `تعذّر الحفظ: ${e}`, uk: e => `Не вдалося зберегти: ${e}`, kk: e => `Сақтау мүмкін болмады: ${e}`, pl: e => `Nie udało się zapisać: ${e}`, de: e => `Speichern fehlgeschlagen: ${e}`, et: e => `Salvestamine ebaõnnestus: ${e}`, sr: e => `Чување није успело: ${e}`, cs: e => `Uložení se nezdařilo: ${e}`, ko: e => `저장하지 못했어요: ${e}`, tr: e => `Kaydedilemedi: ${e}`, he: e => `לא הצלחנו לשמור: ${e}` }],
     [/^Reset the rating and battle stats of (\d+) cards\?$/, {
-      ru: n => `Сбросить рейтинг и статистику битв у ${n} карточек?`,
+      ru: n => `Сбросить рейтинг и статистику битв у ${n} ${+n % 10 === 1 && +n % 100 !== 11 ? 'карточки' : 'карточек'}?`,
       es: n => `¿Restablecer la puntuación y los duelos de ${n} tarjetas?`, zh: n => `重置 ${n} 张卡片的评分和对决统计？`, ja: n => `${n} 枚のカードのレーティングとバトル記録をリセットしますか？`, ar: n => `إعادة ضبط التقييم وإحصاءات المواجهات لـ ${n} بطاقة؟`, uk: n => `Скинути рейтинг і статистику битв у ${n} карток?`, kk: n => `${n} карточканың рейтингі мен шайқас статистикасын тастайсыз ба?`, pl: n => `Zresetować ranking i statystyki bitew ${n} kart?`, de: n => `Wertung und Duell-Statistik von ${n} Karten zurücksetzen?`, et: n => `Lähtestada ${n} kaardi reiting ja lahingustatistika?`, sr: n => `Ресетовати рејтинг и статистику битака за ${n} картица?`, cs: n => `Resetovat hodnocení a statistiky soubojů u ${n} karet?`, ko: n => `카드 ${n}장의 점수와 대결 기록을 초기화할까요?`, tr: n => `${n} kartın puanı ve düello istatistikleri sıfırlansın mı?`, he: n => `לאפס את הדירוג ואת סטטיסטיקת הקרבות של ${n} כרטיסים?` }],
     [/^Distribute (\d+) cards into (\d+) tiers by battle rating\?$/, {
-      ru: (a, b) => `Разложить ${a} карточек по ${b} тирам по рейтингу битв?`,
+      ru: (a, b) => `Разложить ${a} ${plural(+a, 'карточку', 'карточки', 'карточек')} по ${b} ${plural(+b, 'тиру', 'тирам', 'тирам')} по рейтингу битв?`,
       es: (a, b) => `¿Repartir ${a} tarjetas en ${b} niveles según los duelos?`, zh: (a, b) => `按对决评分将 ${a} 张卡片分配到 ${b} 个等级？`, ja: (a, b) => `${a} 枚のカードをバトルの結果で ${b} 個のティアに振り分けますか？`, ar: (a, b) => `توزيع ${a} بطاقة على ${b} مستويات حسب تقييم المواجهات؟`, uk: (a, b) => `Розкласти ${a} карток по ${b} тірах за рейтингом битв?`, kk: (a, b) => `${a} карточканы шайқас рейтингі бойынша ${b} деңгейге бөлесіз бе?`, pl: (a, b) => `Rozłożyć ${a} kart na ${b} poziomów według rankingu bitew?`, de: (a, b) => `${a} Karten nach Duell-Wertung auf ${b} Stufen verteilen?`, et: (a, b) => `Jaotada ${a} kaarti lahingureitingu järgi ${b} tasemele?`, sr: (a, b) => `Распоредити ${a} картица у ${b} нивоа по рејтингу битака?`, cs: (a, b) => `Rozdělit ${a} karet do ${b} úrovní podle hodnocení soubojů?`, ko: (a, b) => `카드 ${a}장을 대결 점수에 따라 티어 ${b}개에 배치할까요?`, tr: (a, b) => `${a} kart düello puanına göre ${b} seviyeye dağıtılsın mı?`, he: (a, b) => `לחלק ${a} כרטיסים ל-${b} דרגים לפי דירוג הקרבות?` }],
     [/^match (\d+) of (\d+)$/, {
       ru: (a, b) => `бой ${a} из ${b}`,
@@ -1330,13 +1332,13 @@ const I18n = (() => {
     const nodes = [];
     while (walker.nextNode()) nodes.push(walker.currentNode);
     nodes.forEach(n => {
-      if (n.__src != null || !WORD.test(n.nodeValue) || (n.parentElement && n.parentElement.closest('[contenteditable], script, style'))) return;
+      if (n.__src != null || n.__own || !WORD.test(n.nodeValue) || (n.parentElement && n.parentElement.closest('[contenteditable], script, style'))) return;
       n.__src = n.nodeValue;
       n.nodeValue = tr(n.__src);
     });
     root.querySelectorAll('[placeholder],[title],[data-ph],[aria-label]').forEach(el => {
       ATTRS.forEach(a => {
-        if (!el.hasAttribute(a) || (el.__srcAttr && el.__srcAttr[a] != null)) return;
+        if (!el.hasAttribute(a) || (a === 'title' && el.__ownTitle) || (el.__srcAttr && el.__srcAttr[a] != null)) return;
         const v = el.getAttribute(a);
         if (!WORD.test(v)) return;
         (el.__srcAttr || (el.__srcAttr = {}))[a] = v;
@@ -1353,12 +1355,15 @@ const I18n = (() => {
   }
 
   let onChange = null;
+  let target = lang;
   function setLang(l) {
     if (!LANGS.some(x => x.code === l)) return;
     try { localStorage.setItem('etl-lang', l); } catch (e) {  }
-    if (l === lang) return;
+    if (l === target) return;
+    target = l;
     if (!onChange) { location.reload(); return; }
     const swap = () => {
+      if (target !== l || lang === l) return;
       lang = l; col = COL[l];
       build();
       document.documentElement.lang = lang;
@@ -1369,7 +1374,7 @@ const I18n = (() => {
       window.dispatchEvent(new Event('etl-lang'));
     };
     const smooth = typeof U !== 'undefined' && U.motion() !== 'off' && document.startViewTransition;
-    if (smooth) document.startViewTransition(swap); else swap();
+    if (smooth) document.startViewTransition(swap).ready.catch(() => {  }); else swap();
   }
 
   return {

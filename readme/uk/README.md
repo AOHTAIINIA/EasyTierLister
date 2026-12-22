@@ -1,7 +1,7 @@
 <p align="center"><img src="../../docs/logo.png" width="120" alt="EasyTierLister"></p>
 <h1 align="center">EasyTierLister</h1>
 <p align="center">Тірлісти для Windows, macOS, Linux і Telegram</p>
-<p align="center"><a href="../../README.md">English</a> · <a href="../../readme/ru/README.md">Русский</a> · Українська · <a href="../../readme/kk/README.md">Қазақша</a> · <a href="../../readme/pl/README.md">Polski</a> · <a href="../../readme/de/README.md">Deutsch</a> · <a href="../../readme/cs/README.md">Čeština</a> · <a href="../../readme/sr/README.md">Српски</a> · <a href="../../readme/et/README.md">Eesti</a> · <a href="../../readme/es/README.md">Español</a> · <a href="../../readme/zh/README.md">中文</a> · <a href="../../readme/ja/README.md">日本語</a> · <a href="../../readme/ko/README.md">한국어</a> · <a href="../../readme/ar/README.md">العربية</a> · <a href="../../readme/tr/README.md">Türkçe</a> · <a href="../../readme/he/README.md">עברית</a></p>
+<p align="center"><a href="../../README.md">English</a> · <a href="../../readme/cs/README.md">Čeština</a> · <a href="../../readme/de/README.md">Deutsch</a> · <a href="../../readme/et/README.md">Eesti</a> · <a href="../../readme/es/README.md">Español</a> · <a href="../../readme/pl/README.md">Polski</a> · <a href="../../readme/tr/README.md">Türkçe</a> · <a href="../../readme/kk/README.md">Қазақша</a> · <a href="../../readme/ru/README.md">Русский</a> · <a href="../../readme/sr/README.md">Српски</a> · Українська · <a href="../../readme/he/README.md">עברית</a> · <a href="../../readme/ar/README.md">العربية</a> · <a href="../../readme/ko/README.md">한국어</a> · <a href="../../readme/zh/README.md">中文</a> · <a href="../../readme/ja/README.md">日本語</a></p>
 
 <p align="center"><img src="../../docs/screenshots/board.png" alt="EasyTierLister"></p>
 
@@ -11,8 +11,9 @@ EasyTierLister - застосунок для тірлістів: пісні, ф�
 - **macOS і Linux:** тестові збірки там само, у [Releases](https://github.com/AOHTAIINIA/EasyTierLister/releases/latest): `.dmg` для macOS (Intel і Apple Silicon), `.AppImage` або `.deb` для Linux.
 - **Telegram:** [@EasyTierLister_bot](https://t.me/EasyTierLister_bot) - той самий застосунок прямо в Telegram.
 - **Синхронізація:** увійдіть в один і той самий Google Диск, Dropbox або Яндекс Диск на всіх пристроях, і тірлісти будуть однаковими всюди.
+- **Оновлення:** застосунок для комп’ютера повідомляє про нову версію і може встановити її сам.
 
-**Мови:** English, Русский, Українська, Қазақша, Polski, Deutsch, Čeština, Српски, Eesti, Español, 中文, 日本語, 한국어, العربية, Türkçe, עברית. Застосунок бере мову системи, а якщо її немає в списку, вмикає англійську.
+**Мови:** English, Čeština, Deutsch, Eesti, Español, Polski, Türkçe, Қазақша, Русский, Српски, Українська, עברית, العربية, 한국어, 中文, 日本語. Застосунок бере мову системи, а якщо її немає в списку, вмикає англійську.
 
 ## Що вміє
 
@@ -24,6 +25,9 @@ EasyTierLister - застосунок для тірлістів: пісні, ф�
 - Кожна дошка сама вирішує, що видно в карток: на картці, лише всередині або ніде.
 - Розумний фільтр: `#тег`, `tier:S,A`, `has:link`, `rating>1100`, `year>2000`, `"фраза"`, `-слово`, `A | B` і пошук одразу по всіх дошках.
 - Битви: рейтинг Elo, «Цар гори» (за місцями або турніром на вибування) і «Дурень» проти бота чи друга, колода збирається з вашого тірліста. За підсумками битви картки можна розкласти по тірах.
+- Картинку картки можна обрізати за формою карток. У кожної дошки своя форма: квадрат, заокруглення, коло, постер або широка.
+- Будь-який шрифт, встановлений на комп’ютері, спільний для всіх дошок або свій у кожної. Темна, світла й EDA теми.
+- Оцінка за відрізками: слухаєте трек і оцінюєте його частинами, середнє кладе його в тір.
 - Обʼєднання дошок, експорт у PNG і JSON, синхронізація через Google Диск, Dropbox, Яндекс Диск або будь-яку папку.
 
 **Конфіденційність.** Реклами й статистики немає. Тірлісти зберігаються на вашому пристрої і, якщо ви увійшли через Google, у папці `EasyTierLister` на вашому Google Диску; застосунок бачить лише файли, які створив сам. З Dropbox і Яндекс Диском вони лежать лише в папці застосунку в хмарі. Налаштування → «Видалити всі дані» видаляє все. У «Дурні» з другом ходи й колода проходять через сервер бота, лише поки кімната відкрита. У Telegram дані про треки Spotify та ігри Steam запитує сервер бота, він надсилає сервісу лише посилання. Повна політика - у застосунку: Налаштування → Конфіденційність.
@@ -32,8 +36,13 @@ EasyTierLister - застосунок для тірлістів: пісні, ф�
 
 | | |
 | --- | --- |
-| <img src="../../docs/screenshots/card.png" alt="Картка"> | <img src="../../docs/screenshots/battle.png" alt="Битва"> |
-| <img src="../../docs/screenshots/light.png" alt="Світла тема"> | <img src="../../docs/screenshots/board.png" alt="Дошка"> |
+| <img src="../../docs/screenshots/board.png" alt="Дошка"><br><sub>Дошка</sub> | <img src="../../docs/screenshots/light.png" alt="Світла тема"><br><sub>Світла тема</sub> |
+| <img src="../../docs/screenshots/eda.png" alt="Тема EDA"><br><sub>Тема EDA</sub> | <img src="../../docs/screenshots/card.png" alt="Картка"><br><sub>Картка</sub> |
+| <img src="../../docs/screenshots/crop.png" alt="Обрізання картинки"><br><sub>Обрізання картинки</sub> | <img src="../../docs/screenshots/links.png" alt="Картка з посилання"><br><sub>Картка з посилання</sub> |
+| <img src="../../docs/screenshots/battle.png" alt="Битва: рейтинг"><br><sub>Битва: рейтинг</sub> | <img src="../../docs/screenshots/king.png" alt="Цар гори"><br><sub>Цар гори</sub> |
+| <img src="../../docs/screenshots/segment.png" alt="За відрізками"><br><sub>За відрізками</sub> | <img src="../../docs/screenshots/durak.png" alt="Дурень"><br><sub>Дурень</sub> |
+| <img src="../../docs/screenshots/search.png" alt="Пошук у всіх дошках"><br><sub>Пошук у всіх дошках</sub> | <img src="../../docs/screenshots/design.png" alt="Оформлення дошки"><br><sub>Оформлення дошки</sub> |
+| <img src="../../docs/screenshots/settings.png" alt="Налаштування"><br><sub>Налаштування</sub> | <img src="../../docs/screenshots/rtl.png" alt="Іврит, справа наліво"><br><sub>Іврит, справа наліво</sub> |
 
 ## Підпис коду й безпека
 

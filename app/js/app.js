@@ -4,7 +4,7 @@ const App = (() => {
   const { h, ic, G } = U;
   const $ = s => document.querySelector(s);
 
-  const APP_VERSION = '2.53';
+  const APP_VERSION = '2.56';
   const BOT_URL = 'https://t.me/EasyTierLister_bot';
   const RELEASES_URL = Privacy.REPO + '/releases/latest';
 
@@ -184,6 +184,7 @@ const App = (() => {
   function render(reasons = new Set(['init'])) {
     const s = Store.get();
     const b = Store.board();
+    if (reasons.has('images')) { sigs.sidebar = sigs.header = null; cardCache.clear(); }
     applyTheme();
     applyFonts(b);
     document.body.classList.toggle('sidebar-hidden', !s.settings.sidebar);
@@ -354,12 +355,12 @@ const App = (() => {
     order.forEach(b => {
       const cnt = Object.keys(b.items).length;
       list.appendChild(h('button', {
-        class: 'board-link' + (b.id === s.activeId ? ' active' : '') + (b.pinned ? ' pinned' : ''), title: b.title, dataset: { board: b.id },
+        class: 'board-link' + (b.id === s.activeId ? ' active' : '') + (b.pinned ? ' pinned' : ''), ownTitle: b.title, dataset: { board: b.id },
         onClick: () => { if (Date.now() - boardClickGuard < 400) return; leaveGameThen(() => { Store.setActive(b.id); document.body.classList.remove('sidebar-open'); }); },
       },
         boardIconEl(b, 'bl-thumb'),
         h('span', { class: 'bl-text' },
-          h('span', { class: 'bl-title', textContent: b.title || I18n.tr('Untitled') }),
+          h('span', { class: 'bl-title', own: b.title || I18n.tr('Untitled') }),
           h('span', { class: 'bl-sub' }, cnt + ' ' + U.plural(cnt, 'card', 'cards', 'cards'))),
         b.pinned ? h('span', { class: 'bl-pin', title: 'Pinned' }, ic(G.pin)) : null));
     });
@@ -478,9 +479,9 @@ const App = (() => {
           h('button', { class: 'menu-toggle icon-btn sm', title: 'Boards', onClick: () => document.body.classList.toggle('sidebar-open') }, ic(G.menu)),
           h('span', { class: 'hero-stats' }, `${count} ${U.plural(count, 'card', 'cards', 'cards')} · ${b.tiers.length} ${U.plural(b.tiers.length, 'tier', 'tiers', 'tiers')}` + (rated ? ` · ${rated} rated` : '')),
           h('div', { class: 'hero-actions' }, actions('icon-btn'))),
-        editable(b.title, { cls: 'board-title', placeholder: 'Tier list title', tag: 'h1', onCommit: v => Store.updateBoard({ title: v.trim() || 'Untitled' }) }),
+        editable(b.title, { cls: 'board-title', placeholder: 'Tier list title', tag: 'h1', onCommit: v => Store.updateBoard({ title: v.trim() || I18n.t('Untitled') }) }),
         editable(b.subtitle, { cls: 'board-subtitle', placeholder: 'Add a subtitle', onCommit: v => Store.updateBoard({ subtitle: v.trim() }) }),
-        b.description ? h('p', { class: 'board-desc' }, b.description) : null)));
+        b.description ? h('p', { class: 'board-desc', own: b.description }) : null)));
   }
 
   const touchOnly = () => matchMedia('(hover: none)').matches;
@@ -591,7 +592,7 @@ const App = (() => {
       c.el.style.setProperty('--tfg', own || ink);
       c.el.style.setProperty('--tt', own);
       c.labelBox.classList.toggle('own-ink', !!own);
-      c.color = t.color;
+      c.color = t.color; c.ink = ink; c.own = own;
     }
 
     const grad = /^#[\da-f]{6}$/i.test(t.grad || '') ? t.grad : '';
@@ -599,8 +600,6 @@ const App = (() => {
       if (grad) c.el.style.setProperty('--tg', grad); else c.el.style.removeProperty('--tg');
       c.labelBox.classList.toggle('has-grad', !!grad);
       c.grad = grad;
-      c.ink = ink;
-      c.own = own;
     }
     if (c.labelText !== t.label && !(c.label && c.label === document.activeElement)) {
       const tid = t.id;
@@ -676,7 +675,7 @@ const App = (() => {
     const loc = Store.locate(b, id);
     const inks = U.inkFor(b.tiers.map(t => t.color));
     return [
-      ...b.tiers.map((t, ti) => h('button', { class: 'tp' + (loc && loc.zone === t.id ? ' on' : ''), style: { '--c': t.color, '--fg': t.textColor || inks[ti] }, textContent: t.label, onClick: () => onPick(t.id) })),
+      ...b.tiers.map((t, ti) => h('button', { class: 'tp' + (loc && loc.zone === t.id ? ' on' : ''), style: { '--c': t.color, '--fg': t.textColor || inks[ti] }, own: t.label, onClick: () => onPick(t.id) })),
       h('button', { class: 'tp pool' + (loc && loc.zone === 'pool' ? ' on' : ''), onClick: () => onPick('pool') }, 'Unsorted'),
     ];
   }
@@ -966,7 +965,7 @@ const App = (() => {
     }
     const title = it.title || (hasImg ? '' : I18n.tr('Untitled'));
     const date = !offCard(b, 'date') && it.date ? U.fmtDate(it.date, st.dateFormat || 'year', !!st.dateRoman) : '';
-    if (title || date) el.appendChild(h('div', { class: 'cap' }, date ? h('span', { class: 'cap-date', textContent: date }) : null, title ? h('span', { textContent: title }) : null));
+    if (title || date) el.appendChild(h('div', { class: 'cap' }, date ? h('span', { class: 'cap-date', textContent: date }) : null, title ? h('span', { own: title }) : null));
     const badges = [];
     if (!offCard(b, 'links') && it.links.length) {
       const li = U.linkInfo(it.links[0].url);
@@ -984,14 +983,14 @@ const App = (() => {
     const tags = hidden(b, 'tags') ? [] : it.tags.map(id => Store.tag(id)).filter(Boolean);
     const date = !hidden(b, 'date') && it.date ? U.fmtDate(it.date, st.dateFormat || 'year', !!st.dateRoman) : '';
     return h('div', { class: 'tip-inner' },
-      h('div', { class: 'tip-title' }, it.title || 'Untitled'),
+      h('div', { class: 'tip-title' }, it.title ? U.raw(it.title) : 'Untitled'),
       h('div', { class: 'tip-meta' },
-        loc && loc.tier ? h('span', { class: 'pill-badge', style: { '--c': loc.tier.color } }, loc.tier.label) : h('span', { class: 'pill-badge muted-b' }, 'unsorted'),
+        loc && loc.tier ? h('span', { class: 'pill-badge', style: { '--c': loc.tier.color }, own: loc.tier.label }) : h('span', { class: 'pill-badge muted-b' }, 'unsorted'),
         date ? h('span', { class: 'muted' }, date) : null,
         it.battles ? h('span', { class: 'muted' }, `rating ${it.rating} · ${it.wins}-${it.losses}`) : null),
-      tags.length ? h('div', { class: 'tip-tags' }, tags.map(t => h('span', { class: 'tag', style: { '--c': t.color } }, '#' + t.name))) : null,
-      !hidden(b, 'note') && it.note ? h('div', { class: 'tip-note' }, it.note.length > 420 ? it.note.slice(0, 420) + '…' : it.note) : null,
-      !hidden(b, 'links') && it.links.length ? h('div', { class: 'tip-links' }, it.links.slice(0, 4).map(l => { const li = U.linkInfo(l.url); return h('div', null, ic(li.icon), l.title ? h('span', { textContent: l.title }) : h('span', null, li.service)); })) : null,
+      tags.length ? h('div', { class: 'tip-tags' }, tags.map(t => h('span', { class: 'tag', style: { '--c': t.color }, own: '#' + t.name }))) : null,
+      !hidden(b, 'note') && it.note ? h('div', { class: 'tip-note', own: it.note.length > 420 ? it.note.slice(0, 420) + '…' : it.note }) : null,
+      !hidden(b, 'links') && it.links.length ? h('div', { class: 'tip-links' }, it.links.slice(0, 4).map(l => { const li = U.linkInfo(l.url); return h('div', null, ic(li.icon), l.title ? h('span', { own: l.title }) : h('span', null, li.service)); })) : null,
       h('div', { class: 'tip-hint' }, 'Click to select, right-click to open, drag to move'));
   }
 
@@ -1006,7 +1005,7 @@ const App = (() => {
     sigs.chips = sig;
     wrap.innerHTML = '';
     s.savedFilters.forEach(f => wrap.appendChild(h('span', { class: 'chip saved' + (filterQ.trim() === f.q.trim() ? ' on' : '') },
-      h('button', { class: 'chip-main', title: f.q, onClick: () => setFilter(filterQ.trim() === f.q.trim() ? '' : f.q) }, ic(G.starFill), ' ', h('span', { textContent: f.name })),
+      h('button', { class: 'chip-main', ownTitle: f.q, onClick: () => setFilter(filterQ.trim() === f.q.trim() ? '' : f.q) }, ic(G.starFill), ' ', h('span', { own: f.name })),
       h('button', { class: 'chip-x', title: 'Delete saved filter', onClick: () => Store.deleteFilter(f.id) }, '×'))));
     used.forEach(t => {
       const tok = tagToken(t.name);
@@ -1015,7 +1014,7 @@ const App = (() => {
         class: 'chip tagchip' + (on ? ' on' : '') + (off ? ' off' : ''), style: { '--c': t.color },
         title: 'Click: show with this tag. Shift+click: hide it',
         onClick: e => toggleToken(tok, e.shiftKey),
-      }, '#' + t.name, h('span', { class: 'chip-n' }, counts[t.id])));
+      }, U.raw('#' + t.name), h('span', { class: 'chip-n' }, counts[t.id])));
     });
   }
 
@@ -1063,18 +1062,18 @@ const App = (() => {
       const ids = [...Filter.run(parsed, b)];
       if (!ids.length) return;
       total += ids.length;
-      const order = Store.orderedIds(b).filter(id => ids.includes(id));
+      const found = new Set(ids), order = Store.orderedIds(b).filter(id => found.has(id));
       const cards = order.slice(0, 48).map(id => {
         const it = b.items[id], loc = Store.locate(b, id);
-        const img = Img.forItem(it);
-        return h('button', { class: 'gr-card', title: it.title || '', onClick: () => openFound(b.id, id) },
+        const img = offCard(b, 'image') ? null : Img.forItem(it);
+        return h('button', { class: 'gr-card', ownTitle: it.title || '', onClick: () => openFound(b.id, id) },
           h('span', { class: 'gr-thumb' + (img ? '' : ' empty'), style: img ? null : { '--hue': U.hashHue(it.title || it.id) } }, img),
-          h('span', { class: 'gr-title', textContent: it.title || I18n.tr('Untitled') }),
-          loc && loc.tier ? h('span', { class: 'pill-badge', style: { '--c': loc.tier.color }, textContent: loc.tier.label }) : h('span', { class: 'pill-badge muted-b' }, 'unsorted'));
+          h('span', { class: 'gr-title', own: it.title || I18n.tr('Untitled') }),
+          loc && loc.tier ? h('span', { class: 'pill-badge', style: { '--c': loc.tier.color }, own: loc.tier.label }) : h('span', { class: 'pill-badge muted-b' }, 'unsorted'));
       });
       box.appendChild(h('div', { class: 'gr-board card-box' },
         h('button', { class: 'gr-head', onClick: () => { setSearchAll(false); Store.setActive(b.id); } },
-          ic(U.boardIcon(b)), h('b', { textContent: b.title || I18n.tr('Untitled') }), h('span', { class: 'muted' }, String(ids.length)), h('span', { class: 'spacer' }), h('span', { class: 'muted small' }, 'Open board')),
+          ic(U.boardIcon(b)), h('b', { own: b.title || I18n.tr('Untitled') }), h('span', { class: 'muted' }, String(ids.length)), h('span', { class: 'spacer' }), h('span', { class: 'muted small' }, 'Open board')),
         h('div', { class: 'gr-cards' }, cards, order.length > 48 ? h('span', { class: 'muted small gr-more' }, '+' + (order.length - 48)) : null)));
     });
     if (!total) box.appendChild(h('div', { class: 'gr-empty muted' }, 'Nothing found on any board'));
@@ -1117,7 +1116,7 @@ const App = (() => {
     const others = Store.get().boards.filter(x => x.id !== b.id).map(x => ({ x, n: Filter.run(parsed, x).size })).filter(o => o.n > 0);
     if (others.length) {
       info.appendChild(h('span', { class: 'muted' }, ' · also on boards:'));
-      others.slice(0, 6).forEach(o => info.appendChild(h('button', { class: 'chip small', onClick: () => Store.setActive(o.x.id) }, ic(U.boardIcon(o.x)), h('span', { textContent: `${o.x.title} (${o.n})` }))));
+      others.slice(0, 6).forEach(o => info.appendChild(h('button', { class: 'chip small', onClick: () => Store.setActive(o.x.id) }, ic(U.boardIcon(o.x)), h('span', { own: `${o.x.title} (${o.n})` }))));
     }
   }
 
@@ -1408,6 +1407,7 @@ const App = (() => {
       if (d.ids.length > 1) g.appendChild(h('span', { class: 'ghost-count' }, String(d.ids.length)));
       document.body.appendChild(g);
       d.ghost = g;
+      d.release = holdBoard();
       drag = { id: d.id, el: d.c, home: { parent: d.c.parentNode, next: d.c.nextSibling } };
       d.c.classList.remove('lift-ready');
       d.c.classList.add('dragging');
@@ -1477,6 +1477,7 @@ const App = (() => {
       liveCounts();
       drag = null;
       cardDrag = null;
+      d.release();
 
       const g = d.ghost, r = layoutRect(d.c);
 
@@ -1565,7 +1566,7 @@ const App = (() => {
     UI.menu(anchor, [
       { header: 'Move to' },
       { el: h('div', { class: 'tier-pick menu-tiers' },
-        b.tiers.map((t, ti) => h('button', { class: 'tp', style: { '--c': t.color, '--fg': inks[ti] }, textContent: t.label, onClick: () => go(t.id) })),
+        b.tiers.map((t, ti) => h('button', { class: 'tp', style: { '--c': t.color, '--fg': t.textColor || inks[ti] }, own: t.label, onClick: () => go(t.id) })),
         h('button', { class: 'tp pool', onClick: () => go('pool') }, 'Unsorted')) },
     ]);
   }
@@ -1582,7 +1583,7 @@ const App = (() => {
         const have = ids.filter(id => b.items[id] && b.items[id].tags.includes(t.id)).length;
         const state = have === 0 ? '' : have === ids.length ? ' on' : ' some';
         list.appendChild(h('button', { class: 'tag sel-tag' + state, style: { '--c': t.color }, title: have && have < ids.length ? `On ${have} of ${ids.length}` : '',
-          onClick: () => { Store.tagItems(ids, t.id, have !== ids.length); draw(); } }, '#' + t.name));
+          onClick: () => { Store.tagItems(ids, t.id, have !== ids.length); draw(); } }, U.raw('#' + t.name)));
       });
       if (!list.children.length) list.appendChild(h('div', { class: 'muted small' }, 'No tags yet. Type a new one below.'));
     };
@@ -1630,7 +1631,7 @@ const App = (() => {
     const ids = Store.addItems(items, zone, index, boardId);
     if (here) flashZone(zone);
     const msg = `Added: ${ids.length} ${U.plural(ids.length, 'card', 'cards', 'cards')}`;
-    UI.toast(here ? msg : [h('span', null, msg), ' → ', h('span', { textContent: target.title || I18n.tr('Untitled') })], { action: { label: 'Undo', fn: () => Store.undo() } });
+    UI.toast(here ? msg : [h('span', null, msg), ' → ', h('span', { own: target.title || I18n.tr('Untitled') })], { action: { label: 'Undo', fn: () => Store.undo() } });
     return ids;
   }
 
@@ -1843,6 +1844,10 @@ const App = (() => {
       if (!cd) return;
       const files = [...cd.items].filter(i => i.kind === 'file' && i.type.startsWith('image/')).map(i => i.getAsFile()).filter(Boolean);
       const top = UI.top();
+
+      const names = new Set(files.map(f => f.name));
+      const words = cd.getData('text/plain').split(/[\r\n]+/).map(x => x.trim()).filter(Boolean);
+      if (files.length && U.isTyping(e.target) && words.some(x => !names.has(x.split(/[\\/]/).pop()))) return;
       if (top) {
         if (files.length && top.onPasteImage) { e.preventDefault(); top.onPasteImage(files[0]); }
         return;
@@ -1997,7 +2002,7 @@ const App = (() => {
     function renderDots() {
       const cur = get();
       previewDots.innerHTML = '';
-      if (cur) cur.tags.forEach(tid => { const t = Store.tag(tid); if (t) previewDots.appendChild(h('i', { style: { background: t.color }, title: '#' + t.name })); });
+      if (cur) cur.tags.forEach(tid => { const t = Store.tag(tid); if (t) previewDots.appendChild(h('i', { style: { background: t.color }, ownTitle: '#' + t.name })); });
     }
     function renderImg() {
       imgBox.innerHTML = '';
@@ -2042,6 +2047,7 @@ const App = (() => {
         names.forEach(n => { const tid = Store.ensureTag(n); if (tid && !get().tags.includes(tid)) Store.toggleItemTag(id, tid); });
         tagInp.value = '';
         renderTags();
+        tagInp.focus();
       }
     });
     function renderTags() {
@@ -2051,7 +2057,7 @@ const App = (() => {
       all.forEach(t => tagsBox.appendChild(h('button', {
         class: 'tag toggle' + (cur.tags.includes(t.id) ? ' on' : ''), style: { '--c': t.color },
         onClick: () => { Store.toggleItemTag(id, t.id); renderTags(); },
-      }, '#' + t.name)));
+      }, U.raw('#' + t.name))));
       tagsBox.appendChild(tagInp);
       renderDots();
     }
@@ -2082,8 +2088,8 @@ const App = (() => {
       }
       Store.updateItem(id, { links }, 'link:' + id + ':' + links.length);
       renderLinks();
-      clearTimeout(metaTimer);
-      if (url) metaTimer = setTimeout(() => fillFromLink(fullUrl(url)), 900);
+      clearTimeout(metaTimer); metaTimer = 0;
+      if (url) metaTimer = setTimeout(() => { metaTimer = 0; fillFromLink(fullUrl(url)); }, 900);
     }
 
     let metaTimer = 0, metaFor = '';
@@ -2096,18 +2102,24 @@ const App = (() => {
       if (!rec || !get()) return;
       const svcId = Links.service(full).id;
       const meta = Links.toCard(rec, Links.choiceFor(svcId));
-      const patch = {};
-      if (!get().title && meta.title) { patch.title = meta.title; titleInp.value = meta.title; }
-      if (!(get().note || '').trim() && meta.note) patch.note = meta.note;
-      if (!get().date && meta.date) patch.date = meta.date;
-      if (!(get().image || get().imageUrl) && meta.thumb) Object.assign(patch, await imageFromRemote(meta.thumb));
-      if (Object.keys(patch).length) { Store.updateItem(id, patch); renderImg(); }
+
+      const patch = {}, now = get();
+      if (!now.title && !titleInp.value.trim() && meta.title) patch.title = titleInp.value = meta.title;
+      if (!(now.note || '').trim() && !note.value.trim() && meta.note) { patch.note = note.value = meta.note; autoGrow(note); }
+      if (!now.date && !dateInp.value.trim() && meta.date) { patch.date = meta.date; dateInp.value = U.fmtDate(meta.date, 'full'); }
+      if (Object.keys(patch).length) Store.updateItem(id, patch, 'meta:' + id);
+
+      if (now.image || now.imageUrl || !meta.thumb) return;
+      const img = await imageFromRemote(meta.thumb), later = get();
+      if (!later || later.image || later.imageUrl) return;
+      Store.updateItem(id, img, 'meta:' + id);
+      renderImg();
     }
     function addLink() {
       const url = linkUrl.value.trim();
       if (!url) return;
       if (draft == null) syncDraft();
-      clearTimeout(metaTimer);
+      clearTimeout(metaTimer); metaTimer = 0;
       fillFromLink(fullUrl(url));
       draft = null;
       linkUrl.value = '';
@@ -2118,7 +2130,7 @@ const App = (() => {
 
     let editing = -1;
     function editLink(i) {
-      if (draft === i) { draft = null; linkUrl.value = ''; clearTimeout(metaTimer); }
+      if (draft === i) { draft = null; linkUrl.value = ''; clearTimeout(metaTimer); metaTimer = 0; }
       editing = i;
       renderLinks();
     }
@@ -2157,12 +2169,12 @@ const App = (() => {
         linksBox.appendChild(h('div', { class: 'link-row', title: 'Click to change the address or caption', onClick: e => { if (!e.target.closest('a, button')) editLink(i); } },
           h('span', { class: 'link-ic' }, ic(li.icon)),
           h('span', { class: 'link-main' },
-            h('a', { href: U.safeUrl(l.url), target: '_blank', rel: 'noopener noreferrer', title: l.url }, l.title || li.service),
+            h('a', { href: U.safeUrl(l.url), target: '_blank', rel: 'noopener noreferrer', title: l.url }, l.title ? U.raw(l.title) : li.service),
             h('span', { class: 'muted small' }, ' ' + li.host)),
           h('button', { class: 'icon-btn sm', title: 'Change', onClick: () => editLink(i) }, ic(G.edit)),
           h('button', { class: 'icon-btn sm', title: 'Remove link', onClick: () => {
 
-            if (draft === i) { draft = null; linkUrl.value = ''; clearTimeout(metaTimer); } else if (draft != null && i < draft) draft--;
+            if (draft === i) { draft = null; linkUrl.value = ''; clearTimeout(metaTimer); metaTimer = 0; } else if (draft != null && i < draft) draft--;
             Store.updateItem(id, cur => ({ links: cur.links.filter((_, j) => j !== i) }));
             renderLinks();
           } }, '✕')));
@@ -2183,6 +2195,8 @@ const App = (() => {
       dateInp.classList.remove('bad'); dateNote.textContent = '';
       if (v !== (get().date || '')) Store.updateItem(id, { date: v }, 'date:' + id);
     };
+    let dateTouched = false;
+    dateInp.addEventListener('input', () => { dateTouched = true; });
     dateInp.addEventListener('change', commitDate);
     dateInp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); commitDate(); dateInp.blur(); } });
     const bh = Store.board();
@@ -2190,8 +2204,18 @@ const App = (() => {
 
     const go = d => { const nid = order[idx + d]; if (nid) { m.close(); openItem(nid); } };
     const release = holdBoard();
+
+    const off = Store.on(() => { if (!get()) m.close(); });
     const m = UI.modal({
-      title: null, cls: 'item-modal', wide: true, onClose: release,
+      title: null, cls: 'item-modal', wide: true,
+      onClose: () => {
+        off();
+
+        if (dateTouched && get()) commitDate();
+
+        if (metaTimer) { clearTimeout(metaTimer); metaTimer = 0; const url = linkUrl.value.trim(); if (url && get()) fillFromLink(fullUrl(url)); }
+        release();
+      },
       body: h('div', { class: 'im-grid' },
         h('div', { class: 'im-left' + (hidden(bh, 'image') ? ' hidden' : '') },
           imgBox,
@@ -2423,10 +2447,10 @@ const App = (() => {
           sel('Card captions', [['always', 'Always'], ['hover', 'On hover'], ['none', 'Hide']], b.captions, v => Store.updateBoard({ captions: v })),
           sel('Card shape', CARD_SHAPES, b.cardShape || 'square', v => Store.updateBoard({ cardShape: v })),
           sel('Picture in the card window', IMAGE_SHAPES, b.imageShape || '', v => Store.updateBoard({ imageShape: v || null })),
-          sel('Tier labels', LABEL_STYLES, b.labelStyle || 'soft', v => { Store.updateBoard({ labelStyle: v }); gradRow.classList.toggle('hidden', v !== 'gradient'); }),
+          sel('Tier labels', LABEL_STYLES, b.labelStyle || 'solid', v => { Store.updateBoard({ labelStyle: v }); gradRow.classList.toggle('hidden', v !== 'gradient'); }),
           gradRow,
           sel('Tier names', [['on', 'Show'], ['off', 'Color only']], b.tierNames === false ? 'off' : 'on', v => Store.updateBoard({ tierNames: v !== 'off' })),
-          h('label', { class: 'range' }, h('span', null, 'Highlight for found cards'), h('input', { type: 'color', value: b.accent || '#8b7bff', onInput: e => Store.updateBoard({ accent: e.target.value }, 'accent') })),
+          h('label', { class: 'range' }, h('span', null, 'Highlight for found cards'), h('input', { type: 'color', value: b.accent || '#6edc9c', onInput: e => Store.updateBoard({ accent: e.target.value }, 'accent') })),
           h('div', { class: 'field-label' }, 'Tier palette'),
           h('p', { class: 'muted small' }, 'Change one tier’s color in its “⋯” menu. Colors you like can be saved as your own palette.'),
           palBox)),
@@ -2447,7 +2471,7 @@ const App = (() => {
   }
 
   const paletteButton = (p, attrs) => h('button', Object.assign({ class: 'palette' }, attrs),
-    p.colors.slice(0, 6).map(c => h('i', { style: { background: c } })), p.custom ? h('span', { textContent: p.name }) : h('span', null, p.name));
+    p.colors.slice(0, 6).map(c => h('i', { style: { background: c } })), p.custom ? h('span', { own: p.name }) : h('span', null, p.name));
 
   const PIC_OPTS = { maxSize: 1920, quality: 0.85, gifMax: 15 };
 
@@ -2466,6 +2490,8 @@ const App = (() => {
     const picUrls = {};
     let pasteTo = 'cover';
     const picsBox = h('div', { class: 'nb-pics' });
+    const picSlots = {};
+    const paintPic = kind => Object.assign(picSlots[kind].style, kind === 'cover' ? coverStyle(picUrls.cover, pics) : { backgroundImage: `url("${picUrls.bg}")`, backgroundPosition: `${pics.bgo.posX}% ${pics.bgo.posY}%` });
     function setPic(kind, file) {
       if (!file || !/^image\//.test(file.type || '')) return;
       if (picUrls[kind]) URL.revokeObjectURL(picUrls[kind]);
@@ -2478,7 +2504,8 @@ const App = (() => {
         const url = picUrls[kind];
         const box = h('div', { class: 'img-slot nb-slot ' + kind + '-slot', tabindex: '0', onFocus: () => { pasteTo = kind; }, onClick: () => { pasteTo = kind; } },
           url ? null : h('span', null, 'Click here and press Ctrl+V, or drop an image'));
-        if (url) Object.assign(box.style, kind === 'cover' ? coverStyle(url, pics) : { backgroundImage: `url("${url}")`, backgroundPosition: `${pics.bgo.posX}% ${pics.bgo.posY}%` });
+        picSlots[kind] = box;
+        if (url) paintPic(kind);
         box.addEventListener('dragover', e => { e.preventDefault(); box.classList.add('over'); });
         box.addEventListener('dragleave', () => box.classList.remove('over'));
         box.addEventListener('drop', e => { e.preventDefault(); box.classList.remove('over'); const f = [...(e.dataTransfer.files || [])].find(x => /^image\//.test(x.type)); if (f) setPic(kind, f); });
@@ -2487,22 +2514,21 @@ const App = (() => {
             h('button', { class: 'btn small', onClick: async () => { const [f] = await U.pickFiles('image/*', false); if (f) setPic(kind, f); } }, 'Upload…'),
             url ? h('button', { class: 'btn small ghost', onClick: () => { URL.revokeObjectURL(url); delete picUrls[kind]; pics[kind] = null; renderPics(); } }, 'Remove') : null));
       };
-      const redraw = () => renderPics();
       picsBox.innerHTML = '';
       U.append(picsBox, [
         h('div', { class: 'nb-pics-row' },
           h('div', null, slot('cover', 'Top cover'),
             pics.cover ? [
               segControl([['s', 'Short'], ['m', 'Medium'], ['l', 'Tall']], pics.coverHeight, v => { pics.coverHeight = v; }),
-              range('Vertical', 0, 100, 1, pics.coverPos, v => { pics.coverPos = v; redraw(); }, v => v + '%'),
-              range('Horizontal', 0, 100, 1, pics.coverPosX, v => { pics.coverPosX = v; redraw(); }, v => v + '%'),
-              range('Dimming', 0, 0.9, 0.05, pics.coverDim, v => { pics.coverDim = v; redraw(); }, v => Math.round(v * 100) + '%')] : null),
+              range('Vertical', 0, 100, 1, pics.coverPos, v => { pics.coverPos = v; paintPic('cover'); }, v => v + '%'),
+              range('Horizontal', 0, 100, 1, pics.coverPosX, v => { pics.coverPosX = v; paintPic('cover'); }, v => v + '%'),
+              range('Dimming', 0, 0.9, 0.05, pics.coverDim, v => { pics.coverDim = v; paintPic('cover'); }, v => Math.round(v * 100) + '%')] : null),
           h('div', null, slot('bg', 'Board background'),
             pics.bg ? [
               range('Dimming', 0, 0.95, 0.05, pics.bgo.dim, v => { pics.bgo.dim = v; }, v => Math.round(v * 100) + '%'),
               range('Blur', 0, 30, 1, pics.bgo.blur, v => { pics.bgo.blur = v; }, v => v + ' px'),
-              range('Horizontal', 0, 100, 1, pics.bgo.posX, v => { pics.bgo.posX = v; redraw(); }, v => v + '%'),
-              range('Vertical', 0, 100, 1, pics.bgo.posY, v => { pics.bgo.posY = v; redraw(); }, v => v + '%'),
+              range('Horizontal', 0, 100, 1, pics.bgo.posX, v => { pics.bgo.posX = v; paintPic('bg'); }, v => v + '%'),
+              range('Vertical', 0, 100, 1, pics.bgo.posY, v => { pics.bgo.posY = v; paintPic('bg'); }, v => v + '%'),
               range('Zoom in', 1, 3, 0.05, pics.bgo.zoom, v => { pics.bgo.zoom = v; }, v => Math.round(v * 100) + '%')] : null)),
         h('p', { class: 'muted small' }, 'A GIF up to 15 MB works too, and it stays animated.'),
       ]);
@@ -2627,7 +2653,7 @@ const App = (() => {
     const list = h('div', { class: 'merge-list' }, s.boards.map(b => {
       const n = Object.keys(b.items).length;
       const cb = h('input', { type: 'checkbox', checked: chosen.has(b.id), onChange: e => { e.target.checked ? chosen.add(b.id) : chosen.delete(b.id); } });
-      return h('label', { class: 'merge-row' }, cb, h('span', { class: 'merge-name' }, ic(U.boardIcon(b)), h('span', { textContent: b.title })), h('span', { class: 'muted small' }, n + ' ' + U.plural(n, 'card', 'cards', 'cards') + ' · ' + b.tiers.map(t => t.label).join(' ')));
+      return h('label', { class: 'merge-row' }, cb, h('span', { class: 'merge-name' }, ic(U.boardIcon(b)), h('span', { own: b.title })), h('span', { class: 'muted small' }, n + ' ' + U.plural(n, 'card', 'cards', 'cards') + ' · ' + b.tiers.map(t => t.label).join(' ')));
     }));
     const radio = (name, opts, get, set) => h('div', { class: 'radio-group' }, opts.map(([v, l, hint]) => h('label', { class: 'radio' },
       h('input', { type: 'radio', name, checked: get() === v, onChange: () => set(v) }), h('span', null, h('b', null, l), hint ? h('span', { class: 'muted small' }, ': ' + hint) : null))));
@@ -2967,6 +2993,7 @@ const App = (() => {
       const counts = {};
       s.boards.forEach(b => Object.values(b.items).forEach(it => it.tags.forEach(t => { counts[t] = (counts[t] || 0) + 1; })));
       const focusedId = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.tagname;
+      const adding = document.activeElement === newInp;
       body.innerHTML = '';
       body.append(
         h('p', { class: 'muted small' }, 'Tags are shared by all boards: #songs, #movies, #2026. You can search by them and merge boards with them. Add a tag in the card window or type “Title #tag”.'),
@@ -2978,6 +3005,7 @@ const App = (() => {
           h('button', { class: 'icon-btn', title: 'Filter by tag', onClick: () => { UI.closeAll(); setFilter(tagToken(t.name)); } }, ic(G.search)),
           h('button', { class: 'icon-btn', title: 'Delete tag', onClick: async () => { if (await UI.confirm(`Delete the tag “${t.name}”? It will be removed from all cards.`, { ok: 'Delete', danger: true })) Store.deleteTag(t.id); } }, ic(G.del))))));
       if (focusedId) { const el = body.querySelector(`[data-tagname="${focusedId}"]`); if (el) el.focus(); }
+      else if (adding) newInp.focus();
     }
     draw();
   }
@@ -3226,7 +3254,7 @@ const App = (() => {
     let perf = null;
     if (Sync.Native.platform === 'windows') {
       const gpuNote = h('div', { class: 'set-note hidden' }, ic(G.info), h('span', null, 'The app needs to restart'), h('div', { class: 'spacer' }),
-        h('button', { class: 'btn small primary', onClick: () => Sync.Native.call('restart').catch(e => UI.toast(e.message, { type: 'error' })) }, ic(G.restart), ' Restart'));
+        h('button', { class: 'btn small primary', onClick: e => { const btn = e.currentTarget; btn.disabled = true; Updates.restartNow().finally(() => { btn.disabled = false; }); } }, ic(G.restart), ' Restart'));
       const cur = gpuPending != null ? gpuPending : (nativeInfo ? (nativeInfo.gpuSaved != null ? nativeInfo.gpuSaved : nativeInfo.gpu) : true);
       if (nativeInfo && cur !== nativeInfo.gpu) gpuNote.classList.remove('hidden');
       perf = group('Performance',
@@ -3390,9 +3418,10 @@ const App = (() => {
 
   function openHelp() {
     const rows = [
-      ['Ctrl+V', 'paste an image / links / a list of names (into the tier under the cursor or unsorted)'],
+      ['Ctrl+V', 'paste an image / links / a list of names (into unsorted)'],
       ['Drag & drop', 'cards between tiers; files and links from the browser right onto the board'],
-      ['Click a card', 'open: “why this place” notes, tags, links, image'],
+      ['Click a card', 'select it; hold Ctrl or Shift to select several'],
+      ['Right-click or double-click', 'open: “why this place” notes, tags, links, image'],
       ['Ctrl+Z / Ctrl+Shift+Z', 'undo / redo'],
       ['Ctrl+F or /', 'filter'],
       ['N', 'new card'],
@@ -3430,12 +3459,15 @@ const App = (() => {
     const fontsReady = Promise.all(['700 40px ' + HF, '700 40px ' + LF, '400 24px ' + TF, '600 14px ' + TF].map(f => document.fonts.load(f)))
       .then(() => document.fonts.ready).catch(() => {  });
     UI.toast('Preparing image…', { timeout: 1500 });
-    const W = 1600, pad = 24, gap = 6, cs = 120;
+    const W = 1600, pad = 24, gap = 6;
+
+    const shape = b.cardShape, cw = shape === 'wide' ? 192 : 120, ch0 = shape === 'portrait' ? 168 : 120;
+    const cr = shape === 'circle' ? 60 : shape === 'rounded' ? 22 : 8, noPic = offCard(b, 'image');
     const lw = b.tierNames === false ? 40 : Math.max(110, Math.round((b.labelWidth || 110) * 1.2));
-    const perRow = Math.max(1, Math.floor((W - pad * 2 - lw - gap) / (cs + gap)));
+    const perRow = Math.max(1, Math.floor((W - pad * 2 - lw - gap) / (cw + gap)));
     const headH = b.subtitle ? 120 : 96;
     const rows = b.tiers.map(t => Math.max(1, Math.ceil(t.items.length / perRow)));
-    const H = pad + headH + rows.reduce((a, r) => a + r * (cs + gap) + gap + 4, 0) + pad + 24;
+    const H = pad + headH + rows.reduce((a, r) => a + r * (ch0 + gap) + gap + 4, 0) + pad + 24;
     const c = document.createElement('canvas');
     c.width = W; c.height = H;
     const g = c.getContext('2d');
@@ -3445,11 +3477,12 @@ const App = (() => {
       g.fillStyle = 'rgba(0,0,0,.16)'; for (let x = 1; x < W; x += 5) g.fillRect(x, 0, 2, H);
     }
 
-    const load = src => (src ? Img.load(src, { cors: true }).catch(() => null) : Promise.resolve(null));
+    const load = src => (src ? Img.load(src, { cors: true, timeout: 10000 }).catch(() => null) : Promise.resolve(null));
     const [cover] = await Promise.all([load(Img.urlSync(b.cover)), fontsReady]);
     if (cover) {
       const ch = pad + headH;
-      Img.drawCover(g, cover, 0, 0, W, ch, (b.coverPos == null ? 50 : b.coverPos) / 100);
+      Img.drawCover(g, cover, 0, 0, W, ch, picNum(b.coverPos, 50, 0, 100) / 100, picNum(b.coverPosX, 50, 0, 100) / 100);
+      if (b.coverDim > 0) { g.fillStyle = `rgba(0,0,0,${picNum(b.coverDim, 0, 0, 0.9)})`; g.fillRect(0, 0, W, ch); }
       const gr = g.createLinearGradient(0, 0, 0, ch);
       gr.addColorStop(0, 'rgba(18,19,25,.2)'); gr.addColorStop(1, 'rgba(18,19,25,.92)');
       g.fillStyle = gr; g.fillRect(0, 0, W, ch);
@@ -3462,7 +3495,7 @@ const App = (() => {
     const inks = U.inkFor(b.tiers.map(t => t.color));
     for (let ti = 0; ti < b.tiers.length; ti++) {
       const t = b.tiers[ti];
-      const rh = rows[ti] * (cs + gap) + gap;
+      const rh = rows[ti] * (ch0 + gap) + gap;
       g.fillStyle = P.row; roundRect(g, pad, y, W - pad * 2, rh, P.r); g.fill();
 
       const g2 = /^#[\da-f]{6}$/i.test(t.grad || '') ? t.grad : b.labelStyle === 'gradient' ? (/^#[\da-f]{6}$/i.test(b.gradColor || '') ? b.gradColor : null) : null;
@@ -3482,17 +3515,19 @@ const App = (() => {
       g.textAlign = 'left'; g.textBaseline = 'top';
       for (let i = 0; i < t.items.length; i++) {
         const it = b.items[t.items[i]];
-        const x = pad + lw + gap + (i % perRow) * (cs + gap);
-        const yy = y + gap + Math.floor(i / perRow) * (cs + gap);
-        const im = await load(Img.urlSync(it.image) || it.imageUrl);
-        g.save(); roundRect(g, x, yy, cs, cs, 8); g.clip();
-        if (im) Img.drawCover(g, im, x, yy, cs, cs);
-        else { g.fillStyle = `hsl(${U.hashHue(it.title || it.id)} 45% 32%)`; g.fillRect(x, yy, cs, cs); }
+        const x = pad + lw + gap + (i % perRow) * (cw + gap);
+        const yy = y + gap + Math.floor(i / perRow) * (ch0 + gap);
+        const im = noPic ? null : await load(Img.urlSync(it.image) || it.imageUrl);
+        g.save(); roundRect(g, x, yy, cw, ch0, cr); g.clip();
+        if (im) Img.drawCover(g, im, x, yy, cw, ch0);
+        else { g.fillStyle = `hsl(${U.hashHue(it.title || it.id)} 45% 32%)`; g.fillRect(x, yy, cw, ch0); }
         if (it.title && (!im || b.captions !== 'none')) {
-          if (im && P.tone) { g.fillStyle = 'rgba(12,14,13,.92)'; g.fillRect(x, yy + cs - 46, cs, 46); }
-          else if (im) { const gr = g.createLinearGradient(0, yy + cs * 0.55, 0, yy + cs); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.85)'); g.fillStyle = gr; g.fillRect(x, yy + cs * 0.5, cs, cs * 0.5); }
+          if (im && P.tone) { g.fillStyle = 'rgba(12,14,13,.92)'; g.fillRect(x, yy + ch0 - 46, cw, 46); }
+          else if (im) { const gr = g.createLinearGradient(0, yy + ch0 * 0.55, 0, yy + ch0); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.85)'); g.fillStyle = gr; g.fillRect(x, yy + ch0 * 0.5, cw, ch0 * 0.5); }
           g.fillStyle = P.text; g.font = P.capW + ' 14px ' + TF;
-          wrapText(g, it.title, x + 6, im ? yy + cs - 38 : yy + 8, cs - 12, 17, im ? 2 : 6);
+
+          if (shape === 'circle') { g.textAlign = 'center'; wrapText(g, it.title, x + cw / 2, im ? yy + ch0 - 44 : yy + 38, cw * 0.66, 17, im ? 2 : 3); }
+          else wrapText(g, it.title, x + 6, im ? yy + ch0 - 38 : yy + 8, cw - 12, 17, im ? 2 : ch0 > 120 ? 9 : 6);
         }
         g.restore();
       }
@@ -3500,7 +3535,7 @@ const App = (() => {
     }
     g.fillStyle = 'rgba(255,255,255,.35)'; g.font = '400 14px ' + TF; g.textAlign = 'right';
     g.fillText(new Date().toLocaleDateString(I18n.locale()), W - pad, H - pad - 4);
-    c.toBlob(blob => { if (blob) U.download((b.title || 'tierlist').replace(/[\\/:*?"<>|]+/g, '_') + '.png', blob); }, 'image/png');
+    c.toBlob(blob => { if (!blob) UI.toast('Could not process the image', { type: 'error' }); else U.download((b.title || 'tierlist').replace(/[\\/:*?"<>|]+/g, '_') + '.png', blob); }, 'image/png');
   }
   function roundRect(g, x, y, w, hh, r) {
     g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + hh, r); g.arcTo(x + w, y + hh, x, y + hh, r);
@@ -3634,7 +3669,7 @@ const App = (() => {
       else if (mod && e.code === 'KeyF') { e.preventDefault(); $('#filter').focus(); $('#filter').select(); }
       else if (!typing && !mod && !e.altKey) {
         if (e.key === '/') { e.preventDefault(); $('#filter').focus(); }
-        else if (e.code === 'KeyN') { e.preventDefault(); addEmptyCard(hoverZone); }
+        else if (e.code === 'KeyN' && view === 'board') { e.preventDefault(); addEmptyCard(hoverZone); }
         else if (e.code === 'KeyB') { e.preventDefault(); if (view === 'battle') setView('board'); else openBattle(matchSet && matchSet.size >= 2 ? [...matchSet] : null, 'By filter'); }
         else if (e.key === '?') { e.preventDefault(); openHelp(); }
       }
@@ -3820,7 +3855,7 @@ const App = (() => {
       listeners.add(draw);
       return { box, off: () => listeners.delete(draw) };
     }
-    return { start, supported, paint, changed, settingsBox };
+    return { start, supported, paint, changed, settingsBox, restartNow };
   })();
 
   async function saveBeforeExit(syncMs) {

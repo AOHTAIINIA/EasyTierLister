@@ -97,6 +97,7 @@ namespace TierListApp
                 mutex = new Mutex(true, "TierListApp.SingleInstance", out created);
                 if (!created)
                 {
+                    if (ShowRunning()) return 0;
                     MessageBox.Show(En ? "EasyTierLister is already open." : "EasyTierLister уже открыт.", "EasyTierLister", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return 0;
                 }
@@ -115,6 +116,26 @@ namespace TierListApp
             Application.Run(MainForm.Create());
             GC.KeepAlive(mutex);
             return 0;
+        }
+
+        [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr h);
+        [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr h, int cmd);
+        [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr h);
+
+        private static bool ShowRunning()
+        {
+            try
+            {
+                Process me = Process.GetCurrentProcess();
+                foreach (Process p in Process.GetProcessesByName(me.ProcessName))
+                {
+                    if (p.Id == me.Id || p.MainWindowHandle == IntPtr.Zero) continue;
+                    if (IsIconic(p.MainWindowHandle)) ShowWindow(p.MainWindowHandle, 9);
+                    return SetForegroundWindow(p.MainWindowHandle);
+                }
+            }
+            catch (Exception) {  }
+            return false;
         }
 
         private static void ExtractResources(string webDir, string binDir)
@@ -393,6 +414,13 @@ namespace TierListApp
             };
             core.DocumentTitleChanged += delegate { Text = string.IsNullOrEmpty(core.DocumentTitle) ? "EasyTierLister" : core.DocumentTitle; };
             core.WebMessageReceived += OnWebMessage;
+
+            int crashes = 0;
+            core.ProcessFailed += delegate (object s, Microsoft.Web.WebView2.Core.CoreWebView2ProcessFailedEventArgs a)
+            {
+                if (a.ProcessFailedKind != Microsoft.Web.WebView2.Core.CoreWebView2ProcessFailedKind.RenderProcessExited || ++crashes > 3) return;
+                BeginInvoke((Action)delegate { try { core.Reload(); } catch (Exception) { } });
+            };
             if (Program.ShotPath != null) core.NavigationCompleted += OnShotNavigationCompleted;
 
             List<string> query = new List<string>();
@@ -559,9 +587,8 @@ namespace TierListApp
                 }
                 case "writeText":
                 {
-                    string p = StateFileArg(a);
-                    WriteAtomic(p, new UTF8Encoding(false).GetBytes(Str(a, "text") ?? ""));
-                    return true;
+                    string p = StateFileArg(a), text = Str(a, "text") ?? "";
+                    return Task.Run<object>(() => { WriteAtomic(p, new UTF8Encoding(false).GetBytes(text)); return true; });
                 }
                 case "list":
                 {
@@ -577,9 +604,8 @@ namespace TierListApp
                 }
                 case "writeBase64":
                 {
-                    string p = ImageFileArg(a);
-                    WriteAtomic(p, Convert.FromBase64String(Str(a, "data") ?? ""));
-                    return true;
+                    string p = ImageFileArg(a), data = Str(a, "data") ?? "";
+                    return Task.Run<object>(() => { WriteAtomic(p, Convert.FromBase64String(data)); return true; });
                 }
 
                 case "pickDownloadDir":
@@ -671,7 +697,7 @@ namespace TierListApp
                     return true;
                 }
                 case "spotifyMeta":
-                    return LinkMeta.Spotify(Str(a, "url"));
+                    { string trackUrl = Str(a, "url"); return Task.Run(() => LinkMeta.Spotify(trackUrl)); }
 
                 case "mediaPlayPause":
                     MediaKeys.PlayPause();
@@ -683,7 +709,7 @@ namespace TierListApp
 
                     return Task.Run<object>(() => FontList.All());
                 case "steamMeta":
-                    return LinkMeta.Steam(Str(a, "id"));
+                    { string appId = Str(a, "id"); return Task.Run(() => LinkMeta.Steam(appId)); }
                 case "pageMeta":
 
                     { string pageUrl = Str(a, "url"); return Task.Run(() => LinkMeta.PageLimited(pageUrl)); }
@@ -731,8 +757,20 @@ namespace TierListApp
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             string tmp = path + ".tmp";
             File.WriteAllBytes(tmp, data);
-            if (File.Exists(path)) File.Replace(tmp, path, null, true);
-            else File.Move(tmp, path);
+            if (!File.Exists(path)) { File.Move(tmp, path); return; }
+            for (int i = 0; ; i++)
+            {
+                try { File.Replace(tmp, path, null, true); return; }
+                catch (IOException ex)
+                {
+                    int code = Marshal.GetHRForException(ex) & 0xFFFF;
+
+                    if (code == 1 || code == 50 || code == 87) { File.Copy(tmp, path, true); File.Delete(tmp); return; }
+
+                    if (i >= 5) { try { File.Delete(tmp); } catch (Exception) { } throw; }
+                }
+                Thread.Sleep(200 * (i + 1));
+            }
         }
 
         private static List<Dictionary<string, object>> DetectClouds()
@@ -1425,6 +1463,8 @@ namespace TierListApp
                 case "sr": return new[] { "Готово!", "Пријављен си. Можеш да затвориш ову картицу и вратиш се у EasyTierLister." };
                 case "cs": return new[] { "Hotovo!", "Jsi přihlášen. Můžeš zavřít tuto kartu a vrátit se do EasyTierLister." };
                 case "ko": return new[] { "완료!", "로그인했어요. 이 탭을 닫고 EasyTierLister로 돌아가세요." };
+                case "tr": return new[] { "Tamam!", "Giriş yapıldı. Bu sekmeyi kapatıp EasyTierLister'a dönebilirsiniz." };
+                case "he": return new[] { "סיימנו!", "התחברתם. אפשר לסגור את הכרטיסייה ולחזור ל-EasyTierLister." };
                 default: return new[] { "Done!", "You are signed in. You can close this tab and return to EasyTierLister." };
             }
         }
@@ -1446,6 +1486,8 @@ namespace TierListApp
                 case "sr": return new[] { "Пријава је отказана", "Врати се у EasyTierLister и покушај поново." };
                 case "cs": return new[] { "Přihlášení zrušeno", "Vrať se do EasyTierLister a zkus to znovu." };
                 case "ko": return new[] { "로그인이 취소됐어요", "EasyTierLister로 돌아가서 다시 해 보세요." };
+                case "tr": return new[] { "Giriş iptal edildi", "EasyTierLister'a dönüp yeniden deneyin." };
+                case "he": return new[] { "ההתחברות בוטלה", "חזרו ל-EasyTierLister ונסו שוב." };
                 default: return new[] { "Sign-in cancelled", "Return to EasyTierLister and try again." };
             }
         }
@@ -1533,7 +1575,7 @@ namespace TierListApp
                 using (WebClient wc = new WebClient())
                 {
                     wc.Headers[HttpRequestHeader.ContentType] = "application/x-www-form-urlencoded";
-                    await wc.UploadStringTaskAsync("https://oauth2.googleapis.com/revoke", "token=" + Uri.EscapeDataString(token));
+                    await Task.Run(() => wc.UploadString("https://oauth2.googleapis.com/revoke", "token=" + Uri.EscapeDataString(token)));
                 }
             }
             catch (Exception) { }
@@ -1632,7 +1674,7 @@ namespace TierListApp
             {
                 wc.Encoding = Encoding.UTF8;
                 wc.Headers[HttpRequestHeader.ContentType] = "application/x-www-form-urlencoded";
-                try { text = await wc.UploadStringTaskAsync("https://oauth2.googleapis.com/token", body.ToString()); }
+                try { text = await Task.Run(() => wc.UploadString("https://oauth2.googleapis.com/token", body.ToString())); }
                 catch (WebException ex)
                 {
                     if (ex.Response == null) throw new InvalidOperationException("No connection to Google: " + ex.Message);
@@ -1709,7 +1751,6 @@ namespace TierListApp
                 IFileDialog dlg = (IFileDialog)new FileOpenDialogRCW();
                 dlg.SetOptions(0x20 | 0x40 | 0x800);
                 dlg.SetTitle(title);
-                dlg.SetOkButtonLabel("Choose folder");
                 if (!string.IsNullOrEmpty(initial) && Directory.Exists(initial))
                 {
                     IShellItem start;

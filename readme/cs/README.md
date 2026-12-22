@@ -1,7 +1,7 @@
 <p align="center"><img src="../../docs/logo.png" width="120" alt="EasyTierLister"></p>
 <h1 align="center">EasyTierLister</h1>
 <p align="center">Tier listy pro Windows, macOS, Linux a Telegram</p>
-<p align="center"><a href="../../README.md">English</a> · <a href="../../readme/ru/README.md">Русский</a> · <a href="../../readme/uk/README.md">Українська</a> · <a href="../../readme/kk/README.md">Қазақша</a> · <a href="../../readme/pl/README.md">Polski</a> · <a href="../../readme/de/README.md">Deutsch</a> · Čeština · <a href="../../readme/sr/README.md">Српски</a> · <a href="../../readme/et/README.md">Eesti</a> · <a href="../../readme/es/README.md">Español</a> · <a href="../../readme/zh/README.md">中文</a> · <a href="../../readme/ja/README.md">日本語</a> · <a href="../../readme/ko/README.md">한국어</a> · <a href="../../readme/ar/README.md">العربية</a> · <a href="../../readme/tr/README.md">Türkçe</a> · <a href="../../readme/he/README.md">עברית</a></p>
+<p align="center"><a href="../../README.md">English</a> · Čeština · <a href="../../readme/de/README.md">Deutsch</a> · <a href="../../readme/et/README.md">Eesti</a> · <a href="../../readme/es/README.md">Español</a> · <a href="../../readme/pl/README.md">Polski</a> · <a href="../../readme/tr/README.md">Türkçe</a> · <a href="../../readme/kk/README.md">Қазақша</a> · <a href="../../readme/ru/README.md">Русский</a> · <a href="../../readme/sr/README.md">Српски</a> · <a href="../../readme/uk/README.md">Українська</a> · <a href="../../readme/he/README.md">עברית</a> · <a href="../../readme/ar/README.md">العربية</a> · <a href="../../readme/ko/README.md">한국어</a> · <a href="../../readme/zh/README.md">中文</a> · <a href="../../readme/ja/README.md">日本語</a></p>
 
 <p align="center"><img src="../../docs/screenshots/board.png" alt="EasyTierLister"></p>
 
@@ -11,8 +11,9 @@ EasyTierLister je aplikace na tier listy: písně, filmy, hry a cokoli dalšího
 - **macOS a Linux:** testovací verze najdeš ve stejných [Releases](https://github.com/AOHTAIINIA/EasyTierLister/releases/latest): `.dmg` pro macOS (Intel i Apple Silicon), `.AppImage` nebo `.deb` pro Linux.
 - **Telegram:** [@EasyTierLister_bot](https://t.me/EasyTierLister_bot) je stejná aplikace přímo v Telegramu.
 - **Synchronizace:** přihlas se na všech zařízeních ke stejnému Disku Google, Dropboxu nebo Yandex Disku a tier listy budou všude stejné.
+- **Aktualizace:** aplikace pro počítač upozorní na novou verzi a umí ji sama nainstalovat.
 
-**Jazyky:** English, Русский, Українська, Қазақша, Polski, Deutsch, Čeština, Српски, Eesti, Español, 中文, 日本語, 한국어, العربية, Türkçe, עברית. Aplikace použije jazyk systému, a pokud v seznamu není, zapne angličtinu.
+**Jazyky:** English, Čeština, Deutsch, Eesti, Español, Polski, Türkçe, Қазақша, Русский, Српски, Українська, עברית, العربية, 한국어, 中文, 日本語. Aplikace použije jazyk systému, a pokud v seznamu není, zapne angličtinu.
 
 ## Co umí
 
@@ -24,6 +25,9 @@ EasyTierLister je aplikace na tier listy: písně, filmy, hry a cokoli dalšího
 - Každá nástěnka si sama určí, co je u karet vidět: na kartě, jen uvnitř, nebo nikde.
 - Chytrý filtr: `#štítek`, `tier:S,A`, `has:link`, `rating>1100`, `year>2000`, `"fráze"`, `-slovo`, `A | B` a hledání na všech nástěnkách najednou.
 - Souboje: hodnocení Elo, „Král kopce“ (podle míst nebo jako vyřazovací turnaj) a karetní hra „Durak“ proti botovi nebo kamarádovi s balíčkem z tvého tier listu. Po souboji jde karty rozdělit do úrovní.
+- Obrázek karty jde oříznout do tvaru karet. Každá nástěnka má svůj tvar: čtverec, zaoblený, kruh, plakát nebo široký.
+- Libovolné písmo nainstalované v počítači, společné pro všechny nástěnky nebo vlastní pro každou. Tmavý, světlý a EDA motiv.
+- Hodnocení po úsecích: posloucháte skladbu a hodnotíte ji po kouscích, průměr ji zařadí do úrovně.
 - Slučování nástěnek, export do PNG a JSON, synchronizace přes Disk Google, Dropbox, Yandex Disk nebo libovolnou složku.
 
 **Soukromí.** Žádné reklamy ani statistiky. Tier listy zůstávají ve tvém zařízení, a když se přihlásíš, i ve složce `EasyTierLister` na tvém Disku Google; aplikace vidí jen soubory, které sama vytvořila. V Dropboxu a Yandex Disku leží jen ve vlastní složce aplikace v cloudu. Nastavení → „Smazat všechna data“ odstraní vše. V „Durakovi“ s kamarádem jdou tahy a balíček přes server bota jen po dobu, kdy je místnost otevřená. V Telegramu údaje ze Spotify a Steamu získává server bota, který službě posílá jen odkaz. Celé zásady jsou v aplikaci: Nastavení → Soukromí.
@@ -32,8 +36,13 @@ EasyTierLister je aplikace na tier listy: písně, filmy, hry a cokoli dalšího
 
 | | |
 | --- | --- |
-| <img src="../../docs/screenshots/card.png" alt="Karta"> | <img src="../../docs/screenshots/battle.png" alt="Souboj"> |
-| <img src="../../docs/screenshots/light.png" alt="Světlý motiv"> | <img src="../../docs/screenshots/board.png" alt="Nástěnka"> |
+| <img src="../../docs/screenshots/board.png" alt="Nástěnka"><br><sub>Nástěnka</sub> | <img src="../../docs/screenshots/light.png" alt="Světlý motiv"><br><sub>Světlý motiv</sub> |
+| <img src="../../docs/screenshots/eda.png" alt="Motiv EDA"><br><sub>Motiv EDA</sub> | <img src="../../docs/screenshots/card.png" alt="Karta"><br><sub>Karta</sub> |
+| <img src="../../docs/screenshots/crop.png" alt="Oříznutí obrázku"><br><sub>Oříznutí obrázku</sub> | <img src="../../docs/screenshots/links.png" alt="Karta z odkazu"><br><sub>Karta z odkazu</sub> |
+| <img src="../../docs/screenshots/battle.png" alt="Souboj: žebříček"><br><sub>Souboj: žebříček</sub> | <img src="../../docs/screenshots/king.png" alt="Král kopce"><br><sub>Král kopce</sub> |
+| <img src="../../docs/screenshots/segment.png" alt="Hodnocení po úsecích"><br><sub>Hodnocení po úsecích</sub> | <img src="../../docs/screenshots/durak.png" alt="Durak"><br><sub>Durak</sub> |
+| <img src="../../docs/screenshots/search.png" alt="Hledání ve všech nástěnkách"><br><sub>Hledání ve všech nástěnkách</sub> | <img src="../../docs/screenshots/design.png" alt="Vzhled nástěnky"><br><sub>Vzhled nástěnky</sub> |
+| <img src="../../docs/screenshots/settings.png" alt="Nastavení"><br><sub>Nastavení</sub> | <img src="../../docs/screenshots/rtl.png" alt="Hebrejština, zprava doleva"><br><sub>Hebrejština, zprava doleva</sub> |
 
 ## Podpis kódu a zabezpečení
 

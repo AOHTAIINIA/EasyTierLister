@@ -24,6 +24,9 @@ const U = (() => {
           }
         } else if (k === 'dataset') Object.assign(el.dataset, v);
         else if (k === 'value') deferredValue = v;
+
+        else if (k === 'own') el.appendChild(raw(v));
+        else if (k === 'ownTitle') { el.setAttribute('title', v); el.__ownTitle = true; }
         else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
         else if (PROP_KEYS.has(k)) el[k] = v;
         else if (TR_ATTRS.has(k)) { el.setAttribute(k, tr(v)); remember(el, k, v); }
@@ -48,6 +51,8 @@ const U = (() => {
       }
     }
   }
+
+  const raw = s => { const n = document.createTextNode(String(s == null ? '' : s)); n.__own = true; return n; };
 
   const DATE_RE = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/;
   const pad2 = n => String(n).padStart(2, '0');
@@ -157,7 +162,9 @@ const U = (() => {
   const boardIcon = b => BOARD_ICONS[boardIconKey(b)];
 
   function youtubeId(url) {
-    const m = /(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([\w-]{11})/.exec(url || '');
+
+    if (!/^https?:\/\/(?:[\w-]+\.)*(?:youtube(?:-nocookie)?\.com|youtu\.be)\//i.test(url || '')) return null;
+    const m = /(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([\w-]{11})/.exec(url);
     return m ? m[1] : null;
   }
 
@@ -372,7 +379,7 @@ const U = (() => {
   const isTyping = el =>!!(el && el.closest && el.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'));
 
   return {
-    h, append, uid, safeUrl, validImgId, shuffle, pickRandom, motion, isActivation, logoMark, norm, clamp, debounce, linkInfo, linkServices, youtubeId, isUrl, isImageUrl, titleFromUrl,
+    h, append, raw, uid, safeUrl, validImgId, shuffle, pickRandom, motion, isActivation, logoMark, norm, clamp, debounce, linkInfo, linkServices, youtubeId, isUrl, isImageUrl, titleFromUrl,
     parseDate, validDate, fmtDate, dateYear, roman,
     levenshtein, download, pickFiles, blobToDataURL, dataURLToBlob, fmtBytes, fmtTime, plural, hashHue,
     HEX, hexToRgb, rgbToHex, mix, frame, luminance, inkFor, pickingColor, copyText, isTyping, G, ic, BOARD_ICONS, boardIcon, boardIconKey,

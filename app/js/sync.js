@@ -73,6 +73,30 @@ const Sync = (() => {
     await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) await fn(items[i++]); }));
   }
 
+  const EMPTY = {};
+  const parseState = t => (t == null ? null : t.trim() ? JSON.parse(t) : EMPTY);
+
+  async function readRemote(p) {
+    for (let i = 0; ; i++) {
+      const s = await p.readState();
+      if (s !== EMPTY) return s;
+      if (i >= 12 || wiping || p.status === 'off') return null;
+      await new Promise(r => setTimeout(r, 5000));
+    }
+  }
+
+  const isBusy = async r => r.status === 429 || r.status === 500 || r.status === 502 || r.status === 503
+    || (r.status === 403 && /rateLimitExceeded|userRateLimitExceeded/i.test(await r.clone().text()));
+
+  async function patient(send, once = false) {
+    for (let i = 0; ; i++) {
+      const r = await send();
+      if (i >= 4 || (once && r.status >= 500) || !(await isBusy(r))) return r;
+      const after = Number(r.headers.get('Retry-After'));
+      await new Promise(res => setTimeout(res, after > 0 && after <= 30 ? after * 1000 : 800 * 2 ** i + Math.random() * 400));
+    }
+  }
+
   const Folder = makeProvider('folder', 'Folder', {
     supported: typeof window.showDirectoryPicker === 'function',
     handle: null, imgIndex: null,
@@ -109,7 +133,7 @@ const Sync = (() => {
       try {
         const fh = await this.handle.getFileHandle(STATE_FILE);
         const f = await fh.getFile();
-        return JSON.parse(await f.text());
+        return parseState(await f.text());
       } catch (e) {
         if (e.name === 'NotFoundError') return null;
         throw e;
@@ -343,7 +367,7 @@ const Sync = (() => {
     ready() { return !!this.path && (this.status === 'ok' || this.status === 'conflict' || this.status === 'error'); },
     async readState() {
       const t = await Native.call('readText', { path: join(this.path, STATE_FILE) });
-      return t ? JSON.parse(t) : null;
+      return parseState(t);
     },
     async writeState(json) { await Native.call('writeText', { path: join(this.path, STATE_FILE), text: json }); },
     async listImages() {
@@ -397,7 +421,11 @@ const Sync = (() => {
         this.email = st.email || '';
         if (st.signedIn) { if (this.status === 'off' || this.status === 'needs-login') this.status = 'ok'; }
         else if (this.status !== 'off') this.status = (await DB.get('kv', 'gdrive:connected')) ? 'needs-login' : 'off';
-      } catch (e) { this.configured = false; }
+      } catch (e) {
+        this.configured = false;
+
+        if (Tg.available && this.status === 'off' && await DB.get('kv', 'gdrive:connected')) { this.status = 'error'; this.message = e.message; }
+      }
       emit();
     },
     async configure(json) {
@@ -478,7 +506,7 @@ const Sync = (() => {
     },
     async fetchToken(force) {
       const t = await GAuth.call('googleToken', { force: !!force });
-      if (!t) { this.token = null; this.status = 'needs-login'; emit(); throw new Error('Sign in to Google again'); }
+      if (!t) { this.token = null; if (this.status !== 'off') this.status = 'needs-login'; emit(); throw new Error('Sign in to Google again'); }
       this.token = t.token; this.tokenExp = t.exp;
 
       if (t.email && this.email && t.email !== this.email) await this.resetRemote({ base: true });
@@ -487,7 +515,7 @@ const Sync = (() => {
     async req(url, opts = {}, retried = false) {
       await this.ensureToken();
       const used = this.token;
-      const r = await fetch(url, Object.assign({}, opts, { headers: Object.assign({ Authorization: 'Bearer ' + used }, opts.headers || {}) }));
+      const r = await patient(() => fetch(url, Object.assign({}, opts, { headers: Object.assign({ Authorization: 'Bearer ' + used }, opts.headers || {}) })), opts.method === 'POST');
       if (r.status === 401 && this.native && !retried) {
 
         if (this.token === used) await this.ensureToken(true);
@@ -512,11 +540,11 @@ const Sync = (() => {
       if (!r.ok) throw new Error('Google Drive: ' + r.status + ' ' + (await r.text()).slice(0, 200));
       return r;
     },
-    async list(q) {
+    async list(q, order = '') {
       const files = [];
       let page = '';
       do {
-        const u = API + '?spaces=drive&pageSize=1000&fields=nextPageToken,files(id,name,modifiedTime,size)&q=' + encodeURIComponent(q) + (page ? '&pageToken=' + page : '');
+        const u = API + '?spaces=drive&pageSize=1000&fields=nextPageToken,files(id,name,modifiedTime,size,parents)&q=' + encodeURIComponent(q) + (order ? '&orderBy=' + encodeURIComponent(order) : '') + (page ? '&pageToken=' + page : '');
         const j = await (await this.req(u)).json();
         files.push(...j.files);
         page = j.nextPageToken || '';
@@ -536,12 +564,25 @@ const Sync = (() => {
 
       const q = FOLDER_NAME.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
       const f = await this.list(`name='${q}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
-      this.folderId = f.length ? f[0].id : (await this.create(FOLDER_NAME, 'application/vnd.google-apps.folder')).id;
+      let id = f.length ? f[0].id : '';
+
+      if (f.length > 1) {
+        const mine = new Set(f.map(x => x.id));
+        const live = (await this.list(`name='${STATE_FILE}' and trashed=false`, 'modifiedTime desc')).map(x => (x.parents || [])[0]).find(x => mine.has(x));
+        if (live) id = live;
+      }
+      this.folderId = id || (await this.create(FOLDER_NAME, 'application/vnd.google-apps.folder')).id;
       return this.folderId;
     },
     async readState() {
-      const folder = await this.ensureFolder();
-      const f = await this.list(`'${folder}' in parents and name='${STATE_FILE}' and trashed=false`);
+      const known = this.folderId, q = id => `'${id}' in parents and name='${STATE_FILE}' and trashed=false`;
+
+      let f = await this.list(q(await this.ensureFolder()), 'modifiedTime desc');
+
+      if (!f.length && known) { this.folderId = null; const now = await this.ensureFolder();
+
+        if (now !== known) { await this.resetRemote({ base: true }); this.folderId = now; f = await this.list(q(now), 'modifiedTime desc'); }
+      }
       if (!f.length) { this.stateId = null; this.stateCache = null; return null; }
       this.stateId = f[0].id;
 
@@ -549,13 +590,14 @@ const Sync = (() => {
       if (!(c && c.id === f[0].id && c.mod === f[0].modifiedTime)) {
         this.stateCache = { id: f[0].id, mod: f[0].modifiedTime, json: await (await this.req(API + '/' + this.stateId + '?alt=media')).text() };
       }
-      return JSON.parse(this.stateCache.json);
+      return parseState(this.stateCache.json);
     },
     async writeState(json) {
       const folder = await this.ensureFolder();
-      if (!this.stateId) this.stateId = (await this.create(STATE_FILE, 'application/json', folder)).id;
       this.stateCache = null;
-      await this.upload(this.stateId, json, 'application/json');
+
+      if (this.stateId) await this.upload(this.stateId, json, 'application/json');
+      else this.stateId = (await this.createWith({ name: STATE_FILE, mimeType: 'application/json', parents: [folder] }, new Blob([json], { type: 'application/json' }))).id;
     },
     async listImages() {
       const folder = await this.ensureFolder();
@@ -566,13 +608,15 @@ const Sync = (() => {
       return this.imgIndex;
     },
 
-    async writeImage(id, blob) {
-      const folder = await this.ensureFolder();
-      const type = blob.type || 'application/octet-stream';
-      const meta = { name: id + '.' + Img.extOf(blob), mimeType: type, parents: [folder] };
+    async createWith(meta, blob) {
+      const type = meta.mimeType;
       const b = 'etl' + Math.random().toString(36).slice(2);
       const body = new Blob([`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: ${type}\r\n\r\n`, blob, `\r\n--${b}--`]);
-      const f = await (await this.req(UPLOAD + '?uploadType=multipart&fields=id,name', { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + b }, body })).json();
+      return (await this.req(UPLOAD + '?uploadType=multipart&fields=id,name', { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + b }, body })).json();
+    },
+    async writeImage(id, blob) {
+      const folder = await this.ensureFolder();
+      const f = await this.createWith({ name: id + '.' + Img.extOf(blob), mimeType: blob.type || 'application/octet-stream', parents: [folder] }, blob);
       if (this.imgIndex) this.imgIndex.set(id, { id: f.id, name: f.name });
     },
     async readImage(id) {
@@ -667,7 +711,7 @@ const Sync = (() => {
       needsLogin() { this.status = 'needs-login'; emit(); throw new Error(`${name}: please sign in again.`); },
 
       async req(url, opts = {}, allow = []) {
-        const send = async force => fetch(url, Object.assign({}, opts, { headers: Object.assign({ Authorization: api.authHeader(await this.token(force)) }, opts.headers || {}) }));
+        const send = async force => { const t = await this.token(force); return patient(() => fetch(url, Object.assign({}, opts, { headers: Object.assign({ Authorization: api.authHeader(t) }, opts.headers || {}) }))); };
         let r = await send(false);
 
         if (r.status === 401 && this.auth && this.auth.refresh) r = await send(true);
@@ -685,7 +729,7 @@ const Sync = (() => {
           if (!r) return null;
           this.stateCache = { ver, json: await r.text() };
         }
-        return JSON.parse(this.stateCache.json);
+        return parseState(this.stateCache.json);
       },
       async writeState(json) {
         this.stateCache = null;
@@ -837,23 +881,41 @@ const Sync = (() => {
   function outgoing(local, remote) {
     if (noRules()) return local;
     const rb = byId(remote);
+    const kept = withTags(local, remote, [...rb.values()].filter(b => boardRule(b.id) === 'off'));
     const boards = [];
     for (const b of local.boards) {
       if (boardRule(b.id) !== 'off') boards.push(withLook(b, rb.get(b.id)));
-      else if (rb.has(b.id)) boards.push(rb.get(b.id));
+      else if (kept.boards.has(b.id)) boards.push(kept.boards.get(b.id));
     }
 
     const here = new Set(local.boards.map(b => b.id));
-    rb.forEach((r, id) => { if (boardRule(id) === 'off' && !here.has(id)) boards.push(r); });
-    return Object.assign({}, local, { boards });
+    kept.boards.forEach((r, id) => { if (!here.has(id)) boards.push(r); });
+    return Object.assign({}, local, { boards, tags: kept.tags });
+  }
+
+  function withTags(s, other, boards) {
+    const tags = (s.tags || []).slice(), have = new Set(tags.map(t => t.id)), map = {};
+    const used = new Set(boards.flatMap(b => Object.values(b.items || {}).flatMap(it => (it && it.tags) || [])));
+    for (const t of (other && other.tags) || []) {
+      if (!used.has(t.id) || have.has(t.id)) continue;
+      const same = tags.find(x => U.norm(x.name) === U.norm(t.name));
+      if (same) map[t.id] = same.id; else tags.push(t);
+    }
+    if (!Object.keys(map).length) return { tags, boards: new Map(boards.map(b => [b.id, b])) };
+    return { tags, boards: new Map(boards.map(b => {
+      const items = {};
+      for (const id in b.items) { const it = b.items[id]; items[id] = it && it.tags ? Object.assign({}, it, { tags: [...new Set(it.tags.map(x => map[x] || x))] }) : it; }
+      return [b.id, Object.assign({}, b, { items })];
+    })) };
   }
 
   function incoming(remote, local) {
     if (noRules()) return remote;
     const lb = byId(local);
     const boards = (remote.boards || []).filter(b => boardRule(b.id) !== 'off').map(b => withLook(b, lb.get(b.id)));
-    local.boards.forEach((l, i) => { if (boardRule(l.id) === 'off') boards.splice(Math.min(i, boards.length), 0, l); });
-    return Object.assign({}, remote, { boards });
+    const kept = withTags(remote, local, local.boards.filter(b => boardRule(b.id) === 'off'));
+    local.boards.forEach((l, i) => { if (kept.boards.has(l.id)) boards.splice(Math.min(i, boards.length), 0, kept.boards.get(l.id)); });
+    return Object.assign({}, remote, { boards, tags: kept.tags });
   }
 
   async function push(p, remote = null) {
@@ -876,11 +938,28 @@ const Sync = (() => {
     await setBase(p, stamp);
   }
 
+  const lacking = s => [...Store.referencedImages(s)].filter(id => !Img.has(id));
   async function fetchImages(p, remote) {
+    const need = lacking(remote);
+    if (!need.length) { p.missing = 0; p.missingKey = ''; return 0; }
     await p.listImages();
-    await pool([...Store.referencedImages(remote)].filter(id => !Img.has(id)), 4, async id => {
-      try { const blob = await p.readImage(id); if (blob) await Img.putRaw(id, blob); } catch (e) { console.warn('pull image', id, e); }
+    let got = 0;
+    await pool(need, 4, async id => {
+      try { const blob = await p.readImage(id); if (blob) { await Img.putRaw(id, blob); got++; } } catch (e) { console.warn('pull image', id, e); }
     });
+    const left = need.filter(id => !Img.has(id));
+
+    const key = left.sort().join();
+    if (got || key !== p.missingKey) p.missingTries = 0;
+    p.missing = left.length; p.missingKey = key;
+    return got;
+  }
+
+  async function fetchMissing(p) {
+    if (p.missing === 0 || p.missingTries >= 8) return;
+    const got = await fetchImages(p, Store.get());
+    p.missingTries = (p.missingTries || 0) + 1;
+    if (got) Store.update(() => {}, { undo: false, keepStamp: true, reason: 'images' });
   }
 
   async function addFromRemote(p, remote, quiet) {
@@ -903,16 +982,25 @@ const Sync = (() => {
     p.busy = true;
     p.running = new Promise(r => { done = r; });
     emit();
-    return () => { p.busy = false; done(); emit(); };
+
+    return () => {
+      p.busy = false; done(); emit();
+      if (p.again) { p.again = false; if (p.status !== 'off') setTimeout(() => runSync(p), 500); }
+    };
   }
 
-  async function pull(p, remote) {
-
+  async function pull(p, remote, { careful = false, fresh = false } = {}) {
+    const stamp = Store.get().updatedAt;
+    await fetchImages(p, incoming(remote, Store.get()));
     const local = Store.get();
-    const mine = Object.assign({}, incoming(remote, local), { settings: Object.assign({}, remote.settings, Store.deviceSettings(local)) });
-    await fetchImages(p, mine);
+    if (careful && local.updatedAt !== stamp) { p.again = true; return false; }
+
+    const mine = Object.assign({}, incoming(remote, local), { settings: Object.assign({}, remote.settings, Store.deviceSettings(local, fresh)) });
+
+    if ((mine.boards || []).some(b => b.id === local.activeId)) mine.activeId = local.activeId;
     Store.replaceState(Store.dropStarters(JSON.parse(JSON.stringify(mine))), { keepStamp: true });
     await setBase(p, remote.updatedAt);
+    return true;
   }
 
   async function setBase(p, stamp) {
@@ -925,9 +1013,10 @@ const Sync = (() => {
     if (wiping || !p.ready()) { emit(); return wiping ? 'wiping' : 'not-ready'; }
     if (p.busy) { p.again = true; return 'busy'; }
     p.message = 'Syncing…';
+    if (interactive) p.missingTries = 0;
     const end = begin(p);
     try {
-      const remote = await p.readState();
+      const remote = await readRemote(p);
       const local = Store.get();
       const base = await DB.get('kv', p.key + ':base');
       let result;
@@ -936,25 +1025,30 @@ const Sync = (() => {
       if (!remote) { await push(p); result = 'pushed'; }
       else if (remote.updatedAt === local.updatedAt) { await setBase(p, local.updatedAt); result = 'same'; }
       else if (fresh && !Store.hasRealBoards(remote)) { await push(p, remote); result = 'pushed'; }
-      else if (fresh && !Store.hasRealBoards(local)) { await pull(p, remote); result = 'pulled'; }
+      else if (fresh && !Store.hasRealBoards(local)) { await pull(p, remote, { fresh: true }); result = 'pulled'; }
       else {
         const remoteChanged = first || remote.updatedAt !== base;
         const localChanged = first || local.updatedAt !== base;
         if (!remoteChanged) { await push(p, remote); result = 'pushed'; }
-        else if (!localChanged) { await pull(p, remote); result = 'pulled'; UI.toast(p.name + ': changes from another device loaded'); }
-        else if (p.policy) result = await applyChoice(p, remote, p.policy, true);
+        else if (!localChanged) {
+          if (await pull(p, remote, { careful: true })) { result = 'pulled'; UI.toast(p.name + ': changes from another device loaded'); }
+          else result = 'again';
+        }
+        else if (p.policy && !fresh) result = await applyChoice(p, remote, p.policy, true);
         else if (!interactive) { p.conflict = true; p.status = 'conflict'; result = 'conflict'; }
         else result = await resolveConflict(p, remote, first);
       }
-      if (result !== 'conflict') { p.conflict = false; p.status = 'ok'; }
+
+      if (p.status === 'off') { await DB.put('kv', p.key + ':base', null); return 'off'; }
+      if (result !== 'conflict') { p.conflict = false; p.status = 'ok'; await fetchMissing(p); }
       p.message = '';
       return result;
     } catch (e) {
+      if (p.status === 'off') return 'off';
       fail(p, e, interactive);
       return 'error';
     } finally {
       end();
-      if (p.again) { p.again = false; setTimeout(() => runSync(p), 500); }
     }
   }
 
@@ -1007,7 +1101,7 @@ const Sync = (() => {
     if (p.busy) return 'busy';
     const end = begin(p);
     try {
-      const remote = await p.readState();
+      const remote = await readRemote(p);
       if (!remote || !Store.hasRealBoards(remote)) { UI.toast('The cloud is empty for now'); return 'empty'; }
       await addFromRemote(p, remote);
       await push(p, remote);

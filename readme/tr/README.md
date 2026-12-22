@@ -1,7 +1,7 @@
 <p align="center"><img src="../../docs/logo.png" width="120" alt="EasyTierLister"></p>
 <h1 align="center">EasyTierLister</h1>
 <p align="center">Windows, macOS, Linux ve Telegram için seviye listeleri</p>
-<p align="center"><a href="../../README.md">English</a> · <a href="../../readme/ru/README.md">Русский</a> · <a href="../../readme/uk/README.md">Українська</a> · <a href="../../readme/kk/README.md">Қазақша</a> · <a href="../../readme/pl/README.md">Polski</a> · <a href="../../readme/de/README.md">Deutsch</a> · <a href="../../readme/cs/README.md">Čeština</a> · <a href="../../readme/sr/README.md">Српски</a> · <a href="../../readme/et/README.md">Eesti</a> · <a href="../../readme/es/README.md">Español</a> · <a href="../../readme/zh/README.md">中文</a> · <a href="../../readme/ja/README.md">日本語</a> · <a href="../../readme/ko/README.md">한국어</a> · <a href="../../readme/ar/README.md">العربية</a> · Türkçe · <a href="../../readme/he/README.md">עברית</a></p>
+<p align="center"><a href="../../README.md">English</a> · <a href="../../readme/cs/README.md">Čeština</a> · <a href="../../readme/de/README.md">Deutsch</a> · <a href="../../readme/et/README.md">Eesti</a> · <a href="../../readme/es/README.md">Español</a> · <a href="../../readme/pl/README.md">Polski</a> · Türkçe · <a href="../../readme/kk/README.md">Қазақша</a> · <a href="../../readme/ru/README.md">Русский</a> · <a href="../../readme/sr/README.md">Српски</a> · <a href="../../readme/uk/README.md">Українська</a> · <a href="../../readme/he/README.md">עברית</a> · <a href="../../readme/ar/README.md">العربية</a> · <a href="../../readme/ko/README.md">한국어</a> · <a href="../../readme/zh/README.md">中文</a> · <a href="../../readme/ja/README.md">日本語</a></p>
 
 <p align="center"><img src="../../docs/screenshots/board.png" alt="EasyTierLister"></p>
 
@@ -11,8 +11,9 @@ EasyTierLister şarkılar, filmler, oyunlar ve her şey için bir seviye listesi
 - **macOS ve Linux:** test sürümleri aynı [Releases](https://github.com/AOHTAIINIA/EasyTierLister/releases/latest) sayfasında: macOS için `.dmg` (Intel ve Apple Silicon), Linux için `.AppImage` veya `.deb`.
 - **Telegram:** [@EasyTierLister_bot](https://t.me/EasyTierLister_bot), aynı uygulamanın Telegram içindeki hâlidir.
 - **Eşitleme:** tüm cihazlarınızda aynı Google Drive, Dropbox veya Yandex Disk hesabıyla giriş yapın, seviye listeleriniz her yerde aynı olur.
+- **Güncellemeler:** bilgisayar uygulaması yeni sürüm çıktığında haber verir ve onu kendisi yükleyebilir.
 
-**Diller:** English, Русский, Українська, Қазақша, Polski, Deutsch, Čeština, Српски, Eesti, Español, 中文, 日本語, 한국어, العربية, Türkçe, עברית. Uygulama sistem dilini kullanır; listede yoksa İngilizce açılır.
+**Diller:** English, Čeština, Deutsch, Eesti, Español, Polski, Türkçe, Қазақша, Русский, Српски, Українська, עברית, العربية, 한국어, 中文, 日本語. Uygulama sistem dilini kullanır; listede yoksa İngilizce açılır.
 
 ## Neler yapabilir
 
@@ -24,6 +25,9 @@ EasyTierLister şarkılar, filmler, oyunlar ve her şey için bir seviye listesi
 - Her pano kartlarda neyin görüneceğine kendisi karar verir: kartın üstünde, yalnızca içinde ya da hiç.
 - Akıllı filtre: `#etiket`, `tier:S,A`, `has:link`, `rating>1100`, `year>2000`, `"ifade"`, `-kelime`, `A | B` ve tüm panolarda arama.
 - Düellolar: Elo puanı, “Tepenin kralı” (sıralara göre ya da eleme turnuvası) ve bota veya arkadaşa karşı kart oyunu “Durak”; deste sizin seviye listenizden oluşur. Düellodan sonra kartlar sonuçlara göre seviyelere dağıtılabilir.
+- Kart resmi kartların biçimine göre kırpılabilir. Her pano kart biçimini seçer: kare, yuvarlatılmış, daire, poster veya geniş.
+- Bilgisayarda yüklü herhangi bir yazı tipi, tüm panolar için ortak ya da her pano için ayrı. Koyu, açık ve EDA temaları.
+- Bölümlere göre puanlama: bir şarkıyı dinleyip bölüm bölüm puanlarsınız, ortalama onu bir seviyeye koyar.
 - Panoları birleştirme, PNG ve JSON dışa aktarma, Google Drive, Dropbox, Yandex Disk veya herhangi bir klasörle eşitleme; her pano için ayrı eşitleme ayarı.
 
 **Gizlilik.** Reklam ve istatistik yok. Seviye listeleri cihazınızda ve giriş yaptıysanız Google Drive’ınızdaki `EasyTierLister` klasöründe durur; uygulama yalnızca kendi oluşturduğu dosyaları görür. Dropbox veya Yandex Disk’te yalnızca buluttaki uygulama klasöründe dururlar. Ayarlar → “Tüm verileri sil” her şeyi siler. Arkadaşla Durak oynarken hamleler ve deste yalnızca oda açıkken bot sunucusundan geçer. Telegram’da bağlantı bilgilerini bot sunucusu alır ve siteye yalnızca bağlantıyı gönderir. Tam politika uygulamada: Ayarlar → Gizlilik.
@@ -32,8 +36,13 @@ EasyTierLister şarkılar, filmler, oyunlar ve her şey için bir seviye listesi
 
 | | |
 | --- | --- |
-| <img src="../../docs/screenshots/card.png" alt="Kart"> | <img src="../../docs/screenshots/battle.png" alt="Düello"> |
-| <img src="../../docs/screenshots/light.png" alt="Açık tema"> | <img src="../../docs/screenshots/board.png" alt="Pano"> |
+| <img src="../../docs/screenshots/board.png" alt="Pano"><br><sub>Pano</sub> | <img src="../../docs/screenshots/light.png" alt="Açık tema"><br><sub>Açık tema</sub> |
+| <img src="../../docs/screenshots/eda.png" alt="EDA teması"><br><sub>EDA teması</sub> | <img src="../../docs/screenshots/card.png" alt="Kart"><br><sub>Kart</sub> |
+| <img src="../../docs/screenshots/crop.png" alt="Resim kırpma"><br><sub>Resim kırpma</sub> | <img src="../../docs/screenshots/links.png" alt="Bağlantıdan kart"><br><sub>Bağlantıdan kart</sub> |
+| <img src="../../docs/screenshots/battle.png" alt="Düello: sıralama"><br><sub>Düello: sıralama</sub> | <img src="../../docs/screenshots/king.png" alt="Tepenin kralı"><br><sub>Tepenin kralı</sub> |
+| <img src="../../docs/screenshots/segment.png" alt="Bölümlere göre puanlama"><br><sub>Bölümlere göre puanlama</sub> | <img src="../../docs/screenshots/durak.png" alt="Durak"><br><sub>Durak</sub> |
+| <img src="../../docs/screenshots/search.png" alt="Tüm panolarda arama"><br><sub>Tüm panolarda arama</sub> | <img src="../../docs/screenshots/design.png" alt="Pano tasarımı"><br><sub>Pano tasarımı</sub> |
+| <img src="../../docs/screenshots/settings.png" alt="Ayarlar"><br><sub>Ayarlar</sub> | <img src="../../docs/screenshots/rtl.png" alt="İbranice, sağdan sola"><br><sub>İbranice, sağdan sola</sub> |
 
 ## Kod imzalama ve güvenlik
 

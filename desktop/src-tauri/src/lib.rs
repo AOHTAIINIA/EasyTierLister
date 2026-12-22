@@ -121,6 +121,12 @@ fn download_dir(app: &AppHandle) -> Option<String> {
     read_settings(app).get("downloadDir").and_then(|v| v.as_str()).map(String::from)
 }
 
+// where files are saved: the chosen folder, or the usual Downloads folder
+// (the system web view does not download files by itself, so without this an export would go nowhere)
+fn save_dir(app: &AppHandle) -> Option<String> {
+    download_dir(app).or_else(|| dirs::download_dir().or_else(dirs::home_dir).map(|p| p.to_string_lossy().to_string()))
+}
+
 // Cloud folders that are already on this computer (Dropbox, Google Drive, iCloud, Yandex Disk, OneDrive)
 fn detect_clouds() -> Vec<Value> {
     let mut out: Vec<Value> = Vec::new();
@@ -245,7 +251,7 @@ async fn native(app: AppHandle, window: WebviewWindow, cmd: String, args: Option
             Ok(json!(true))
         }
         "saveDownload" => {
-            let Some(dir) = download_dir(&app) else { return Ok(Value::Null) };
+            let Some(dir) = save_dir(&app) else { return Ok(Value::Null) };
             let dir = PathBuf::from(dir);
             fs::create_dir_all(&dir).map_err(err)?;
             let raw = Path::new(arg(&a, "name").unwrap_or("")).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
@@ -268,8 +274,8 @@ async fn native(app: AppHandle, window: WebviewWindow, cmd: String, args: Option
             Ok(json!(target.to_string_lossy()))
         }
         "showDownload" => {
-            // only inside the chosen folder
-            if let Some(dir) = download_dir(&app) {
+            // only inside the folder files are saved to
+            if let Some(dir) = save_dir(&app) {
                 let p = path_arg(&a).ok();
                 match p {
                     Some(p) if p.is_file() && p.starts_with(&dir) => { let _ = app.opener().reveal_item_in_dir(p); }
