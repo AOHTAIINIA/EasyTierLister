@@ -19,6 +19,7 @@ const UI = (() => {
       m.closed = true;
       const i = stack.indexOf(m);
       if (i >= 0) stack.splice(i, 1);
+      if (pop && pop.owner === box) closePopover();
       if (parent && !parent.closed && !closingAll) parent.overlay.classList.remove('covered');
       if (onClose) onClose();
 
@@ -36,12 +37,13 @@ const UI = (() => {
           : h('button', { class: 'icon-btn', title: 'Close (Esc)', onClick: m.close }, '✕')));
     }
     m.body = h('div', { class: 'modal-body' }, body);
+    m.body.addEventListener('scroll', () => box.classList.toggle('scrolled', m.body.scrollTop > 4), { passive: true });
     box.appendChild(m.body);
     if (footer) { m.foot = h('div', { class: 'modal-foot' }, footer); box.appendChild(m.foot); }
     overlay.appendChild(box);
     if (same) { if (onClose) queueMicrotask(onClose); return m; }
     let downOnOverlay = false;
-    overlay.addEventListener('mousedown', e => { downOnOverlay = e.target === overlay; });
+    overlay.addEventListener('mousedown', e => { downOnOverlay = e.target === overlay && Date.now() - layerAt > 60; });
     overlay.addEventListener('click', e => { if (e.target === overlay && downOnOverlay) m.close(); });
     document.getElementById('modal-root').appendChild(overlay);
     if (parent) parent.overlay.classList.add('covered');
@@ -101,8 +103,27 @@ const UI = (() => {
     });
   }
 
+  function placeAt(el, anchor, { align = 'left', beside = false } = {}) {
+    const r = anchor.getBoundingClientRect(), w = el.offsetWidth, ht = el.offsetHeight;
+    let x = align === 'right' ? r.right - w : r.left, y = r.bottom + 6;
+    if (beside) { x = U.isRtl() ? r.left - w - 8 : r.right + 8; y = r.top; }
+    else if (y + ht > innerHeight - 8) y = r.top - ht - 6;
+    el.style.left = U.clamp(x, 8, innerWidth - w - 8) + 'px';
+    el.style.top = U.clamp(y, 8, innerHeight - ht - 8) + 'px';
+  }
+
+  function fade(el) {
+    if (U.motion() === 'off') { el.remove(); return; }
+    el.classList.add('closing'); el.style.pointerEvents = 'none'; setTimeout(() => el.remove(), 120);
+  }
+  let layerAt = 0;
+
   let menuAnchor = null, closedAnchor = null, closedAt = 0;
-  function menu(anchor, items, { align = 'left' } = {}) {
+
+  let press = 0, byTouch = false, menuPress = 0;
+  document.addEventListener('pointerdown', e => { press++; byTouch = e.pointerType !== 'mouse'; }, true);
+  const echo = e => byTouch && menuPress === press && e.detail > 0;
+  function menu(anchor, items, place) {
     if (openMenu && menuAnchor === anchor) { closeMenu(); return null; }
     if (anchor === closedAnchor && Date.now() - closedAt < 500) { closedAnchor = null; return null; }
     closeMenu();
@@ -119,35 +140,57 @@ const UI = (() => {
         onClick: e => { e.stopPropagation(); closeMenu(); it.onClick && it.onClick(); },
       }, h('span', { class: 'mi-icon' }, it.icon || ''), h('span', null, it.label), it.hint ? h('span', { class: 'mi-hint' }, it.hint) : null);
     }));
+    el.addEventListener('click', e => { if (echo(e)) { e.preventDefault(); e.stopPropagation(); } }, true);
     document.body.appendChild(el);
-    const r = anchor.getBoundingClientRect();
-    const mw = el.offsetWidth, mh = el.offsetHeight;
-    let x = align === 'right' ? r.right - mw : r.left;
-    let y = r.bottom + 6;
-    if (y + mh > innerHeight - 8) y = Math.max(8, r.top - mh - 6);
-    y = U.clamp(y, 8, innerHeight - 8 - mh);
-    x = U.clamp(x, 8, innerWidth - mw - 8);
-    el.style.left = x + 'px'; el.style.top = y + 'px';
+    placeAt(el, anchor, place);
     openMenu = el;
     menuAnchor = anchor;
+    menuPress = press;
     setTimeout(() => document.addEventListener('mousedown', outside, true), 0);
     return el;
   }
   function outside(e) {
-    if (!openMenu || openMenu.contains(e.target)) return;
+    if (!openMenu || echo(e) || openMenu.contains(e.target) || (pop && pop.el.contains(e.target))) return;
 
     if (e.button === 0 && menuAnchor && menuAnchor.contains && menuAnchor.contains(e.target)) { closedAnchor = menuAnchor; closedAt = Date.now(); }
+    layerAt = Date.now();
     closeMenu();
   }
   function closeMenu() {
-    if (openMenu) {
-      const el = openMenu;
-      openMenu = null; menuAnchor = null;
-      if (U.motion() === 'off') el.remove();
-      else { el.classList.add('closing'); el.style.pointerEvents = 'none'; setTimeout(() => el.remove(), 120); }
-    }
     document.removeEventListener('mousedown', outside, true);
+    if (!openMenu) return;
+    const el = openMenu, from = menuAnchor, now = document.activeElement;
+    openMenu = null; menuAnchor = null;
+    if (el.contains(now) && now.matches(':focus-visible') && from.matches && from.matches('button')) from.focus({ preventScroll: true });
+    if (pop && pop.owner === el) closePopover();
+    fade(el);
   }
+
+  let pop = null, shutAnchor = null;
+  function popover(anchor, content, { onClose } = {}) {
+    closePopover();
+    const el = h('div', { class: 'menu popover' }, content), p = pop = { el, anchor, onClose, owner: anchor.closest('.menu, .modal') };
+    document.body.appendChild(el);
+    placeAt(el, anchor, { align: U.isRtl() ? 'right' : 'left' });
+    setTimeout(() => { if (pop === p) document.addEventListener('mousedown', outsidePop, true); }, 0);
+  }
+  function outsidePop(e) {
+    if (!pop || pop.el.contains(e.target)) return;
+    layerAt = Date.now();
+    shutAnchor = pop.anchor.contains(e.target) ? pop.anchor : null;
+    closePopover();
+  }
+  function closePopover(how) {
+    document.removeEventListener('mousedown', outsidePop, true);
+    if (!pop) return;
+    const p = pop;
+    pop = null;
+    if (p.el.contains(document.activeElement) && p.anchor.isConnected) p.anchor.focus({ preventScroll: true });
+    fade(p.el);
+    if (p.onClose) p.onClose(how);
+  }
+
+  const justShut = anchor => { const yes = shutAnchor === anchor && Date.now() - layerAt < 500; shutAnchor = null; return yes; };
 
   function undo() {
     const at = Store.step();
@@ -216,12 +259,17 @@ const UI = (() => {
 
   const select = (label, options, value, fn) => h('label', { class: 'range' }, h('span', null, label),
     h('select', { class: 'input select', value, onChange: e => fn(e.target.value) }, options.map(([v, l]) => h('option', { value: v }, l))));
-  const color = (label, value, fn) => h('label', { class: 'range' }, h('span', null, label), h('input', { type: 'color', value, onInput: e => fn(e.target.value) }));
+  const color = (label, value, fn) => h('label', { class: 'range' }, h('span', null, label), Color.dot(value, fn));
   const check = (label, on, onChange) => h('label', { class: 'show-row' }, h('input', { type: 'checkbox', checked: on, onChange: e => onChange(e.target.checked) }), h('span', null, label));
+
+  const tierPill = (b, t, cls = '') => h('span', b.tierNames === false
+    ? { class: 'pill-dot ' + cls, style: { '--c': t.color }, ownTitle: t.label }
+    : { class: 'pill-badge ' + cls, style: { '--c': t.color }, own: t.label });
 
   function placeBadge(b, id) {
     const loc = Store.locate(b, id);
-    return loc && loc.tier ? h('span', { class: 'pill-badge', style: { '--c': loc.tier.color }, own: loc.tier.label }) : h('span', { class: 'pill-badge muted-b' }, 'unsorted');
+    if (loc && loc.tier && Store.isBlind(b)) return h('span', { class: 'pill-badge muted-b' }, 'sorted');
+    return loc && loc.tier ? tierPill(b, loc.tier) : h('span', { class: 'pill-badge muted-b' }, 'unsorted');
   }
 
   function cardTile(b, id, onClick, { image = true, note = null } = {}) {
@@ -248,14 +296,27 @@ const UI = (() => {
   }
   function hideTip() { clearTimeout(tipTimer); if (tipEl) { tipEl.remove(); tipEl = null; } }
 
+  const CONTROLS = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]';
+  const reachable = x => x.tabIndex >= 0 && (x.type !== 'radio' || x.checked) && (x.checkVisibility ? x.checkVisibility({ checkVisibilityCSS: true, visibilityProperty: true }) : x.getClientRects().length > 0);
+  function moveFocus(e) {
+    const t = top(), box = pop ? pop.el : openMenu || (t && t.box), arrow = e.key === 'ArrowUp' || e.key === 'ArrowDown';
+    if (!box || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (arrow && (box !== openMenu || (e.target.matches && e.target.matches('input, select, textarea')))) return;
+    const list = [...box.querySelectorAll(arrow ? '.menu-item:not(:disabled)' : CONTROLS)].filter(reachable), n = list.length;
+    const back = arrow ? e.key === 'ArrowUp' : e.shiftKey, now = document.activeElement, i = list.indexOf(now), edge = back ? 0 : n - 1;
+    if (!arrow && n && box.contains(now) && i !== edge) return;
+    e.preventDefault();
+    if (n) list[arrow && i >= 0 && i !== edge ? i + (back ? -1 : 1) : n - 1 - edge].focus();
+  }
   document.addEventListener('keydown', e => {
+    if (e.key === 'Tab' || e.key === 'ArrowUp' || e.key === 'ArrowDown') { moveFocus(e); return; }
     if (e.key !== 'Escape') return;
 
-    if (openMenu) { closeMenu(); e.preventDefault(); e.stopImmediatePropagation(); return; }
+    if (pop || openMenu) { if (pop) closePopover('cancel'); else closeMenu(); e.preventDefault(); e.stopImmediatePropagation(); return; }
     const t = top();
     if (t) { e.preventDefault(); e.stopImmediatePropagation(); t.close(); }
   });
 
-  return { modal, top, closeAll, confirm, choose, prompt, menu, closeMenu, toast, undo, progress, gesture, seg, toggle, range, select, color, check, placeBadge, cardTile, showTip, hideTip, isMenuOpen: () => !!openMenu };
+  return { modal, top, closeAll, confirm, choose, prompt, menu, closeMenu, popover, closePopover, justShut, toast, undo, progress, gesture, seg, toggle, range, select, color, check, tierPill, placeBadge, cardTile, showTip, hideTip, isMenuOpen: () => !!(openMenu || pop) };
 })();
 

@@ -29,6 +29,8 @@ EasyTierLister는 노래, 영화, 게임 등 무엇이든 순위를 매기는 �
 - 컴퓨터에 설치된 모든 글꼴을 모든 보드에 공통으로 또는 보드마다 따로 쓸 수 있어요. 다크, 라이트, EDA 테마.
 - 구간별 평가: 곡을 들으면서 구간마다 평가하고, 평균으로 티어가 정해져요.
 - “새 보드”와 “보드 꾸미기” 창에서 결과를 바로 미리 볼 수 있어요: 카드 모양, 티어 너비, 라벨, 배경, 커버, 순위 번호.
+- 블라인드 모드는 이미 티어에 넣은 것을 숨겨서 이전 평가가 새 평가에 영향을 주지 않아요. 미분류 카드는 티어를 클릭하거나 숫자 키로 한 장씩 평가할 수 있어요.
+- 색: 티어 메뉴의 준비된 20가지 색과 HEX 코드, 스포이트가 있는 내 색 창. 사용한 색을 기억하고 마지막 색부터 시작해요.
 - 보드 통계, 이름·연도·점수순 정렬, 무작위 카드, 중복 카드 찾기.
 - 보드를 이미지 한 장으로: 배경과 크기를 고르고 저장하거나 채팅에 바로 복사해요.
 - 하루에 한 번, 그리고 데이터가 바뀌기 전에 백업을 만들어요. 어느 것이든 되돌릴 수 있어요.
@@ -43,7 +45,9 @@ EasyTierLister는 노래, 영화, 게임 등 무엇이든 순위를 매기는 �
 | --- | --- |
 | <img src="../../docs/screenshots/board.png" alt="보드"><br><sub>보드</sub> | <img src="../../docs/screenshots/light.png" alt="라이트 테마"><br><sub>라이트 테마</sub> |
 | <img src="../../docs/screenshots/eda.png" alt="EDA 테마"><br><sub>EDA 테마</sub> | <img src="../../docs/screenshots/card.png" alt="카드"><br><sub>카드</sub> |
+| <img src="../../docs/screenshots/blind.png" alt="블라인드 모드"><br><sub>블라인드 모드</sub> | <img src="../../docs/screenshots/rate.png" alt="카드 한 장씩"><br><sub>카드 한 장씩</sub> |
 | <img src="../../docs/screenshots/newboard.png" alt="새 보드"><br><sub>새 보드</sub> | <img src="../../docs/screenshots/design.png" alt="보드 꾸미기"><br><sub>보드 꾸미기</sub> |
+| <img src="../../docs/screenshots/colors.png" alt="티어 색"><br><sub>티어 색</sub> | <img src="../../docs/screenshots/mix.png" alt="색 섞기"><br><sub>색 섞기</sub> |
 | <img src="../../docs/screenshots/picture.png" alt="보드 이미지"><br><sub>보드 이미지</sub> | <img src="../../docs/screenshots/stats.png" alt="보드 통계"><br><sub>보드 통계</sub> |
 | <img src="../../docs/screenshots/crop.png" alt="이미지 자르기"><br><sub>이미지 자르기</sub> | <img src="../../docs/screenshots/links.png" alt="링크로 만든 카드"><br><sub>링크로 만든 카드</sub> |
 | <img src="../../docs/screenshots/battle.png" alt="대결: 랭킹"><br><sub>대결: 랭킹</sub> | <img src="../../docs/screenshots/king.png" alt="언덕의 왕"><br><sub>언덕의 왕</sub> |

@@ -40,6 +40,9 @@ const Store = (() => {
   let lastUndoKey = null, lastUndoTime = 0;
 
   const UNDO_STEPS = 80, UNDO_CHARS = 60e6;
+
+  let held = false;
+  const hold = on => { held = on; lastUndoKey = null; };
   let step = 0;
   let level = 0;
   function pushUndo(json) {
@@ -277,7 +280,7 @@ const Store = (() => {
     if (opts.undo !== false) {
       const key = opts.undo || null;
       const now = Date.now();
-      if (!(key && key === lastUndoKey && now - lastUndoTime < 2500)) {
+      if (!(key && key === lastUndoKey && (held || now - lastUndoTime < 2500))) {
         pushUndo(JSON.stringify(state));
         redoStack = [];
       }
@@ -365,6 +368,13 @@ const Store = (() => {
     b.tiers.forEach(t => out.push(...t.items));
     out.push(...b.pool);
     return out;
+  }
+
+  function listIds(b) {
+    const ids = orderedIds(b);
+    if (!isBlind(b)) return ids;
+    const at = id => (b.items[id] && b.items[id].createdAt) || 0;
+    return ids.sort((x, y) => at(x) - at(y) || (x < y ? -1 : 1));
   }
 
   const cardCount = (s = state) => ((s && s.boards) || []).reduce((n, b) => n + Object.keys((b && b.items) || {}).length, 0);
@@ -456,6 +466,7 @@ const Store = (() => {
       const c = cloneBoard(src, undefined, itemMap);
       s.boards.splice(s.boards.indexOf(src) + 1, 0, c);
       s.activeId = c.id;
+      if (isBlind(src)) s.settings.blind = blindBoards().concat(c.id);
       return c.id;
     }, { board: false });
   }
@@ -692,11 +703,24 @@ const Store = (() => {
     });
   }
 
-  function addTier(label, afterId) {
+  function nextColor(colors, pal) {
+    const used = new Set(colors.map(c => String(c).toLowerCase())), free = cs => cs.find(c => !used.has(c.toLowerCase()));
+    const sets = [TIER_PALETTES.classic.colors, ...Object.values(TEMPLATES).map(t => t.colors || []), ...Object.values(palettes()).map(p => p.colors)];
+    const same = cs => cs.filter(c => used.has(c.toLowerCase())).length;
+    const own = pal || sets.reduce((a, x) => (same(x) > same(a) ? x : a));
+    return free(own) || free(sets.flat()) || own[colors.length % own.length];
+  }
+
+  function newTierName(labels) {
+    const base = I18n.t('New');
+    let name = base;
+    for (let n = 2; labels.includes(name); n++) name = base + ' ' + n;
+    return name;
+  }
+  function addTier(afterId) {
     update(() => {
       const b = board();
-      const pal = TIER_PALETTES.classic.colors;
-      const t = makeTier(label || I18n.t('New'), pal[b.tiers.length % pal.length]);
+      const t = makeTier(newTierName(b.tiers.map(x => x.label)), nextColor(b.tiers.map(x => x.color)));
       const i = afterId ? b.tiers.findIndex(x => x.id === afterId) : -1;
       if (i >= 0) b.tiers.splice(i + 1, 0, t); else b.tiers.push(t);
     });
@@ -711,6 +735,13 @@ const Store = (() => {
   function collapseTier(id, on) {
     const live = new Set(state.boards.flatMap(b => b.tiers.map(t => t.id)));
     setSetting('folded', foldedTiers().filter(x => x !== id && live.has(x)).concat(on ? id : []));
+  }
+
+  const blindBoards = () => (Array.isArray(state.settings.blind) ? state.settings.blind : []);
+  const isBlind = b => !!b && blindBoards().includes(b.id);
+  function setBlind(id, on) {
+    const live = new Set(state.boards.map(b => b.id));
+    setSetting('blind', blindBoards().filter(x => x !== id && live.has(x)).concat(on ? id : []));
   }
 
   function moveTier(id, dir) {
@@ -788,7 +819,7 @@ const Store = (() => {
     return t.id;
   }
 
-  function updateTag(id, patch) { update(s => { const t = tag(id); if (!t) return; Object.assign(t, patch); if (patch.name) sameTags(s); }, { board: false }); }
+  function updateTag(id, patch, undoKey) { update(s => { const t = tag(id); if (!t) return; Object.assign(t, patch); if (patch.name) sameTags(s); }, { board: false, undo: undoKey }); }
 
   function deleteTag(id) {
     update(s => {
@@ -1108,9 +1139,9 @@ const Store = (() => {
   function saveFilter(name, q) { update(s => { s.savedFilters.push({ id: U.uid('f_'), name, q }); }, { board: false }); }
   function deleteFilter(id) { update(s => { s.savedFilters = s.savedFilters.filter(f => f.id !== id); }, { board: false }); }
 
-  const DEVICE_SETTINGS = ['font', 'fontHead', 'fontScope', 'updNotify', 'updAuto', 'sidebar', 'folded'];
+  const DEVICE_SETTINGS = ['font', 'fontHead', 'fontScope', 'updNotify', 'updAuto', 'sidebar', 'folded', 'blind'];
 
-  const VIEW_SETTINGS = ['theme', 'filterMode', 'crtFx', 'crtFps', 'dateFormat', 'dateRoman', 'battleShow', 'segRate', 'dkSpeed', 'dkHints'];
+  const VIEW_SETTINGS = ['theme', 'filterMode', 'crtFx', 'crtFps', 'dateFormat', 'dateRoman', 'battleShow', 'segRate', 'dkSpeed', 'dkHints', 'colors'];
 
   const deviceSettings = (s, fresh = false) => { const o = {}; DEVICE_SETTINGS.concat(fresh ? [] : VIEW_SETTINGS).forEach(k => { o[k] = s.settings ? s.settings[k] : undefined; }); return o; };
   function setSetting(k, v) { state.settings[k] = v; emit('settings'); save(); }
@@ -1119,14 +1150,14 @@ const Store = (() => {
 
   return {
     TIER_PALETTES, BG_KEYS, TEMPLATES, TAG_COLORS, LOOK_NUMS, PIC_NUMS, LOOK_KEYS, COVER_KEYS, lookNum, picNum, takeKeys, cleanFont, deviceSettings, cropOf,
-    load, get, on, onSaved, update, undo, redo, step: () => step, level: () => level, forgetLast, undoImages, replaceState, normalize, flush: () => save.flush() || writing, unsaved: () => save.pending() || !!writing,
+    load, get, on, onSaved, update, undo, redo, step: () => step, level: () => level, forgetLast, hold, undoImages, replaceState, normalize, flush: () => save.flush() || writing, unsaved: () => save.pending() || !!writing,
     tierCounts, battlePlan, planZones, placesOf, applyBattleLayout,
     isStarter, dropStarters, hasRealBoards, addNewFrom,
     canUndo: () => undoStack.length > 0, canRedo: () => redoStack.length > 0,
-    board, tag, tagByName, locate, zoneList, orderedIds, cardCount, tagCounts, dateText, referencedImages, makeItem,
+    board, tag, tagByName, locate, zoneList, orderedIds, listIds, cardCount, tagCounts, dateText, referencedImages, makeItem,
     createBoard, setActive, updateBoard, deleteBoard, duplicateBoard, moveBoard, cloneBoard, boardOrder, placeBoard, setBoardPinned, patchBoard, copyLook, resetLook,
     addItems, moveItem, moveItems, sendItems, tagItems, sortItems, updateItem, patchItems, deleteItems, duplicateItems, findTwins, mergeTwins,
-    addTier, updateTier, moveTier, moveTierTo, isCollapsed, collapseTier, clearTier, deleteTier, applyPalette,
+    addTier, nextColor, newTierName, updateTier, moveTier, moveTierTo, isCollapsed, collapseTier, isBlind, setBlind, clearTier, deleteTier, applyPalette,
     ensureTag, updateTag, deleteTag, toggleItemTag,
     recordBattle, restoreStats, resetRatings, distribute,
     mergeBoards, mergeStates, importBoards,

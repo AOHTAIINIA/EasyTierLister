@@ -1,0 +1,137 @@
+'use strict';
+
+const Color = (() => {
+  const { h, ic, G } = U;
+  const KEEP = 20;
+
+  const valid = c => typeof c === 'string' && U.HEX.test(c);
+  const uniq = list => [...new Set(list.filter(valid).map(c => c.toLowerCase()))];
+  const memory = () => {
+    const m = Store.get().settings.colors || {};
+    return { list: uniq(Array.isArray(m.list) ? m.list : []), last: Object.assign({}, m.last) };
+  };
+  const last = kind => { const c = memory().last[kind]; return valid(c) ? c.toLowerCase() : null; };
+  const isPicked = c => valid(c) && memory().list.includes(c.toLowerCase());
+  function remember(color, kind) {
+    if (!valid(color)) return;
+    const m = memory(), c = color.toLowerCase();
+    Store.setSetting('colors', { list: uniq([c, ...m.list]).slice(0, KEEP), last: kind ? Object.assign(m.last, { [kind]: c }) : m.last });
+  }
+
+  function recent(n = KEEP, skip = []) {
+    const b = Store.board(), boards = [b, ...Store.get().boards.filter(x => x !== b)];
+    return uniq([...memory().list, ...boards.flatMap(x => x.tiers.flatMap(t => [t.color, t.grad]))]).filter(c => !skip.includes(c)).slice(0, n);
+  }
+
+  function toHsv(hex) {
+    const [r, g, b] = U.hexToRgb(hex).map(v => v / 255), max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+    const hue = !d ? 0 : max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [hue * 60, max ? d / max : 0, max];
+  }
+  function toHex([hue, s, v]) {
+    const part = n => { const k = (n + hue / 60) % 6; return (v - v * s * U.clamp(Math.min(k, 4 - k), 0, 1)) * 255; };
+    return U.rgbToHex([part(5), part(3), part(1)]);
+  }
+
+  function parse(text, short = true) {
+    const t = String(text).trim(), full = /^#?([\da-f]{6})$/i.exec(t), three = short && /^#?([\da-f])([\da-f])([\da-f])$/i.exec(t);
+    if (full) return '#' + full[1].toLowerCase();
+    if (three) return '#' + three.slice(1).map(x => x + x).join('').toLowerCase();
+    const n = (/^(?:rgba?\s*\()?\s*(\d{1,3})[\s,;]+(\d{1,3})[\s,;]+(\d{1,3})(?:[\s,;/]+[\d.]+%?)?\s*\)?$/i.exec(t) || []).slice(1).map(Number);
+    return n.length && n.every(v => v <= 255) ? U.rgbToHex(n) : null;
+  }
+
+  function pick(anchor, { was = '', shown = was, start = null, kind = null, onInput, onDone }) {
+    if (UI.justShut(anchor)) return;
+    UI.closePopover();
+    const from = valid(shown) ? shown.toLowerCase() : '#888888', at = Store.step();
+    let hex = from, hsv = toHsv(from), value = was, raf = 0;
+    const put = v => { if (v !== value) { value = v; onInput(v); } };
+
+    const flush = () => { cancelAnimationFrame(raf); raf = 0; put(hex); };
+    const send = () => { if (!raf) raf = requestAnimationFrame(flush); };
+
+    const knob = h('i'), area = h('div', { class: 'cp-area', tabindex: '0', role: 'slider', 'aria-label': 'Saturation and brightness' }, knob);
+    const hue = h('input', { type: 'range', class: 'cp-hue', min: 0, max: 359, step: 1, 'aria-label': 'Hue', onInput: () => move([+hue.value, hsv[1], hsv[2]]) });
+    const old = h('button', { type: 'button', class: 'cp-old', title: 'Back to the previous color', style: { background: from }, onClick: () => { show(from); cancelAnimationFrame(raf); raf = 0; put(was); } });
+    const code = h('input', { class: 'input cp-code', spellcheck: 'false', autocomplete: 'off', maxlength: '32', title: 'Color code', 'aria-label': 'Color code',
+      onFocus: () => code.select(),
+      onInput: () => { const c = parse(code.value, false); if (c) { show(c, true); send(); } },
+      onChange: () => { const c = parse(code.value); if (c) { show(c); send(); } else show(hex); },
+      onKeydown: e => { if (e.key === 'Enter') { e.preventDefault(); const c = parse(code.value); if (c) { show(c); flush(); UI.closePopover(); } else code.select(); } } });
+    const dropper = window.EyeDropper ? h('button', { type: 'button', class: 'btn icon cp-drop', title: 'Pick a color from the screen', onClick: async () => {
+      try { const c = parse((await new EyeDropper().open()).sRGBHex); if (c) { show(c); send(); } } catch (e) {  }
+    } }, ic(G.dropper)) : null;
+    const chips = recent().map(c => h('button', { type: 'button', class: 'sw', dataset: { c }, title: c.toUpperCase(), style: { background: c }, onClick: () => { show(c); send(); } }));
+
+    function show(c, typing) {
+      const v = toHsv(c);
+      hsv = v[1] && v[2] ? v : [hsv[0], v[2] ? v[1] : hsv[1], v[2]];
+      hex = c;
+      paint(typing);
+    }
+    function move(v) { hsv = v; hex = toHex(v); paint(); send(); }
+    function paint(typing) {
+      box.style.setProperty('--h', hsv[0].toFixed(1));
+      box.style.setProperty('--c', hex);
+      knob.style.left = hsv[1] * 100 + '%'; knob.style.top = (1 - hsv[2]) * 100 + '%';
+      hue.value = String(Math.round(hsv[0]));
+      if (!typing) code.value = hex.toUpperCase();
+      area.setAttribute('aria-valuetext', hex);
+      chips.forEach(x => x.classList.toggle('on', x.dataset.c === hex));
+    }
+    const point = e => { const r = area.getBoundingClientRect(); move([hsv[0], U.clamp((e.clientX - r.left) / r.width, 0, 1), 1 - U.clamp((e.clientY - r.top) / r.height, 0, 1)]); };
+    let held = false;
+    area.addEventListener('pointerdown', e => { if (e.button !== 0) return; held = true; try { area.setPointerCapture(e.pointerId); } catch (err) {  } point(e); });
+    area.addEventListener('pointermove', e => { if (held) point(e); });
+    ['pointerup', 'pointercancel'].forEach(n => area.addEventListener(n, () => { held = false; }));
+    area.addEventListener('keydown', e => {
+      const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+      if (!d) return;
+      e.preventDefault();
+      const k = e.shiftKey ? 0.1 : 0.01;
+      move([hsv[0], U.clamp(hsv[1] + d[0] * k, 0, 1), U.clamp(hsv[2] + d[1] * k, 0, 1)]);
+    });
+
+    const box = h('div', { class: 'cp' }, area, hue,
+      h('div', { class: 'cp-row' }, h('div', { class: 'cp-pair' }, old, h('i')), code, dropper),
+      chips.length ? h('div', { class: 'cp-recent' }, h('div', { class: 'menu-header' }, 'Recent colors'), h('div', { class: 'swatches' }, chips)) : null,
+      h('div', { class: 'cp-foot' },
+        h('button', { type: 'button', class: 'btn small ghost', onClick: () => UI.closePopover('cancel') }, 'Cancel'),
+        h('button', { type: 'button', class: 'btn small primary', onClick: () => UI.closePopover('ok') }, 'Done')));
+
+    box.addEventListener('keydown', e => {
+      if (e.key === 'Escape' || e.key === 'Tab') return;
+      e.stopPropagation();
+      if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ' && e.target !== code) { e.preventDefault(); old.click(); }
+      if (e.key === 'Enter' && (e.target === area || e.target === hue)) { e.preventDefault(); UI.closePopover('ok'); }
+    });
+
+    Store.hold(true);
+    UI.popover(anchor, box, {
+      onClose: how => {
+        if (how === 'cancel') { cancelAnimationFrame(raf); raf = 0; put(was); } else if (raf) flush();
+        Store.hold(false);
+        if (value === was) { if (Store.step() === at + 1) Store.forgetLast(at + 1); } else remember(value, kind);
+        if (onDone) onDone(how === 'cancel' ? null : value, how);
+      },
+    });
+    show(from);
+    if (valid(start) && start.toLowerCase() !== from) { show(start.toLowerCase()); flush(); }
+    area.focus({ preventScroll: true });
+  }
+
+  function dot(value, onInput, { title = 'Click to pick a color', cls = '', onDone } = {}) {
+    let cur = '';
+    const el = h('button', { type: 'button', class: 'color-dot' + (cls ? ' ' + cls : ''), title, onClick: e => {
+      e.preventDefault();
+      pick(el, { was: cur, onInput: c => { el.set(c); onInput(c); }, onDone });
+    } });
+    el.set = c => { cur = c; el.style.setProperty('--c', c); };
+    el.set(value);
+    return el;
+  }
+
+  return { pick, dot, recent, remember, last, isPicked, parse, toHsv, toHex };
+})();
+

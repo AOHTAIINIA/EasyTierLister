@@ -29,6 +29,8 @@ EasyTierLister ist eine App für Tierlisten: Songs, Filme, Spiele und alles ande
 - Jede auf dem Computer installierte Schrift, für alle Boards oder pro Board. Dunkles, helles und EDA-Design.
 - Bewertung nach Abschnitten: Hör dir einen Titel an und bewerte ihn Stück für Stück; der Durchschnitt bringt ihn in eine Stufe.
 - Die Fenster „Neues Board“ und „Board-Design“ zeigen das Ergebnis sofort: Kartenform, Stufenbreite, Beschriftungen, Hintergrund, Titelbild und Platznummern.
+- Der Blindmodus verbirgt, was schon in den Stufen liegt, damit frühere Wertungen die neuen nicht beeinflussen. Unsortierte Karten lassen sich einzeln bewerten: per Klick auf die Stufe oder mit den Zifferntasten.
+- Farben: 20 fertige im Stufenmenü und ein Fenster für die eigene Farbe mit HEX-Code und Pipette. Es merkt sich deine Farben und beginnt mit der letzten.
 - Board-Statistik, Sortieren nach Titel, Jahr oder Wertung, eine zufällige Karte und die Suche nach doppelten Karten.
 - Das Board als Bild: Hintergrund und Größe wählen, speichern oder direkt in einen Chat kopieren.
 - Einmal am Tag und vor jedem Ersetzen der Daten entsteht eine Sicherungskopie. Jede lässt sich zurückholen.
@@ -43,7 +45,9 @@ EasyTierLister ist eine App für Tierlisten: Songs, Filme, Spiele und alles ande
 | --- | --- |
 | <img src="../../docs/screenshots/board.png" alt="Board"><br><sub>Board</sub> | <img src="../../docs/screenshots/light.png" alt="Helles Design"><br><sub>Helles Design</sub> |
 | <img src="../../docs/screenshots/eda.png" alt="EDA-Design"><br><sub>EDA-Design</sub> | <img src="../../docs/screenshots/card.png" alt="Karte"><br><sub>Karte</sub> |
+| <img src="../../docs/screenshots/blind.png" alt="Blindmodus"><br><sub>Blindmodus</sub> | <img src="../../docs/screenshots/rate.png" alt="Eine Karte nach der anderen"><br><sub>Eine Karte nach der anderen</sub> |
 | <img src="../../docs/screenshots/newboard.png" alt="Neues Board"><br><sub>Neues Board</sub> | <img src="../../docs/screenshots/design.png" alt="Board-Design"><br><sub>Board-Design</sub> |
+| <img src="../../docs/screenshots/colors.png" alt="Stufenfarbe"><br><sub>Stufenfarbe</sub> | <img src="../../docs/screenshots/mix.png" alt="Farben mischen"><br><sub>Farben mischen</sub> |
 | <img src="../../docs/screenshots/picture.png" alt="Board als Bild"><br><sub>Board als Bild</sub> | <img src="../../docs/screenshots/stats.png" alt="Board-Statistik"><br><sub>Board-Statistik</sub> |
 | <img src="../../docs/screenshots/crop.png" alt="Bild zuschneiden"><br><sub>Bild zuschneiden</sub> | <img src="../../docs/screenshots/links.png" alt="Karte aus einem Link"><br><sub>Karte aus einem Link</sub> |
 | <img src="../../docs/screenshots/battle.png" alt="Duell: Rangliste"><br><sub>Duell: Rangliste</sub> | <img src="../../docs/screenshots/king.png" alt="König des Hügels"><br><sub>König des Hügels</sub> |

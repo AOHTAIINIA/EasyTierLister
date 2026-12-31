@@ -29,6 +29,8 @@ EasyTierLister je aplikace na tier listy: písně, filmy, hry a cokoli dalšího
 - Libovolné písmo nainstalované v počítači, společné pro všechny nástěnky nebo vlastní pro každou. Tmavý, světlý a EDA motiv.
 - Hodnocení po úsecích: posloucháte skladbu a hodnotíte ji po kouscích, průměr ji zařadí do úrovně.
 - Okna „Nová nástěnka“ a „Vzhled nástěnky“ hned ukazují výsledek: tvar karet, šířku a popisky úrovní, pozadí, obálku a čísla míst.
+- Režim naslepo skryje to, co už je v úrovních, takže dřívější hodnocení neovlivní nová. Neroztříděné karty jde hodnotit po jedné: kliknutím na úroveň nebo číslicemi.
+- Barvy: 20 hotových v nabídce úrovně a okno vlastní barvy s kódem HEX a kapátkem. Pamatuje si použité barvy a začíná tou poslední.
 - Statistika nástěnky, řazení podle názvu, roku nebo hodnocení, náhodná karta a hledání stejných karet.
 - Nástěnka jako obrázek: vyber pozadí a velikost, ulož ho nebo rovnou zkopíruj do chatu.
 - Záloha se dělá jednou denně a před každým nahrazením dat. Kteroukoli jde obnovit.
@@ -43,7 +45,9 @@ EasyTierLister je aplikace na tier listy: písně, filmy, hry a cokoli dalšího
 | --- | --- |
 | <img src="../../docs/screenshots/board.png" alt="Nástěnka"><br><sub>Nástěnka</sub> | <img src="../../docs/screenshots/light.png" alt="Světlý motiv"><br><sub>Světlý motiv</sub> |
 | <img src="../../docs/screenshots/eda.png" alt="Motiv EDA"><br><sub>Motiv EDA</sub> | <img src="../../docs/screenshots/card.png" alt="Karta"><br><sub>Karta</sub> |
+| <img src="../../docs/screenshots/blind.png" alt="Režim naslepo"><br><sub>Režim naslepo</sub> | <img src="../../docs/screenshots/rate.png" alt="Jedna karta po druhé"><br><sub>Jedna karta po druhé</sub> |
 | <img src="../../docs/screenshots/newboard.png" alt="Nová nástěnka"><br><sub>Nová nástěnka</sub> | <img src="../../docs/screenshots/design.png" alt="Vzhled nástěnky"><br><sub>Vzhled nástěnky</sub> |
+| <img src="../../docs/screenshots/colors.png" alt="Barva úrovně"><br><sub>Barva úrovně</sub> | <img src="../../docs/screenshots/mix.png" alt="Míchání barev"><br><sub>Míchání barev</sub> |
 | <img src="../../docs/screenshots/picture.png" alt="Obrázek nástěnky"><br><sub>Obrázek nástěnky</sub> | <img src="../../docs/screenshots/stats.png" alt="Statistika nástěnky"><br><sub>Statistika nástěnky</sub> |
 | <img src="../../docs/screenshots/crop.png" alt="Oříznutí obrázku"><br><sub>Oříznutí obrázku</sub> | <img src="../../docs/screenshots/links.png" alt="Karta z odkazu"><br><sub>Karta z odkazu</sub> |
 | <img src="../../docs/screenshots/battle.png" alt="Souboj: žebříček"><br><sub>Souboj: žebříček</sub> | <img src="../../docs/screenshots/king.png" alt="Král kopce"><br><sub>Král kopce</sub> |

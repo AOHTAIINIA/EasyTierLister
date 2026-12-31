@@ -29,6 +29,8 @@ EasyTierLister şarkılar, filmler, oyunlar ve her şey için bir seviye listesi
 - Bilgisayarda yüklü herhangi bir yazı tipi, tüm panolar için ortak ya da her pano için ayrı. Koyu, açık ve EDA temaları.
 - Bölümlere göre puanlama: bir şarkıyı dinleyip bölüm bölüm puanlarsınız, ortalama onu bir seviyeye koyar.
 - “Yeni pano” ve “Pano tasarımı” pencereleri sonucu anında gösterir: kart biçimi, seviye genişliği, etiketler, arka plan, kapak ve sıra numaraları.
+- Gizli mod seviyelerde olanları gizler, böylece eski puanlar yenilerini etkilemez. Ayrılmamış kartlar tek tek puanlanabilir: seviyeye tıklayarak ya da rakam tuşlarıyla.
+- Renkler: seviye menüsünde 20 hazır renk ve HEX kodu ile damlalığı olan kendi renk pencereniz. Kullandığınız renkleri hatırlar ve sonuncusuyla başlar.
 - Pano istatistikleri, ada, yıla veya puana göre sıralama, rastgele kart ve aynı kartları bulma.
 - Pano tek bir görsel olarak: arka planı ve boyutu seçin, kaydedin ya da doğrudan sohbete kopyalayın.
 - Günde bir kez ve veriler değiştirilmeden önce yedek alınır. İstediğinizi geri yükleyebilirsiniz.
@@ -43,7 +45,9 @@ EasyTierLister şarkılar, filmler, oyunlar ve her şey için bir seviye listesi
 | --- | --- |
 | <img src="../../docs/screenshots/board.png" alt="Pano"><br><sub>Pano</sub> | <img src="../../docs/screenshots/light.png" alt="Açık tema"><br><sub>Açık tema</sub> |
 | <img src="../../docs/screenshots/eda.png" alt="EDA teması"><br><sub>EDA teması</sub> | <img src="../../docs/screenshots/card.png" alt="Kart"><br><sub>Kart</sub> |
+| <img src="../../docs/screenshots/blind.png" alt="Gizli mod"><br><sub>Gizli mod</sub> | <img src="../../docs/screenshots/rate.png" alt="Her seferinde bir kart"><br><sub>Her seferinde bir kart</sub> |
 | <img src="../../docs/screenshots/newboard.png" alt="Yeni pano"><br><sub>Yeni pano</sub> | <img src="../../docs/screenshots/design.png" alt="Pano tasarımı"><br><sub>Pano tasarımı</sub> |
+| <img src="../../docs/screenshots/colors.png" alt="Seviye rengi"><br><sub>Seviye rengi</sub> | <img src="../../docs/screenshots/mix.png" alt="Renk karıştırma"><br><sub>Renk karıştırma</sub> |
 | <img src="../../docs/screenshots/picture.png" alt="Pano görseli"><br><sub>Pano görseli</sub> | <img src="../../docs/screenshots/stats.png" alt="Pano istatistikleri"><br><sub>Pano istatistikleri</sub> |
 | <img src="../../docs/screenshots/crop.png" alt="Resim kırpma"><br><sub>Resim kırpma</sub> | <img src="../../docs/screenshots/links.png" alt="Bağlantıdan kart"><br><sub>Bağlantıdan kart</sub> |
 | <img src="../../docs/screenshots/battle.png" alt="Düello: sıralama"><br><sub>Düello: sıralama</sub> | <img src="../../docs/screenshots/king.png" alt="Tepenin kralı"><br><sub>Tepenin kralı</sub> |

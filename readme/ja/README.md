@@ -29,6 +29,8 @@ EasyTierLister は、曲、映画、ゲームなど何でもランク付けで�
 - パソコンにインストールされた任意のフォントを、全ボード共通またはボードごとに使えます。ダーク、ライト、EDA テーマ。
 - パートごとの評価：曲を聴きながらパートごとに評価し、その平均でティアが決まります。
 - 「新しいボード」と「ボードのデザイン」では仕上がりをその場で確認できます：カードの形、ティアの幅、ラベル、背景、カバー、順位の番号。
+- ブラインドモードはティアに入れたものを隠すので、前の評価が新しい評価に影響しません。未分類のカードは1枚ずつ評価できます：ティアをクリックするか数字キーを押します。
+- 色：ティアのメニューに20色、さらに HEX コードとスポイト付きの自分の色のウィンドウ。使った色を覚えていて、前回の色から始まります。
 - ボードの統計、名前・年・レーティング順の並べ替え、ランダムなカード、重複カードの検索。
 - ボードを1枚の画像に：背景とサイズを選んで保存、またはそのままチャットにコピー。
 - 1日1回と、データが置き換わる前に自動でバックアップ。どれでも元に戻せます。
@@ -43,7 +45,9 @@ EasyTierLister は、曲、映画、ゲームなど何でもランク付けで�
 | --- | --- |
 | <img src="../../docs/screenshots/board.png" alt="ボード"><br><sub>ボード</sub> | <img src="../../docs/screenshots/light.png" alt="ライトテーマ"><br><sub>ライトテーマ</sub> |
 | <img src="../../docs/screenshots/eda.png" alt="EDA テーマ"><br><sub>EDA テーマ</sub> | <img src="../../docs/screenshots/card.png" alt="カード"><br><sub>カード</sub> |
+| <img src="../../docs/screenshots/blind.png" alt="ブラインドモード"><br><sub>ブラインドモード</sub> | <img src="../../docs/screenshots/rate.png" alt="1枚ずつ"><br><sub>1枚ずつ</sub> |
 | <img src="../../docs/screenshots/newboard.png" alt="新しいボード"><br><sub>新しいボード</sub> | <img src="../../docs/screenshots/design.png" alt="ボードのデザイン"><br><sub>ボードのデザイン</sub> |
+| <img src="../../docs/screenshots/colors.png" alt="ティアの色"><br><sub>ティアの色</sub> | <img src="../../docs/screenshots/mix.png" alt="色を混ぜる"><br><sub>色を混ぜる</sub> |
 | <img src="../../docs/screenshots/picture.png" alt="ボードの画像"><br><sub>ボードの画像</sub> | <img src="../../docs/screenshots/stats.png" alt="ボードの統計"><br><sub>ボードの統計</sub> |
 | <img src="../../docs/screenshots/crop.png" alt="画像のトリミング"><br><sub>画像のトリミング</sub> | <img src="../../docs/screenshots/links.png" alt="リンクからカード"><br><sub>リンクからカード</sub> |
 | <img src="../../docs/screenshots/battle.png" alt="対決：ランキング"><br><sub>対決：ランキング</sub> | <img src="../../docs/screenshots/king.png" alt="キング・オブ・ザ・ヒル"><br><sub>キング・オブ・ザ・ヒル</sub> |

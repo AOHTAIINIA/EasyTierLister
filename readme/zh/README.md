@@ -29,6 +29,8 @@ EasyTierLister 是一款等级列表应用：歌曲、电影、游戏，什么�
 - 可使用电脑上安装的任意字体，所有看板通用或每个看板单独设置。深色、浅色和 EDA 主题。
 - 分段评分：边听歌曲边逐段评分，平均分决定它进入哪个等级。
 - “新建看板”和“看板外观”窗口会实时预览效果：卡片形状、等级宽度、标签样式、背景、封面和名次编号。
+- 盲评模式会隐藏已放入等级的内容，之前的评分不会影响新的评分。未分类的卡片可以逐张评分：点击等级或按数字键。
+- 颜色：等级菜单里有 20 种现成颜色，还有带 HEX 代码和取色器的自定义颜色窗口。它会记住用过的颜色，并从上一次的颜色开始。
 - 看板统计，按名称、年份或评分排序，随机卡片，以及查找重复的卡片。
 - 把看板变成一张图片：选好背景和尺寸，保存，或直接复制到聊天里。
 - 每天一次，以及每次替换数据之前，都会自动备份。任何一份都可以恢复。
@@ -43,7 +45,9 @@ EasyTierLister 是一款等级列表应用：歌曲、电影、游戏，什么�
 | --- | --- |
 | <img src="../../docs/screenshots/board.png" alt="看板"><br><sub>看板</sub> | <img src="../../docs/screenshots/light.png" alt="浅色主题"><br><sub>浅色主题</sub> |
 | <img src="../../docs/screenshots/eda.png" alt="EDA 主题"><br><sub>EDA 主题</sub> | <img src="../../docs/screenshots/card.png" alt="卡片"><br><sub>卡片</sub> |
+| <img src="../../docs/screenshots/blind.png" alt="盲评模式"><br><sub>盲评模式</sub> | <img src="../../docs/screenshots/rate.png" alt="一次一张卡片"><br><sub>一次一张卡片</sub> |
 | <img src="../../docs/screenshots/newboard.png" alt="新建看板"><br><sub>新建看板</sub> | <img src="../../docs/screenshots/design.png" alt="看板外观"><br><sub>看板外观</sub> |
+| <img src="../../docs/screenshots/colors.png" alt="等级颜色"><br><sub>等级颜色</sub> | <img src="../../docs/screenshots/mix.png" alt="颜色混合"><br><sub>颜色混合</sub> |
 | <img src="../../docs/screenshots/picture.png" alt="看板图片"><br><sub>看板图片</sub> | <img src="../../docs/screenshots/stats.png" alt="看板统计"><br><sub>看板统计</sub> |
 | <img src="../../docs/screenshots/crop.png" alt="裁剪图片"><br><sub>裁剪图片</sub> | <img src="../../docs/screenshots/links.png" alt="从链接生成卡片"><br><sub>从链接生成卡片</sub> |
 | <img src="../../docs/screenshots/battle.png" alt="对决：排名"><br><sub>对决：排名</sub> | <img src="../../docs/screenshots/king.png" alt="山丘之王"><br><sub>山丘之王</sub> |

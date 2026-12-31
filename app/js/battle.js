@@ -68,16 +68,17 @@ const Battle = (() => {
   }
 
   function buildScopes(b, custom, min = 2, keep = null) {
-    const all = Store.orderedIds(b);
+    const all = Store.listIds(b), blind = Store.isBlind(b);
     const scopes = [];
     const add = (key, label, get) => { const ids = get(b); if (ids.length >= min || key === 'custom' || key === keep) scopes.push({ key, label, get, ids }); };
     if (custom && custom.ids.length) add('custom', custom.label, x => custom.ids.filter(id => x.items[id]));
-    scopes.push({ key: 'all', label: 'Whole board', get: x => Store.orderedIds(x), ids: all });
+    scopes.push({ key: 'all', label: 'Whole board', get: x => Store.listIds(x), ids: all });
     add('pool', 'Unsorted|many', x => x.pool.filter(id => x.items[id]));
-    b.tiers.forEach(t => add('tier:' + t.id, 'Tier ' + t.label, x => { const tt = x.tiers.find(y => y.id === t.id); return tt ? tt.items.filter(id => x.items[id]) : []; }));
+
+    b.tiers.filter(t => !blind || keep === 'tier:' + t.id).forEach(t => add('tier:' + t.id, 'Tier ' + t.label, x => { const tt = x.tiers.find(y => y.id === t.id); return tt ? tt.items.filter(id => x.items[id]) : []; }));
     const tags = new Set();
     all.forEach(id => b.items[id].tags.forEach(t => tags.add(t)));
-    tags.forEach(tid => { const t = Store.tag(tid); if (t) add('tag:' + tid, '#' + t.name, x => Store.orderedIds(x).filter(id => x.items[id].tags.includes(tid))); });
+    tags.forEach(tid => { const t = Store.tag(tid); if (t) add('tag:' + tid, '#' + t.name, x => Store.listIds(x).filter(id => x.items[id].tags.includes(tid))); });
     return scopes;
   }
 
@@ -125,12 +126,15 @@ const Battle = (() => {
 
     const zoneOf = (k, n) => Store.planZones(board(), n)[k];
     const zoneLabel = z => { const t = board().tiers.find(x => x.id === z); return t ? t.label : I18n.tr('Unsorted|many'); };
-    const zoneColor = z => { const t = board().tiers.find(x => x.id === z); return t ? t.color : 'var(--line-3)'; };
-    const zonePill = z => h('span', { class: 'pill-badge zone-pill', style: { '--c': zoneColor(z) }, own: zoneLabel(z) });
+    const blind = () => Store.isBlind(board());
+    const zoneTier = z => board().tiers.find(x => x.id === z);
+    const zonePill = z => (zoneTier(z) ? UI.tierPill(board(), zoneTier(z), 'zone-pill') : h('span', { class: 'pill-badge zone-pill', style: { '--c': 'var(--line-3)' } }, 'Unsorted|many'));
+
+    const zoneWord = z => (board().tierNames === false && zoneTier(z) ? UI.tierPill(board(), zoneTier(z)) : h('b', { own: zoneLabel(z) }));
     function placeToast(k, id, n) {
       const it = board().items[id];
-      if (!it) return;
-      UI.toast(h('span', null, h('span', null, 'Place'), ' ' + k + ': ', h('b', { own: it.title || I18n.tr('Untitled') }), ' → ', h('b', { own: zoneLabel(zoneOf(k - 1, n)) })), { timeout: 1600 });
+      if (!it || blind()) return;
+      UI.toast(h('span', null, h('span', null, 'Place'), ' ' + k + ': ', h('b', { own: it.title || I18n.tr('Untitled') }), U.arrow(), zoneWord(zoneOf(k - 1, n))), { timeout: 1600 });
     }
 
     const crown = () => { K.places.push(K.king); K.champ = K.king; };
@@ -300,6 +304,7 @@ const Battle = (() => {
       rebuildScopes();
     }
     function scopeChanged() {
+      settle();
       if (mode === 'seg') { if (seg) seg.setIds(liveIds()); if (onChange) onChange(stats()); return; }
       if (mode === 'durak') { if (durak) durak.setScope(liveIds()); if (onChange) onChange(stats()); return; }
       restart(); next();
@@ -311,11 +316,11 @@ const Battle = (() => {
       const list = h('div', { class: 'pick-list' });
       const search = h('input', { class: 'input', placeholder: I18n.tr('Search by title'), onInput: () => draw() });
       const count = h('span', { class: 'muted small' });
-      const zone = id => { const t = b.tiers.find(x => x.items.includes(id)); return t ? t.label : I18n.tr('Unsorted|many'); };
+      const zone = id => { const t = b.tiers.find(x => x.items.includes(id)); return !t ? 'Unsorted|many' : Store.isBlind(b) ? 'sorted' : b.tierNames === false ? UI.tierPill(b, t) : U.raw(t.label); };
       function draw() {
         const q = U.norm(search.value || '');
         list.innerHTML = '';
-        U.append(list, Store.orderedIds(b).filter(id => !q || U.norm(b.items[id].title || '').includes(q)).map(id =>
+        U.append(list, Store.listIds(b).filter(id => !q || U.norm(b.items[id].title || '').includes(q)).map(id =>
           h('label', { class: 'show-row pick-row' }, h('input', { type: 'checkbox', checked: chosen.has(id), onChange: e => { if (e.target.checked) chosen.add(id); else chosen.delete(id); upd(); } }),
             h('span', { class: 'pick-title', textContent: b.items[id].title || I18n.tr('Untitled') }), h('span', { class: 'muted small' }, zone(id)))));
         upd();
@@ -364,7 +369,7 @@ const Battle = (() => {
       const plan = Store.battlePlan(b, n);
       planBtn.innerHTML = '';
       const parts = [];
-      plan.tiers.filter(t => t.n > 0).forEach(t => { if (parts.length) parts.push(' · '); parts.push(h('b', { own: zoneLabel(t.id) }), ' ' + t.n); });
+      plan.tiers.filter(t => t.n > 0).forEach(t => { if (parts.length) parts.push(' · '); parts.push(zoneWord(t.id), ' ' + t.n); });
       if (!parts.length) parts.push(h('span', null, 'Tier plan'));
       U.append(planBtn, [ic(G.list), ' ', parts]);
     }
@@ -390,6 +395,7 @@ const Battle = (() => {
     let seg = null;
     const segBox = h('div', { class: 'seg-wrap hidden' });
     function applyMode() {
+      settle();
       const dk = mode === 'durak', sg = mode === 'seg';
       [progress, layout].forEach(el => el.classList.toggle('hidden', dk || sg));
       durakBox.classList.toggle('hidden', !dk);
@@ -445,7 +451,7 @@ const Battle = (() => {
         presets.forEach(([v, btn]) => btn.classList.toggle('on', Store.tierCounts(n, b.tiers.length, v).every((x, i) => x === c[i])));
         info.innerHTML = '';
         U.append(info, [h('span', null, 'Participants'), ': ' + n + ' · ', h('span', null, 'In the plan'), ': ' + sum,
-          sum < n ? [' · ', h('span', null, 'The rest'), ': ' + (n - sum) + ' → ', h('b', { own: zoneLabel(restSel.value) })] : null,
+          sum < n ? [' · ', h('span', null, 'The rest'), ': ' + (n - sum) + U.arrow(), zoneWord(restSel.value)] : null,
           sum > n ? h('div', { class: 'plan-warn' }, 'There are fewer cards than places: the lower tiers get fewer cards or stay empty.') : null]);
       }
       const preset = mode => { Store.tierCounts(n, b.tiers.length, mode).forEach((c, i) => { inputs[i].value = String(c); }); upd(); };
@@ -527,6 +533,9 @@ const Battle = (() => {
       render();
     }
 
+    let soon = 0;
+    const nextSoon = () => { soon = setTimeout(next, 170); };
+    const settle = () => { clearTimeout(soon); voting = false; };
     function vote(score) {
       if (!pair || voting || (noDraw() && score === 0.5)) return;
       const b = board();
@@ -548,7 +557,7 @@ const Battle = (() => {
         const el = arena.querySelector(w === 0 ? '.fighter.left' : '.fighter.right');
         if (el) el.classList.add('picked');
         voteLevel = Store.level();
-        setTimeout(next, 170);
+        nextSoon();
         return;
       }
       Store.recordBattle(pair[0], pair[1], score);
@@ -561,7 +570,7 @@ const Battle = (() => {
       const el = arena.querySelector(score === 1 ? '.fighter.left' : score === 0 ? '.fighter.right' : '.vs');
       if (el) el.classList.add('picked');
       voteLevel = Store.level();
-      setTimeout(next, 170);
+      nextSoon();
     }
 
     function undoVote() {
@@ -634,9 +643,10 @@ const Battle = (() => {
     }
 
     const SHOW_KEYS = [['tier', 'Tier on the board'], ['rating', 'Rating and score'], ['tags', 'Tags'], ['note', 'Description'], ['link', 'Link']];
-    const shown = k => { const v = (Store.get().settings.battleShow || {})[k]; return v !== false; };
+    const secret = k => (k === 'tier' || k === 'rating') && blind();
+    const shown = k => { const v = (Store.get().settings.battleShow || {})[k]; return v !== false && !secret(k); };
     function showMenu(anchor) {
-      const list = h('div', { class: 'show-list' }, SHOW_KEYS.map(([k, label]) => UI.check(label, shown(k), on => {
+      const list = h('div', { class: 'show-list' }, SHOW_KEYS.filter(([k]) => !secret(k)).map(([k, label]) => UI.check(label, shown(k), on => {
         Store.setSetting('battleShow', Object.assign({}, Store.get().settings.battleShow, { [k]: on }));
         render();
       })));
@@ -669,7 +679,7 @@ const Battle = (() => {
       const id = K.champ, it = b.items[id], place = K.places.indexOf(id) + 1;
       const left = liveIds().filter(x => !K.places.includes(x)).length;
       return h('div', { class: 'empty-state king-done' },
-        h('div', { class: 'empty-ic' }, ic(G.starFill)),
+        Img.forItem(it) || h('div', { class: 'empty-ic' }, ic(G.starFill)),
         h('div', { class: 'muted' }, h('span', null, 'Place'), ' ' + place),
         h('div', { class: 'empty-title' }, it ? name(it) : ''),
         h('div', { class: 'king-row' },
@@ -684,7 +694,7 @@ const Battle = (() => {
         img ? h('div', { class: 'tour-img' }, img) : h('div', { class: 'empty-ic' }, ic(G.trophy)),
         h('div', { class: 'muted' }, 'Tournament winner'),
         h('div', { class: 'empty-title' }, it ? name(it) : ''),
-        it ? h('div', { class: 'muted small' }, h('span', null, 'Tournament wins'), ': ' + it.cups + ' · ', h('span', null, 'Points'), ': ' + points(it)) : null,
+        it && !blind() ? h('div', { class: 'muted small' }, h('span', null, 'Tournament wins'), ': ' + it.cups + ' · ', h('span', null, 'Points'), ': ' + points(it)) : null,
         h('div', { class: 'king-row' }, h('button', { class: 'btn primary', onClick: () => { restart(); next(); } }, 'New tournament')));
     }
 
@@ -748,6 +758,12 @@ const Battle = (() => {
       progress.append(h('div', { class: 'bar' }, h('div', { style: { width: st.pct + '%' } })), h('span', { class: 'muted small' }, label));
 
       side.innerHTML = '';
+      if (blind()) {
+        side.append(h('div', { class: 'side-head' }, h('div', { class: 'side-title' }, king ? 'Places' : tour ? 'Points' : 'Ranking'),
+          h('div', { class: 'muted small' }, 'Blind mode: the results appear when you turn it off.')), restoreBtn());
+        if (onChange) onChange(st);
+        return;
+      }
       const change = isChange();
 
       const placesList = (order, now) => {
@@ -822,9 +838,16 @@ const Battle = (() => {
       }
     };
 
+    function blindChanged() {
+      const was = scope;
+      rebuildScopes();
+      if (scope.key === was.key) scope.ids = was.ids;
+      if (mode === 'seg') { if (seg) seg.reorder(liveIds()); } else if (mode === 'durak') { if (durak) durak.setScope(liveIds()); } else render();
+    }
+
     const suspend = () => { if (seg) seg.suspend(); };
-    return { boardId, onKey, undoByKey, reset, distribute, stats, refresh, suspend, redraw: () => { if (mode !== 'durak' && mode !== 'seg') render(); },
-      destroy: () => { if (durak) durak.destroy(); if (seg) seg.destroy(); container.innerHTML = ''; } };
+    return { boardId, onKey, undoByKey, reset, distribute, stats, refresh, blind: blindChanged, suspend, redraw: () => { if (mode !== 'durak' && mode !== 'seg') render(); },
+      destroy: () => { settle(); if (durak) durak.destroy(); if (seg) seg.destroy(); container.innerHTML = ''; } };
   }
 
   return { mount, pickPair, buildScopes };
