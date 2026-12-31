@@ -149,16 +149,24 @@ const UI = (() => {
     document.removeEventListener('mousedown', outside, true);
   }
 
+  function undo() {
+    const at = Store.step();
+    return { label: 'Undo', live: () => Store.step() === at, fn: () => Store.undo() };
+  }
+
   function toast(msg, { action, timeout = 3500, type = '' } = {}) {
     const root = document.getElementById('toast-root');
 
     const key = type + '|' + (typeof msg === 'string' ? I18n.tr(msg) : (msg && msg.textContent) || '');
     const same = !action && [...root.children].find(x => x.__key === key && !x.__gone);
-    const hide = el => { clearTimeout(el.__timer); el.__timer = setTimeout(() => { el.__gone = true; el.classList.remove('show'); setTimeout(() => el.remove(), 300); }, action ? Math.max(timeout, 6000) : timeout); };
+    let off = null;
+    const gone = el => { if (off) off(); el.__gone = true; clearTimeout(el.__timer); el.classList.remove('show'); setTimeout(() => el.remove(), 300); };
+    const hide = el => { clearTimeout(el.__timer); el.__timer = setTimeout(() => gone(el), action ? Math.max(timeout, 6000) : timeout); };
     if (same) { hide(same); return; }
     const el = h('div', { class: 'toast ' + type }, h('span', null, msg),
-      action ? h('button', { class: 'toast-act', onClick: () => { action.fn(); el.remove(); } }, action.label) : null);
+      action ? h('button', { class: 'toast-act', onClick: () => { if (off) off(); if (!action.live || action.live()) action.fn(); el.remove(); } }, action.label) : null);
     if (!action) el.__key = key;
+    if (action && action.live) off = Store.on(() => { if (!action.live()) gone(el); });
     root.appendChild(el);
     requestAnimationFrame(() => el.classList.add('show'));
     hide(el);
@@ -177,6 +185,51 @@ const UI = (() => {
   }
 
   function gesture(msg, label, fn) { toast(msg, { timeout: 15000, action: { label, fn } }); }
+
+  function seg(options, value, onPick) {
+    const idx = Math.max(0, options.findIndex(o => o[0] === value));
+    const el = h('div', { class: 'segment slide', style: { '--seg-n': options.length, '--seg-i': idx } },
+      options.map(([v, label], i) => h('button', { type: 'button', class: i === idx ? 'on' : '', onClick: () => {
+        el.style.setProperty('--seg-i', i);
+        el.querySelectorAll('button').forEach((x, j) => x.classList.toggle('on', j === i));
+        onPick(v);
+      } }, label)));
+    return el;
+  }
+  function toggle(on, onChange) {
+    const sw = h('button', { type: 'button', class: 'switch' + (on ? ' on' : ''), role: 'switch', 'aria-checked': on ? 'true' : 'false', onClick: () => {
+      const v = !sw.classList.contains('on');
+      sw.classList.toggle('on', v);
+      sw.setAttribute('aria-checked', v ? 'true' : 'false');
+      onChange(v);
+    } }, h('i'));
+    return sw;
+  }
+
+  function range(label, min, max, step, val, fn, fmt = v => v, def = null) {
+    const out = h('span', { class: 'rv' }, String(fmt(val)));
+    const inp = h('input', { type: 'range', min, max, step, value: String(val), title: def == null ? null : 'Double-click to reset', onInput: () => put(+inp.value) });
+    const put = v => { out.textContent = fmt(v); fn(v); };
+    if (def != null) inp.addEventListener('dblclick', () => { inp.value = String(def); put(def); });
+    return h('label', { class: 'range' }, h('span', null, label), inp, out);
+  }
+
+  const select = (label, options, value, fn) => h('label', { class: 'range' }, h('span', null, label),
+    h('select', { class: 'input select', value, onChange: e => fn(e.target.value) }, options.map(([v, l]) => h('option', { value: v }, l))));
+  const color = (label, value, fn) => h('label', { class: 'range' }, h('span', null, label), h('input', { type: 'color', value, onInput: e => fn(e.target.value) }));
+  const check = (label, on, onChange) => h('label', { class: 'show-row' }, h('input', { type: 'checkbox', checked: on, onChange: e => onChange(e.target.checked) }), h('span', null, label));
+
+  function placeBadge(b, id) {
+    const loc = Store.locate(b, id);
+    return loc && loc.tier ? h('span', { class: 'pill-badge', style: { '--c': loc.tier.color }, own: loc.tier.label }) : h('span', { class: 'pill-badge muted-b' }, 'unsorted');
+  }
+
+  function cardTile(b, id, onClick, { image = true, note = null } = {}) {
+    const it = b.items[id], img = image ? Img.forItem(it) : null;
+    return h('button', { class: 'gr-card', ownTitle: it.title || '', onClick },
+      h('span', { class: 'gr-thumb' + (img ? '' : ' empty'), style: img ? null : { '--hue': U.hashHue(it.title || it.id) } }, img),
+      h('span', { class: 'gr-title', own: it.title || I18n.tr('Untitled') }), placeBadge(b, id), note);
+  }
 
   let tipEl = null, tipTimer = null;
   function showTip(anchor, content) {
@@ -203,6 +256,6 @@ const UI = (() => {
     if (t) { e.preventDefault(); e.stopImmediatePropagation(); t.close(); }
   });
 
-  return { modal, top, closeAll, confirm, choose, prompt, menu, closeMenu, toast, progress, gesture, showTip, hideTip, isMenuOpen: () => !!openMenu };
+  return { modal, top, closeAll, confirm, choose, prompt, menu, closeMenu, toast, undo, progress, gesture, seg, toggle, range, select, color, check, placeBadge, cardTile, showTip, hideTip, isMenuOpen: () => !!openMenu };
 })();
 

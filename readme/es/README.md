@@ -28,6 +28,11 @@ EasyTierLister es una app de listas de niveles: canciones, películas, juegos y 
 - La imagen de una tarjeta se puede recortar a la forma de las tarjetas. Cada tablero elige su forma: cuadrada, redondeada, círculo, póster o ancha.
 - Cualquier fuente instalada en el ordenador, común para todos los tableros o propia de cada uno. Temas oscuro, claro y EDA.
 - Valoración por fragmentos: escuchas una canción y la valoras fragmento a fragmento; la media la coloca en un nivel.
+- Las ventanas «Nuevo tablero» y «Diseño del tablero» muestran al momento cómo quedará: forma de las tarjetas, ancho y rótulos de los niveles, fondo, portada y números de puesto.
+- Estadísticas del tablero, orden por título, año o puntuación, una tarjeta al azar y búsqueda de tarjetas repetidas.
+- El tablero como imagen: elige el fondo y el tamaño, guárdala o cópiala directamente en un chat.
+- Se hace una copia de seguridad una vez al día y antes de reemplazar los datos. Puedes recuperar cualquiera.
+- Teclas: `1`-`9` envían la tarjeta bajo el puntero a un nivel, las flechas pasan de una tarjeta a otra, `F` deja solo el tablero, `?` muestra el resto.
 - Unir tableros, exportar a PNG y JSON, sincronizar con Google Drive, Dropbox, Yandex Disk o cualquier carpeta.
 
 **Privacidad.** Sin anuncios ni estadísticas. Las listas se quedan en tu dispositivo y, si inicias sesión, en la carpeta `EasyTierLister` de tu Google Drive; la app solo ve los archivos que creó ella misma. Con Dropbox o Yandex Disk, se guardan solo en la carpeta propia de la app en la nube. Ajustes → «Eliminar todos los datos» lo borra todo. En «Durak» con un amigo, las jugadas y la baraja pasan por el servidor del bot solo mientras la sala está abierta. En Telegram, los datos de Spotify y Steam los obtiene el servidor del bot, que solo envía el enlace al servicio. La política completa está en la app: Ajustes → Privacidad.
@@ -38,10 +43,12 @@ EasyTierLister es una app de listas de niveles: canciones, películas, juegos y 
 | --- | --- |
 | <img src="../../docs/screenshots/board.png" alt="Tablero"><br><sub>Tablero</sub> | <img src="../../docs/screenshots/light.png" alt="Tema claro"><br><sub>Tema claro</sub> |
 | <img src="../../docs/screenshots/eda.png" alt="Tema EDA"><br><sub>Tema EDA</sub> | <img src="../../docs/screenshots/card.png" alt="Tarjeta"><br><sub>Tarjeta</sub> |
+| <img src="../../docs/screenshots/newboard.png" alt="Nuevo tablero"><br><sub>Nuevo tablero</sub> | <img src="../../docs/screenshots/design.png" alt="Diseño del tablero"><br><sub>Diseño del tablero</sub> |
+| <img src="../../docs/screenshots/picture.png" alt="Imagen del tablero"><br><sub>Imagen del tablero</sub> | <img src="../../docs/screenshots/stats.png" alt="Estadísticas del tablero"><br><sub>Estadísticas del tablero</sub> |
 | <img src="../../docs/screenshots/crop.png" alt="Recortar una imagen"><br><sub>Recortar una imagen</sub> | <img src="../../docs/screenshots/links.png" alt="Tarjeta desde un enlace"><br><sub>Tarjeta desde un enlace</sub> |
 | <img src="../../docs/screenshots/battle.png" alt="Duelo: ranking"><br><sub>Duelo: ranking</sub> | <img src="../../docs/screenshots/king.png" alt="Rey de la colina"><br><sub>Rey de la colina</sub> |
 | <img src="../../docs/screenshots/segment.png" alt="Valoración por fragmentos"><br><sub>Valoración por fragmentos</sub> | <img src="../../docs/screenshots/durak.png" alt="Durak"><br><sub>Durak</sub> |
-| <img src="../../docs/screenshots/search.png" alt="Buscar en todos los tableros"><br><sub>Buscar en todos los tableros</sub> | <img src="../../docs/screenshots/design.png" alt="Diseño del tablero"><br><sub>Diseño del tablero</sub> |
+| <img src="../../docs/screenshots/search.png" alt="Buscar en todos los tableros"><br><sub>Buscar en todos los tableros</sub> | <img src="../../docs/screenshots/backups.png" alt="Copias de seguridad"><br><sub>Copias de seguridad</sub> |
 | <img src="../../docs/screenshots/settings.png" alt="Ajustes"><br><sub>Ajustes</sub> | <img src="../../docs/screenshots/rtl.png" alt="Hebreo, de derecha a izquierda"><br><sub>Hebreo, de derecha a izquierda</sub> |
 
 ## Firma de código y seguridad

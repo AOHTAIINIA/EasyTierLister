@@ -353,7 +353,6 @@ const Seg = (() => {
       dockTrack.scrollLeft = x;
       paintArrows();
     }
-    const check = (on, onChange, label) => h('label', { class: 'show-row' }, h('input', { type: 'checkbox', checked: on, onChange: e => onChange(e.target.checked) }), h('span', null, label));
 
     const segControlLite = (opts, value, onPick) => h('div', { class: 'segment small seg-choice' }, opts.map(([v, label]) =>
       h('button', { class: v === value ? 'on' : '', onClick: e => { e.currentTarget.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === e.currentTarget)); onPick(v); } }, label)));
@@ -597,7 +596,7 @@ const Seg = (() => {
             segControlLite([[false, 'Segments only'], [true, 'Segments and whole track']], !!c.whole, v => { saveCfg({ whole: v }); wRow.classList.toggle('off', !v); }),
             wRow),
           cell('Track length', durInp, durNote,
-            media ? check(c.media, v => saveCfg({ media: v }), 'Press “Play” in Windows') : check(c.countdown, v => saveCfg({ countdown: v }), 'Count down 3, 2, 1 before the start')),
+            media ? UI.check('Press “Play” in Windows', c.media, v => saveCfg({ media: v })) : UI.check('Count down 3, 2, 1 before the start', c.countdown, v => saveCfg({ countdown: v }))),
           colorBoard ? cell('Total', segControlLite([['mix', 'Mix the colors'], ['avg', 'By average']], isMix(B()) ? 'mix' : 'avg', v => Store.updateBoard({ mix: v === 'mix' }))) : null),
         h('div', { class: 'seg-preview-wrap' },
           h('div', { class: 'seg-preview-head' }, h('span', { class: 'field-label' }, 'How the track is split'), savedNote, count),

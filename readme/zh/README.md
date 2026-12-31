@@ -28,6 +28,11 @@ EasyTierLister 是一款等级列表应用：歌曲、电影、游戏，什么�
 - 卡片图片可以按卡片形状裁剪。每个看板可选择卡片形状：方形、圆角、圆形、海报或宽幅。
 - 可使用电脑上安装的任意字体，所有看板通用或每个看板单独设置。深色、浅色和 EDA 主题。
 - 分段评分：边听歌曲边逐段评分，平均分决定它进入哪个等级。
+- “新建看板”和“看板外观”窗口会实时预览效果：卡片形状、等级宽度、标签样式、背景、封面和名次编号。
+- 看板统计，按名称、年份或评分排序，随机卡片，以及查找重复的卡片。
+- 把看板变成一张图片：选好背景和尺寸，保存，或直接复制到聊天里。
+- 每天一次，以及每次替换数据之前，都会自动备份。任何一份都可以恢复。
+- 快捷键：`1`-`9` 把鼠标下的卡片送进对应等级，方向键在卡片间移动，`F` 只留下看板，`?` 查看其余按键。
 - 合并看板，导出 PNG 和 JSON，通过 Google 云端硬盘、Dropbox、Yandex Disk 或任意文件夹同步。
 
 **隐私。** 没有广告，也没有统计。等级列表保存在你的设备上；登录后还会保存在你 Google 云端硬盘的 `EasyTierLister` 文件夹中，应用只能看到它自己创建的文件。使用 Dropbox 或 Yandex Disk 时，它们只保存在云端的应用专属文件夹中。设置 → “删除所有数据”会删除一切。与朋友玩“傻瓜”时，出牌和牌组只在房间开启期间经过机器人服务器。在 Telegram 中，Spotify 和 Steam 的信息由机器人服务器获取，它只把链接发给对应服务。完整政策见应用：设置 → 隐私。
@@ -38,10 +43,12 @@ EasyTierLister 是一款等级列表应用：歌曲、电影、游戏，什么�
 | --- | --- |
 | <img src="../../docs/screenshots/board.png" alt="看板"><br><sub>看板</sub> | <img src="../../docs/screenshots/light.png" alt="浅色主题"><br><sub>浅色主题</sub> |
 | <img src="../../docs/screenshots/eda.png" alt="EDA 主题"><br><sub>EDA 主题</sub> | <img src="../../docs/screenshots/card.png" alt="卡片"><br><sub>卡片</sub> |
+| <img src="../../docs/screenshots/newboard.png" alt="新建看板"><br><sub>新建看板</sub> | <img src="../../docs/screenshots/design.png" alt="看板外观"><br><sub>看板外观</sub> |
+| <img src="../../docs/screenshots/picture.png" alt="看板图片"><br><sub>看板图片</sub> | <img src="../../docs/screenshots/stats.png" alt="看板统计"><br><sub>看板统计</sub> |
 | <img src="../../docs/screenshots/crop.png" alt="裁剪图片"><br><sub>裁剪图片</sub> | <img src="../../docs/screenshots/links.png" alt="从链接生成卡片"><br><sub>从链接生成卡片</sub> |
 | <img src="../../docs/screenshots/battle.png" alt="对决：排名"><br><sub>对决：排名</sub> | <img src="../../docs/screenshots/king.png" alt="山丘之王"><br><sub>山丘之王</sub> |
 | <img src="../../docs/screenshots/segment.png" alt="分段评分"><br><sub>分段评分</sub> | <img src="../../docs/screenshots/durak.png" alt="傻瓜牌"><br><sub>傻瓜牌</sub> |
-| <img src="../../docs/screenshots/search.png" alt="在所有看板中搜索"><br><sub>在所有看板中搜索</sub> | <img src="../../docs/screenshots/design.png" alt="看板外观"><br><sub>看板外观</sub> |
+| <img src="../../docs/screenshots/search.png" alt="在所有看板中搜索"><br><sub>在所有看板中搜索</sub> | <img src="../../docs/screenshots/backups.png" alt="备份"><br><sub>备份</sub> |
 | <img src="../../docs/screenshots/settings.png" alt="设置"><br><sub>设置</sub> | <img src="../../docs/screenshots/rtl.png" alt="希伯来语，从右到左"><br><sub>希伯来语，从右到左</sub> |
 
 ## 代码签名与安全

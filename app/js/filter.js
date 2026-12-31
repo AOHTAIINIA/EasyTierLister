@@ -184,8 +184,7 @@ const Filter = (() => {
     if (body.startsWith('#') || /^(tag|\u0442\u0435\u0433):/i.test(body)) {
       const prefix = body.startsWith('#') ? '#' : body.slice(0, body.indexOf(':') + 1);
       const v = U.norm(body.slice(prefix.length).replace(/"/g, ''));
-      const counts = {};
-      Object.values(board.items).forEach(it => it.tags.forEach(t => { counts[t] = (counts[t] || 0) + 1; }));
+      const counts = Store.tagCounts(board);
       tags.filter(t => U.norm(t.name).startsWith(v)).sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0)).slice(0, 8)
         .forEach(t => out.push({ insert: withPrefix(prefix, t.name), label: '#' + t.name, hint: (counts[t.id] || 0) + ' on this board', color: t.color }));
     } else if (/^(tier|\u0442\u0438\u0440|\u043c\u0435\u0441\u0442\u043e):/i.test(body)) {

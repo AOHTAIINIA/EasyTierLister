@@ -28,6 +28,11 @@ EasyTierLister on rakendus edetabelite jaoks: laulud, filmid, mängud ja kõik m
 - Kaardi pildi saab kärpida kaartide kujuliseks. Igal tahvlil on oma kaardikuju: ruut, ümarate nurkadega, ring, plakat või lai.
 - Iga arvutisse paigaldatud font, kõigile tahvlitele ühine või igale tahvlile oma. Tume, hele ja EDA teema.
 - Hindamine lõikude kaupa: kuulad lugu ja hindad seda tükkhaaval, keskmine paneb selle tasemele.
+- Aknad „Uus tahvel” ja „Tahvli kujundus” näitavad tulemust kohe: kaartide kuju, tasemete laius ja nimed, taust, kaanepilt ja kohanumbrid.
+- Tahvli statistika, sortimine pealkirja, aasta või reitingu järgi, juhuslik kaart ja topeltkaartide otsing.
+- Tahvel ühe pildina: vali taust ja suurus, salvesta või kopeeri kohe vestlusse.
+- Varukoopia tehakse kord päevas ja enne iga andmete asendamist. Igaühe neist saab taastada.
+- Klahvid: `1`-`9` saadavad hiire all oleva kaardi tasemele, nooled liiguvad kaartide vahel, `F` jätab alles ainult tahvli, `?` näitab ülejäänuid.
 - Tahvlite ühendamine, eksport PNG ja JSON vormingusse, sünkroonimine Google Drive’i, Dropboxi, Yandex Diski või mis tahes kausta kaudu.
 
 **Privaatsus.** Ei mingit reklaami ega statistikat. Edetabelid jäävad sinu seadmesse ja sisselogimisel sinu Google Drive’i kausta `EasyTierLister`; rakendus näeb ainult faile, mille ta ise lõi. Dropboxis ja Yandex Diskis on need ainult rakenduse enda kaustas pilves. Seaded → „Kustuta kõik andmed” eemaldab kõik. „Durakis” sõbraga liiguvad käigud ja pakk boti serveri kaudu ainult siis, kui tuba on avatud. Telegramis küsib Spotify ja Steami andmeid boti server, mis saadab teenusele ainult lingi. Täielik poliitika on rakenduses: Seaded → Privaatsus.
@@ -38,10 +43,12 @@ EasyTierLister on rakendus edetabelite jaoks: laulud, filmid, mängud ja kõik m
 | --- | --- |
 | <img src="../../docs/screenshots/board.png" alt="Tahvel"><br><sub>Tahvel</sub> | <img src="../../docs/screenshots/light.png" alt="Hele teema"><br><sub>Hele teema</sub> |
 | <img src="../../docs/screenshots/eda.png" alt="EDA teema"><br><sub>EDA teema</sub> | <img src="../../docs/screenshots/card.png" alt="Kaart"><br><sub>Kaart</sub> |
+| <img src="../../docs/screenshots/newboard.png" alt="Uus tahvel"><br><sub>Uus tahvel</sub> | <img src="../../docs/screenshots/design.png" alt="Tahvli kujundus"><br><sub>Tahvli kujundus</sub> |
+| <img src="../../docs/screenshots/picture.png" alt="Tahvli pilt"><br><sub>Tahvli pilt</sub> | <img src="../../docs/screenshots/stats.png" alt="Tahvli statistika"><br><sub>Tahvli statistika</sub> |
 | <img src="../../docs/screenshots/crop.png" alt="Pildi kärpimine"><br><sub>Pildi kärpimine</sub> | <img src="../../docs/screenshots/links.png" alt="Kaart lingist"><br><sub>Kaart lingist</sub> |
 | <img src="../../docs/screenshots/battle.png" alt="Lahing: reiting"><br><sub>Lahing: reiting</sub> | <img src="../../docs/screenshots/king.png" alt="Mäekuningas"><br><sub>Mäekuningas</sub> |
 | <img src="../../docs/screenshots/segment.png" alt="Hindamine lõikude kaupa"><br><sub>Hindamine lõikude kaupa</sub> | <img src="../../docs/screenshots/durak.png" alt="Turakas"><br><sub>Turakas</sub> |
-| <img src="../../docs/screenshots/search.png" alt="Otsing kõigist tahvlitest"><br><sub>Otsing kõigist tahvlitest</sub> | <img src="../../docs/screenshots/design.png" alt="Tahvli kujundus"><br><sub>Tahvli kujundus</sub> |
+| <img src="../../docs/screenshots/search.png" alt="Otsing kõigist tahvlitest"><br><sub>Otsing kõigist tahvlitest</sub> | <img src="../../docs/screenshots/backups.png" alt="Varukoopiad"><br><sub>Varukoopiad</sub> |
 | <img src="../../docs/screenshots/settings.png" alt="Seaded"><br><sub>Seaded</sub> | <img src="../../docs/screenshots/rtl.png" alt="Heebrea, paremalt vasakule"><br><sub>Heebrea, paremalt vasakule</sub> |
 
 ## Koodiallkiri ja turvalisus

@@ -28,6 +28,11 @@ EasyTierLister は、曲、映画、ゲームなど何でもランク付けで�
 - カードの画像はカードの形に合わせてトリミングできます。ボードごとにカードの形を選べます：正方形、角丸、円、ポスター、ワイド。
 - パソコンにインストールされた任意のフォントを、全ボード共通またはボードごとに使えます。ダーク、ライト、EDA テーマ。
 - パートごとの評価：曲を聴きながらパートごとに評価し、その平均でティアが決まります。
+- 「新しいボード」と「ボードのデザイン」では仕上がりをその場で確認できます：カードの形、ティアの幅、ラベル、背景、カバー、順位の番号。
+- ボードの統計、名前・年・レーティング順の並べ替え、ランダムなカード、重複カードの検索。
+- ボードを1枚の画像に：背景とサイズを選んで保存、またはそのままチャットにコピー。
+- 1日1回と、データが置き換わる前に自動でバックアップ。どれでも元に戻せます。
+- キー操作：`1`～`9` でマウスの下のカードをティアへ、矢印キーでカード間を移動、`F` でボードだけを表示、`?` で残りの一覧。
 - ボードの統合、PNG と JSON への書き出し、Google ドライブ・Dropbox・Yandex Disk や任意のフォルダーでの同期。
 
 **プライバシー。** 広告も統計もありません。ティアリストはあなたの端末に保存され、ログインした場合は Google ドライブの `EasyTierLister` フォルダーにも保存されます。アプリが見られるのは自分で作ったファイルだけです。Dropbox や Yandex Disk では、クラウド上のアプリ専用フォルダーにだけ保存されます。設定 →「すべてのデータを削除」ですべて消えます。友だちとの「ドゥラーク」では、手とデッキは部屋が開いている間だけボットのサーバーを通ります。Telegram では Spotify と Steam の情報をボットのサーバーが取得し、サービスにはリンクだけを送ります。詳しいポリシーはアプリ内：設定 → プライバシー。
@@ -38,10 +43,12 @@ EasyTierLister は、曲、映画、ゲームなど何でもランク付けで�
 | --- | --- |
 | <img src="../../docs/screenshots/board.png" alt="ボード"><br><sub>ボード</sub> | <img src="../../docs/screenshots/light.png" alt="ライトテーマ"><br><sub>ライトテーマ</sub> |
 | <img src="../../docs/screenshots/eda.png" alt="EDA テーマ"><br><sub>EDA テーマ</sub> | <img src="../../docs/screenshots/card.png" alt="カード"><br><sub>カード</sub> |
+| <img src="../../docs/screenshots/newboard.png" alt="新しいボード"><br><sub>新しいボード</sub> | <img src="../../docs/screenshots/design.png" alt="ボードのデザイン"><br><sub>ボードのデザイン</sub> |
+| <img src="../../docs/screenshots/picture.png" alt="ボードの画像"><br><sub>ボードの画像</sub> | <img src="../../docs/screenshots/stats.png" alt="ボードの統計"><br><sub>ボードの統計</sub> |
 | <img src="../../docs/screenshots/crop.png" alt="画像のトリミング"><br><sub>画像のトリミング</sub> | <img src="../../docs/screenshots/links.png" alt="リンクからカード"><br><sub>リンクからカード</sub> |
 | <img src="../../docs/screenshots/battle.png" alt="対決：ランキング"><br><sub>対決：ランキング</sub> | <img src="../../docs/screenshots/king.png" alt="キング・オブ・ザ・ヒル"><br><sub>キング・オブ・ザ・ヒル</sub> |
 | <img src="../../docs/screenshots/segment.png" alt="パートごとの評価"><br><sub>パートごとの評価</sub> | <img src="../../docs/screenshots/durak.png" alt="ドゥラーク"><br><sub>ドゥラーク</sub> |
-| <img src="../../docs/screenshots/search.png" alt="全ボード検索"><br><sub>全ボード検索</sub> | <img src="../../docs/screenshots/design.png" alt="ボードのデザイン"><br><sub>ボードのデザイン</sub> |
+| <img src="../../docs/screenshots/search.png" alt="全ボード検索"><br><sub>全ボード検索</sub> | <img src="../../docs/screenshots/backups.png" alt="バックアップ"><br><sub>バックアップ</sub> |
 | <img src="../../docs/screenshots/settings.png" alt="設定"><br><sub>設定</sub> | <img src="../../docs/screenshots/rtl.png" alt="ヘブライ語（右から左）"><br><sub>ヘブライ語（右から左）</sub> |
 
 ## コード署名とセキュリティ

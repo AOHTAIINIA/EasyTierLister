@@ -54,6 +54,8 @@ const U = (() => {
 
   const raw = s => { const n = document.createTextNode(String(s == null ? '' : s)); n.__own = true; return n; };
 
+  const tagText = name => h('bdi', { own: '#' + name });
+
   const DATE_RE = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/;
   const pad2 = n => String(n).padStart(2, '0');
   function mkDate(y, mo, d) {
@@ -106,6 +108,35 @@ const U = (() => {
   const logoMark = () => { const l = document.querySelector('.brand .logo-mark'); return l ? l.cloneNode(true) : null; };
   const norm = s => String(s == null ? '' : s).toLowerCase().replace(/\u0451/g, '\u0435').replace(/\s+/g, ' ').trim();
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  function inTurn() {
+    let tail = Promise.resolve();
+    return fn => { const p = tail.then(fn); tail = p.then(() => {}, () => {}); return p; };
+  }
+
+  async function mapLimit(list, limit, fn, onStep) {
+    const out = new Array(list.length);
+    let next = 0, done = 0;
+    await Promise.all(Array.from({ length: Math.min(limit, list.length) }, async () => {
+      while (next < list.length) {
+        const k = next++;
+        try { out[k] = await fn(list[k], k); } catch (e) { out[k] = null; }
+        done++;
+        if (onStep) onStep(done);
+      }
+    }));
+    return out;
+  }
+
+  async function retry(fn) {
+    for (let i = 0; ; i++) {
+      try { return await fn(); } catch (e) {
+        if (i >= 4) throw e;
+        console.warn(e);
+        await new Promise(r => setTimeout(r, 200 * (i + 1)));
+      }
+    }
+  }
 
   function debounce(fn, ms) {
     let t = null, args = null;
@@ -232,10 +263,13 @@ const U = (() => {
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
   }
 
+  const fileName = title => (title || 'tierlist').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 60);
+
   function pickFiles(accept = 'image/*', multiple = true) {
     return new Promise(res => {
       const inp = h('input', { type: 'file', accept, multiple, style: 'display:none' });
       inp.addEventListener('change', () => { res([...inp.files]); inp.remove(); });
+      inp.addEventListener('cancel', () => { res([]); inp.remove(); });
       document.body.appendChild(inp);
       inp.click();
     });
@@ -249,6 +283,13 @@ const U = (() => {
   });
 
   async function dataURLToBlob(d) { return (await fetch(d)).blob(); }
+
+  const canvasBlob = (c, type, quality) => new Promise(res => {
+    let on = true;
+    const beat = () => { if (on) requestAnimationFrame(beat); };
+    beat();
+    c.toBlob(b => { on = false; res(b); }, type, quality);
+  });
 
   const curLang = () => (typeof I18n !== 'undefined' ? I18n.lang : 'ru');
 
@@ -281,6 +322,8 @@ const U = (() => {
 
   const HEX = /^#[\da-f]{6}$/i;
   const hexToRgb = hex => { const m = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})/i.exec(hex || ''); return m ? [m[1], m[2], m[3]].map(x => parseInt(x, 16)) : null; };
+
+  const rgba = (hex, a) => `rgba(${(hexToRgb(hex) || [0, 0, 0]).join(',')},${Math.round(a * 100) / 100})`;
   const rgbToHex = c => '#' + c.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
 
   const mix = (a, b, k) => { const x = hexToRgb(a), y = hexToRgb(b); return x && y ? rgbToHex(x.map((v, i) => v * k + y[i] * (1 - k))) : (x ? a : b); };
@@ -319,12 +362,12 @@ const U = (() => {
   const pickingColor = root => { const a = document.activeElement; return !!(a && a.type === 'color' && root.contains(a)); };
 
   const G = {
-    add: '', close: '', more: '', settings: '', search: '', del: '', edit: '',
-    link: '', tag: '', cloud: '', sync: '', help: '', back: '', fwd: '',
-    up: '', down: '', pic: '', theme: '', undo: '', copy: '', download: '',
-    upload: '', folder: '', check: '', star: '', starFill: '', menu: '', color: '',
-    bolt: '', filter: '', merge: '', pane: '', paneOpen: '', trophy: '', list: '',
-    globe: '', pin: '', unpin: '', calendar: '', sort: '', eye: '', pin: '', unpin: '', calendar: '', sort: '', eye: '', pin: '', unpin: '', calendar: '', sort: '', eye: '', speed: '', info: '', person: '', restart: '', keyboard: '', lock: '', motion: '', play: '', pause: '',
+    add: '', close: '', more: '', settings: '', search: '', del: '', edit: '', link: '', tag: '', cloud: '',
+    sync: '', help: '', back: '', fwd: '', up: '', down: '', pic: '', theme: '', undo: '', copy: '',
+    download: '', upload: '', folder: '', check: '', star: '', starFill: '', menu: '', color: '', bolt: '',
+    filter: '', merge: '', pane: '', paneOpen: '', trophy: '', list: '', globe: '', pin: '', unpin: '',
+    calendar: '', sort: '', eye: '', speed: '', info: '', person: '', restart: '', keyboard: '', lock: '',
+    motion: '', play: '', pause: '', shuffle: '', chart: '', history: '', full: '',
   };
   const ic = (glyph, cls = '') => h('span', { class: 'ic' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true' }, glyph);
 
@@ -379,10 +422,10 @@ const U = (() => {
   const isTyping = el =>!!(el && el.closest && el.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'));
 
   return {
-    h, append, raw, uid, safeUrl, validImgId, shuffle, pickRandom, motion, isActivation, logoMark, norm, clamp, debounce, linkInfo, linkServices, youtubeId, isUrl, isImageUrl, titleFromUrl,
+    h, append, raw, tagText, uid, safeUrl, validImgId, shuffle, pickRandom, motion, isActivation, logoMark, norm, clamp, inTurn, mapLimit, retry, debounce, linkInfo, linkServices, youtubeId, isUrl, isImageUrl, titleFromUrl,
     parseDate, validDate, fmtDate, dateYear, roman,
-    levenshtein, download, pickFiles, blobToDataURL, dataURLToBlob, fmtBytes, fmtTime, plural, hashHue,
-    HEX, hexToRgb, rgbToHex, mix, frame, luminance, inkFor, pickingColor, copyText, isTyping, G, ic, BOARD_ICONS, boardIcon, boardIconKey,
+    levenshtein, download, fileName, pickFiles, blobToDataURL, dataURLToBlob, canvasBlob, fmtBytes, fmtTime, plural, hashHue,
+    HEX, hexToRgb, rgba, rgbToHex, mix, frame, luminance, inkFor, pickingColor, copyText, isTyping, G, ic, BOARD_ICONS, boardIcon, boardIconKey,
   };
 })();
 

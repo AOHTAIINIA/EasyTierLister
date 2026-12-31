@@ -37,8 +37,8 @@ const Img = (() => {
     ctx.drawImage(src, 0, 0, cw, ch);
     if (src.close) src.close();
     if (tmpUrl) URL.revokeObjectURL(tmpUrl);
-    let out = await new Promise(r => c.toBlob(r, 'image/webp', quality));
-    if (!out || out.type !== 'image/webp') out = await new Promise(r => c.toBlob(r, 'image/jpeg', quality));
+    let out = await U.canvasBlob(c, 'image/webp', quality);
+    if (!out || out.type !== 'image/webp') out = await U.canvasBlob(c, 'image/jpeg', quality);
 
     if (!out) return blob;
     return (out.size < blob.size || scale < 1) ? out : blob;
@@ -118,6 +118,8 @@ const Img = (() => {
     return img;
   }
 
+  const thumb = it => forItem(it) || U.h('span', { class: 'th-empty', style: { '--hue': U.hashHue(it.title || it.id) } });
+
   async function tryLocalize(remoteUrl, opts) {
     const src = U.safeUrl(remoteUrl);
     if (!src) return null;
@@ -151,6 +153,6 @@ const Img = (() => {
   const idOfName = n => n.replace(/\.[^.]+$/, '');
   const typeOfName = n => typeOfExt(n.split('.').pop().toLowerCase());
 
-  return { compress, save, putRaw, preloadAll, getBlob, url, urlSync, has, attach, forItem, srcFor, drawCover, load, tryLocalize, remove, gc, extOf, typeOfExt, idOfName, typeOfName };
+  return { compress, save, putRaw, preloadAll, getBlob, url, urlSync, has, attach, forItem, thumb, srcFor, drawCover, load, tryLocalize, remove, gc, extOf, typeOfExt, idOfName, typeOfName };
 })();
 

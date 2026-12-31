@@ -39,6 +39,16 @@ const Store = (() => {
   let undoStack = [], redoStack = [];
   let lastUndoKey = null, lastUndoTime = 0;
 
+  const UNDO_STEPS = 80, UNDO_CHARS = 60e6;
+  let step = 0;
+  let level = 0;
+  function pushUndo(json) {
+    undoStack.push(json);
+    step++; level++;
+    let n = undoStack.reduce((a, x) => a + x.length, 0);
+    while (undoStack.length > 1 && (undoStack.length > UNDO_STEPS || n > UNDO_CHARS)) n -= undoStack.shift().length;
+  }
+
   let writing = null;
   const saveNow = () => {
     const run = (async () => {
@@ -102,6 +112,19 @@ const Store = (() => {
   }
 
   const LABEL_STYLES = ['soft', 'solid', 'line', 'gradient', 'outline', 'neon', 'pill', 'tag'];
+  const CAPTIONS = ['always', 'hover', 'none'];
+
+  const LOOK_NUMS = { cardSize: [96, 56, 180], labelWidth: [96, 60, 240], stripWidth: [26, 6, 240], cardGap: [8, 0, 24], tierGap: [10, 0, 30], boardWidth: [100, 50, 100] };
+  const lookNum = (b, k) => { const [def, lo, hi] = LOOK_NUMS[k], v = b ? b[k] : null; return Number.isFinite(v) ? U.clamp(Math.round(v), lo, hi) : def; };
+
+  const PIC_NUMS = { coverPos: [50, 0, 100], coverPosX: [50, 0, 100], coverDim: [0, 0, 0.9], posX: [50, 0, 100], posY: [50, 0, 100], zoom: [1, 1, 3], dim: [0.6, 0, 0.95], blur: [0, 0, 30] };
+  const picNum = (o, k) => { const [def, lo, hi] = PIC_NUMS[k], v = o ? o[k] : null; return Number.isFinite(+v) && v !== null && v !== '' ? U.clamp(+v, lo, hi) : def; };
+
+  const LOOK_KEYS = ['bg', 'accent', 'captions', ...Object.keys(LOOK_NUMS), 'labelStyle', 'tierNames', 'gradColor', 'cardShape', 'imageShape', 'numbers', 'hide', 'font', 'fontHead'];
+  const COVER_KEYS = ['cover', 'coverPos', 'coverPosX', 'coverDim', 'coverHeight', 'icon', 'iconImage', 'emoji'];
+  const copyOf = x => JSON.parse(JSON.stringify(x));
+
+  const takeKeys = (dst, src, keys) => keys.forEach(k => { if (src[k] === undefined) delete dst[k]; else dst[k] = copyOf(src[k]); });
 
   function cleanSegments(x) {
     if (!x || typeof x !== 'object' || !Array.isArray(x.scores) || !(x.step > 0) || !(x.dur > 0) || !x.scores.length) return undefined;
@@ -162,6 +185,32 @@ const Store = (() => {
     const n = typeof v === 'string' ? v.replace(/["\\\n\r;{}<>]/g, '').trim().slice(0, 100) : '';
     return ['base', 'sans', 'tall', 'cond'].includes(n) ? '' : n;
   };
+
+  function cleanLook(b) {
+    if (!U.HEX.test(b.accent || '')) b.accent = '#6EDC9C';
+    if (!CAPTIONS.includes(b.captions)) b.captions = 'always';
+    if (!LABEL_STYLES.includes(b.labelStyle)) b.labelStyle = 'solid';
+    if (b.tierNames !== false) delete b.tierNames;
+    if (!SHAPES.includes(b.cardShape) || b.cardShape === 'square') delete b.cardShape;
+    if (!SHAPES.includes(b.imageShape)) delete b.imageShape;
+    if (b.numbers !== true) delete b.numbers;
+    if (!U.HEX.test(b.gradColor || '')) delete b.gradColor;
+    Object.keys(LOOK_NUMS).forEach(k => {
+      if (b[k] !== undefined) b[k] = lookNum(b, k);
+      if (b[k] === LOOK_NUMS[k][0] && k !== 'cardSize' && k !== 'labelWidth') delete b[k];
+    });
+    b.hide = cleanHide(b.hide);
+
+    FONT_KEYS.forEach(k => { const f = cleanFont(b[k]); if (f) b[k] = f; else delete b[k]; });
+  }
+
+  function cleanPics(b) {
+    if (!U.validImgId(b.cover)) b.cover = null;
+    if (!U.validImgId(b.iconImage)) b.iconImage = null;
+    if (!U.validImgId(b.bg.image)) b.bg.image = null;
+    Object.keys(PIC_NUMS).forEach(k => { const o = k.startsWith('cover') ? b : b.bg; o[k] = picNum(o, k); });
+    if (!['s', 'm', 'l'].includes(b.coverHeight)) b.coverHeight = 'm';
+  }
   function normalize(s) {
     const d = defaultState();
     s = Object.assign({}, { v: 1, tags: [], savedFilters: [], settings: d.settings }, s);
@@ -187,17 +236,9 @@ const Store = (() => {
       nb.pool = place(nb.pool);
       nb.battlePlan = cleanPlan(nb.battlePlan, nb.tiers);
       nb.pinned = !!b.pinned;
-      nb.hide = cleanHide(b.hide);
-      if (!U.validImgId(nb.cover)) nb.cover = null;
-      if (!U.validImgId(nb.iconImage)) nb.iconImage = null;
-      if (!U.validImgId(nb.bg.image)) nb.bg.image = null;
+      cleanLook(nb);
       cleanPics(nb);
-      if (!U.HEX.test(nb.accent || '')) nb.accent = '#6EDC9C';
-      if (nb.gradColor != null && !U.HEX.test(nb.gradColor)) delete nb.gradColor;
       if (nb.mix != null && typeof nb.mix !== 'boolean') delete nb.mix;
-      if (!SHAPES.includes(nb.imageShape)) delete nb.imageShape;
-
-      FONT_KEYS.forEach(k => { const f = cleanFont(nb[k]); if (f) nb[k] = f; else delete nb[k]; });
 
       if (!U.HEX.test(nb.bg.colorLight || '')) nb.bg.colorLight = '';
 
@@ -219,14 +260,7 @@ const Store = (() => {
 
   async function load() {
 
-    let s = null;
-    for (let i = 0; ; i++) {
-      try { s = await DB.get('kv', 'state'); break; } catch (e) {
-        console.error(e);
-        if (i >= 4) throw e;
-        await new Promise(r => setTimeout(r, 200 * (i + 1)));
-      }
-    }
+    const s = await U.retry(() => DB.get('kv', 'state'));
     state = normalize(s || defaultState());
     if (!s) await saveNow();
     return state;
@@ -237,22 +271,24 @@ const Store = (() => {
   const onSaved = fn => { savedListeners.add(fn); return () => savedListeners.delete(fn); };
   const emit = reason => listeners.forEach(fn => { try { fn(reason); } catch (e) { console.error(e); } });
 
+  const touch = boards => { state.updatedAt = Date.now(); boards.forEach(b => { b.updatedAt = state.updatedAt; }); };
+
   function update(fn, opts = {}) {
     if (opts.undo !== false) {
       const key = opts.undo || null;
       const now = Date.now();
       if (!(key && key === lastUndoKey && now - lastUndoTime < 2500)) {
-        undoStack.push(JSON.stringify(state));
-        if (undoStack.length > 80) undoStack.shift();
+        pushUndo(JSON.stringify(state));
         redoStack = [];
       }
       lastUndoKey = key; lastUndoTime = now;
     }
     const r = fn(state);
     if (!opts.keepStamp) {
-      state.updatedAt = Date.now();
 
-      if (opts.board !== false) { const b = board(opts.board); if (b) { b.updatedAt = state.updatedAt; delete b.starter; } }
+      const changed = opts.board === false ? [] : [].concat(opts.board).map(id => board(id)).filter(Boolean);
+      touch(changed);
+      changed.forEach(b => { delete b.starter; });
     }
     emit(opts.reason || 'update');
     save();
@@ -260,38 +296,44 @@ const Store = (() => {
   }
 
   function restore(json) {
-    const settings = state.settings;
+    const settings = state.settings, was = new Map(state.boards.map(b => [b.id, b.updatedAt]));
     state = JSON.parse(json);
     const palettes = state.settings.palettes;
     state.settings = Object.assign({}, settings);
     if (palettes === undefined) delete state.settings.palettes; else state.settings.palettes = palettes;
+    return state.boards.filter(b => was.get(b.id) !== b.updatedAt);
   }
 
-  function undo() {
-    if (!undoStack.length) return false;
-    redoStack.push(JSON.stringify(state));
-    restore(undoStack.pop());
-    state.updatedAt = Date.now();
+  function stepBack(edit) {
+    const changed = restore(undoStack.pop());
+    if (edit) touch(changed);
+    step++; level--;
     lastUndoKey = null;
     emit('undo'); save();
     return true;
   }
+  function undo() {
+    if (!undoStack.length) return false;
+    redoStack.push(JSON.stringify(state));
+    return stepBack(true);
+  }
 
   function redo() {
     if (!redoStack.length) return false;
-    undoStack.push(JSON.stringify(state));
-    restore(redoStack.pop());
-    state.updatedAt = Date.now();
+    pushUndo(JSON.stringify(state));
+    touch(restore(redoStack.pop()));
     lastUndoKey = null;
     emit('redo'); save();
     return true;
   }
 
-  function replaceState(s, { keepStamp = false } = {}) {
-    undoStack.push(JSON.stringify(state));
+  const forgetLast = at => step === at && undoStack.length > 0 && stepBack(false);
+
+  function replaceState(s, { keepStamp = false, edit = false } = {}) {
+    pushUndo(JSON.stringify(state));
     redoStack = [];
     state = normalize(JSON.parse(JSON.stringify(s)));
-    if (!keepStamp) state.updatedAt = Date.now();
+    if (!keepStamp) touch(edit ? state.boards : []);
     emit('replace'); save();
   }
 
@@ -309,6 +351,9 @@ const Store = (() => {
     return null;
   }
 
+  const unplace = (b, id) => { const loc = locate(b, id); if (loc) loc.list.splice(loc.index, 1); };
+  const dropItem = (b, id) => { unplace(b, id); delete b.items[id]; };
+
   function zoneList(b, zone) {
     if (zone === 'pool') return b.pool;
     const t = b.tiers.find(x => x.id === zone);
@@ -322,6 +367,12 @@ const Store = (() => {
     return out;
   }
 
+  const cardCount = (s = state) => ((s && s.boards) || []).reduce((n, b) => n + Object.keys((b && b.items) || {}).length, 0);
+
+  const tagCounts = (...boards) => { const n = {}; boards.forEach(b => Object.values(b.items).forEach(it => it.tags.forEach(t => { n[t] = (n[t] || 0) + 1; }))); return n; };
+
+  const dateText = it => U.fmtDate(it.date, state.settings.dateFormat || 'year', !!state.settings.dateRoman);
+
   function referencedImages(s = state) {
     const set = new Set();
     for (const b of (s && s.boards) || []) {
@@ -334,45 +385,27 @@ const Store = (() => {
     return set;
   }
 
-  const num = (v, def, min, max) => (Number.isFinite(+v) && v !== null && v !== '' ? U.clamp(+v, min, max) : def);
-  function cleanPics(b) {
-    b.bg.posX = num(b.bg.posX, 50, 0, 100);
-    b.bg.posY = num(b.bg.posY, 50, 0, 100);
-    b.bg.zoom = num(b.bg.zoom, 1, 1, 3);
-    b.bg.dim = num(b.bg.dim, 0.6, 0, 0.95);
-    b.bg.blur = num(b.bg.blur, 0, 0, 30);
-    b.coverPos = num(b.coverPos, 50, 0, 100);
-    b.coverPosX = num(b.coverPosX, 50, 0, 100);
-    b.coverDim = num(b.coverDim, 0, 0, 0.9);
-    if (!['s', 'm', 'l'].includes(b.coverHeight)) b.coverHeight = 'm';
+  function undoImages() {
+    const set = new Set();
+    undoStack.concat(redoStack).forEach(j => (j.match(/\bimg_[A-Za-z0-9_-]{1,64}/g) || []).forEach(x => set.add(x)));
+    return set;
   }
 
   function createBoard(title, tpl, palette, custom = null) {
     return update(s => {
-      const labels = custom && Array.isArray(custom.tiers) ? custom.tiers.map(x => String(x).slice(0, 40)).filter(Boolean).slice(0, 20) : [];
+
+      const [most, long] = custom && custom.from ? [500, 200] : [20, 40];
+      const labels = custom && Array.isArray(custom.tiers) ? custom.tiers.map(x => String(x).slice(0, long)).filter(Boolean).slice(0, most) : [];
       const b = makeBoard(title, tpl, palette, labels.length ? labels : null);
       if (custom) {
-        if (['always', 'hover', 'none'].includes(custom.captions)) b.captions = custom.captions;
-        if (LABEL_STYLES.includes(custom.labelStyle)) b.labelStyle = custom.labelStyle;
-        if (custom.tierNames === false || custom.tierNames === 'off') b.tierNames = false;
-        if (['rounded', 'circle', 'portrait', 'wide'].includes(custom.cardShape)) b.cardShape = custom.cardShape;
-        if (SHAPES.includes(custom.imageShape)) b.imageShape = custom.imageShape;
-        if (Number.isFinite(custom.cardSize)) b.cardSize = U.clamp(Math.round(custom.cardSize), 56, 180);
+        const src = custom.from ? s.boards.find(x => x.id === custom.from) : null;
 
-        if (Array.isArray(custom.colors)) custom.colors.forEach((c, i) => { if (b.tiers[i] && /^#[\da-f]{6}$/i.test(c)) b.tiers[i].color = c; });
-        b.hide = cleanHide(custom.hide);
-        if (Number.isFinite(custom.labelWidth)) b.labelWidth = U.clamp(Math.round(custom.labelWidth), 60, 240);
-        if (U.HEX.test(custom.gradColor || '')) b.gradColor = custom.gradColor;
-        FONT_KEYS.forEach(k => { const f = cleanFont(custom[k]); if (f) b[k] = f; });
-
-        if (U.validImgId(custom.cover)) b.cover = custom.cover;
-        ['coverPos', 'coverPosX', 'coverDim', 'coverHeight'].forEach(k => { if (custom[k] != null) b[k] = custom[k]; });
-        if (custom.bg && typeof custom.bg === 'object') {
-          const cb = custom.bg;
-          if (U.validImgId(cb.image)) b.bg.image = cb.image;
-          ['dim', 'blur', 'posX', 'posY', 'zoom'].forEach(k => { if (cb[k] != null) b.bg[k] = cb[k]; });
-        }
-        cleanPics(b);
+        if (src) takeKeys(b, src, ['bg', 'accent', 'mix']);
+        if (Array.isArray(custom.colors)) custom.colors.forEach((c, i) => { if (b.tiers[i] && U.HEX.test(c)) b.tiers[i].color = c; });
+        if (src) b.tiers.forEach((t, i) => { const f = src.tiers[i]; if (f && f.color === t.color) Object.assign(t, tierLook(f)); });
+        LOOK_KEYS.concat(COVER_KEYS).forEach(k => { if (k !== 'bg' && custom[k] !== undefined) b[k] = custom[k]; });
+        Object.assign(b.bg, custom.bg);
+        cleanLook(b); cleanPics(b);
       }
       s.boards.unshift(b);
       s.activeId = b.id;
@@ -386,9 +419,7 @@ const Store = (() => {
     emit('active'); save();
   }
 
-  function updateBoard(patch, undoKey) {
-    update(() => { Object.assign(board(), typeof patch === 'function' ? patch(board()) : patch); }, { undo: undoKey });
-  }
+  const updateBoard = (patch, undoKey) => patchBoard(board().id, patch, undoKey);
 
   function deleteBoard(id) {
     update(s => {
@@ -453,8 +484,26 @@ const Store = (() => {
     }, { board: false });
   }
 
-  function patchBoard(id, patch) {
-    update(s => { const b = s.boards.find(x => x.id === id); if (b) Object.assign(b, patch); }, { board: id });
+  function patchBoard(id, patch, undoKey) {
+    update(s => { const b = s.boards.find(x => x.id === id); if (b) Object.assign(b, typeof patch === 'function' ? patch(b) : patch); }, { board: id, undo: undoKey });
+  }
+
+  function copyLook(fromId, toId) {
+    update(s => {
+      const from = s.boards.find(b => b.id === fromId), to = s.boards.find(b => b.id === toId);
+      if (!from || !to || from === to) return;
+      takeKeys(to, from, LOOK_KEYS);
+      if (from.tiers.length) to.tiers.forEach((t, i) => takeKeys(t, from.tiers[i % from.tiers.length], ['color', 'textColor', 'grad']));
+    }, { board: toId });
+  }
+
+  function resetLook(id) {
+    update(s => {
+      const b = s.boards.find(x => x.id === id);
+      if (!b) return;
+      LOOK_KEYS.forEach(k => { if (!['bg', 'accent', 'hide', ...FONT_KEYS].includes(k)) delete b[k]; });
+      cleanLook(b);
+    }, { board: id });
   }
 
   function moveBoard(id, dir) {
@@ -500,7 +549,7 @@ const Store = (() => {
     update(() => {
       const b = board();
       const move = ids.filter(id => b.items[id]);
-      for (const id of move) { const loc = locate(b, id); if (loc) loc.list.splice(loc.index, 1); }
+      move.forEach(id => unplace(b, id));
       const target = zoneList(b, zone);
       const at = beforeId && !move.includes(beforeId) ? target.indexOf(beforeId) : -1;
       if (at < 0) target.push(...move); else target.splice(at, 0, ...move);
@@ -520,40 +569,126 @@ const Store = (() => {
     });
   }
 
-  function sortByDate(zone = null, desc = false) {
+  function sortItems(zone, by, desc = false) {
+    const words = new Intl.Collator(I18n.locale(), { numeric: true, sensitivity: 'base' });
+    const day = it => it.date.padEnd(10, '0');
+    const HOW = {
+      title: [it => !!it.title.trim(), (a, c) => words.compare(a.title, c.title)],
+      date: [it => !!it.date, (a, c) => (day(a) < day(c) ? -1 : day(a) > day(c) ? 1 : 0)],
+      rating: [it => it.battles > 0, (a, c) => c.rating - a.rating],
+      added: [() => true, (a, c) => (a.createdAt || 0) - (c.createdAt || 0)],
+    };
     update(() => {
       const b = board();
-      const lists = zone ? [zoneList(b, zone)] : [...b.tiers.map(t => t.items), b.pool];
-      lists.forEach(list => {
-        const withDate = list.filter(id => b.items[id] && b.items[id].date);
-        const without = list.filter(id => !(b.items[id] && b.items[id].date));
-        withDate.sort((x, y) => { const a = b.items[x].date.padEnd(10, '0'), c = b.items[y].date.padEnd(10, '0'); return desc ? (a < c ? 1 : a > c ? -1 : 0) : (a < c ? -1 : a > c ? 1 : 0); });
-        list.splice(0, list.length, ...withDate, ...without);
+      (zone ? [zoneList(b, zone)] : [...b.tiers.map(t => t.items), b.pool]).forEach(list => {
+        if (by === 'shuffle') { U.shuffle(list); return; }
+        if (by === 'reverse') { list.reverse(); return; }
+        const [has, cmp] = HOW[by];
+        const known = list.filter(id => b.items[id] && has(b.items[id])), rest = list.filter(id => !(b.items[id] && has(b.items[id])));
+        known.sort((x, y) => cmp(b.items[x], b.items[y]) * (desc ? -1 : 1));
+        list.splice(0, list.length, ...known, ...rest);
+      });
+    });
+  }
+
+  function sendItems(ids, toId, copy = false) {
+    const here = state.activeId;
+    return update(s => {
+      const from = board(), to = s.boards.find(b => b.id === toId);
+      if (!to || to === from) return 0;
+      const list = ids.filter(id => from.items[id]);
+      list.forEach(id => {
+        const it = copyOf(from.items[id]);
+        it.id = copy || to.items[id] ? U.uid('i_') : id;
+        to.items[it.id] = it;
+        to.pool.push(it.id);
+        if (!copy) dropItem(from, id);
+      });
+      return list.length;
+    }, { board: copy ? toId : [here, toId] });
+  }
+
+  function patchItems(boardId, patches) {
+    const now = board(boardId).items;
+    const list = patches.map(([id, fn]) => [id, now[id] ? fn(now[id]) : null]).filter(([, p]) => p && Object.keys(p).length);
+    if (!list.length) return 0;
+    return update(() => { const b = board(boardId); list.forEach(([id, p]) => Object.assign(b.items[id], p)); return list.length; }, { board: boardId });
+  }
+
+  function linkKey(url) {
+    const yt = U.youtubeId(url);
+    if (yt) return 'yt:' + yt;
+    try {
+      const u = new URL(url);
+      [...u.searchParams.keys()].forEach(k => { if (/^(utm_\w+|si|feature|igshid|fbclid|gclid)$/i.test(k)) u.searchParams.delete(k); });
+
+      const route = /^#(?:!|\/|(?!:~:)[^=]+=)/.test(u.hash) ? u.hash : '';
+      return u.hostname.replace(/^www\./, '') + u.pathname.replace(/\/+$/, '') + u.search + route;
+    } catch (e) { return String(url); }
+  }
+
+  function findTwins(b) {
+    const root = new Map(), owner = new Map();
+    const find = id => { while (root.get(id) !== id) id = root.get(id); return id; };
+    const ids = orderedIds(b).filter(id => b.items[id]);
+    ids.forEach(id => {
+      root.set(id, id);
+      const it = b.items[id], t = U.norm(it.title);
+      [t ? 't:' + t : '', ...it.links.map(l => 'l:' + linkKey(l.url))].filter(Boolean).forEach(k => {
+        if (!owner.has(k)) owner.set(k, id); else root.set(find(id), find(owner.get(k)));
+      });
+    });
+    const groups = new Map();
+    ids.forEach(id => { const r = find(id); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(id); });
+    return [...groups.values()].filter(g => g.length > 1);
+  }
+
+  function joinCards(it, group, noteOf) {
+    const notes = [];
+    group.forEach(x => {
+      if (!it.title && x.title) it.title = x.title;
+      x.tags.forEach(tg => { if (!it.tags.includes(tg)) it.tags.push(tg); });
+      x.links.forEach(l => { if (!it.links.find(y => y.url === l.url)) it.links.push(Object.assign({}, l)); });
+      if (!it.image && x.image) ['image', 'imageFull', 'crop'].forEach(k => { if (x[k]) it[k] = copyOf(x[k]); });
+      if (!it.imageUrl && x.imageUrl) it.imageUrl = x.imageUrl;
+      if (!it.date && x.date) it.date = x.date;
+      if (!it.segments && x.segments) it.segments = copyOf(x.segments);
+      const n = (noteOf(x) || '').trim();
+      if (n) notes.push(n);
+    });
+    it.note = [...new Set(notes)].join('\n\n');
+    it.rating = Math.round(group.reduce((a, x) => a + x.rating, 0) / group.length);
+    COUNTERS.forEach(k => { it[k] = group.reduce((a, x) => a + (x[k] || 0), 0); });
+  }
+
+  function mergeTwins(groups) {
+    update(() => {
+      const b = board();
+      groups.forEach(g => {
+        const live = g.filter(id => b.items[id]);
+        if (live.length < 2) return;
+        joinCards(b.items[live[0]], live.map(id => b.items[id]), x => x.note);
+        live.slice(1).forEach(id => dropItem(b, id));
       });
     });
   }
 
   function deleteItems(ids) {
-    update(() => {
-      const b = board();
-      for (const id of ids) {
-        const loc = locate(b, id);
-        if (loc) loc.list.splice(loc.index, 1);
-        delete b.items[id];
-      }
-    });
+    update(() => { const b = board(); ids.forEach(id => dropItem(b, id)); });
   }
 
-  function duplicateItem(id) {
+  function duplicateItems(ids) {
     return update(() => {
-      const b = board();
-      const src = b.items[id];
-      if (!src) return null;
-      const it = makeItem(Object.assign(JSON.parse(JSON.stringify(src)), { id: null, title: src.title + I18n.t(' (copy)'), createdAt: Date.now() }));
-      b.items[it.id] = it;
-      const loc = locate(b, id);
-      loc.list.splice(loc.index + 1, 0, it.id);
-      return it.id;
+      const b = board(), out = [];
+      ids.forEach(id => {
+        const src = b.items[id], loc = src && locate(b, id);
+        if (!loc) return;
+        const it = makeItem(Object.assign(copyOf(src), { id: null, title: src.title + I18n.t(' (copy)'), createdAt: Date.now() }));
+        b.items[it.id] = it;
+        loc.list.splice(loc.index + 1, 0, it.id);
+        out.push(it.id);
+      });
+      return out;
     });
   }
 
@@ -569,6 +704,13 @@ const Store = (() => {
 
   function updateTier(id, patch, undoKey) {
     update(() => { const t = board().tiers.find(x => x.id === id); if (t) Object.assign(t, patch); }, { undo: undoKey });
+  }
+
+  const foldedTiers = () => (Array.isArray(state.settings.folded) ? state.settings.folded : []);
+  const isCollapsed = id => foldedTiers().includes(id);
+  function collapseTier(id, on) {
+    const live = new Set(state.boards.flatMap(b => b.tiers.map(t => t.id)));
+    setSetting('folded', foldedTiers().filter(x => x !== id && live.has(x)).concat(on ? id : []));
   }
 
   function moveTier(id, dir) {
@@ -631,9 +773,9 @@ const Store = (() => {
     update(s => { s.settings.palettes = (s.settings.palettes || []).filter(p => p.id !== id); }, { board: false });
   }
 
-  function applyPalette(name) {
+  function applyPalette(name, boardId) {
     const pal = paletteColors(name);
-    update(() => { board().tiers.forEach((t, i) => { t.color = pal[i % pal.length]; }); });
+    update(() => { board(boardId).tiers.forEach((t, i) => { t.color = pal[i % pal.length]; }); }, { board: boardId });
   }
 
   function ensureTag(name) {
@@ -758,7 +900,7 @@ const Store = (() => {
       if (!k) return;
       const sorted = ids.filter(id => b.items[id]).sort((x, y) => b.items[y].rating - b.items[x].rating);
       const counts = tierCounts(sorted.length, k, mode);
-      sorted.forEach(id => { const loc = locate(b, id); if (loc) loc.list.splice(loc.index, 1); });
+      sorted.forEach(id => unplace(b, id));
       let p = 0;
       b.tiers.forEach((t, i) => { t.items.push(...sorted.slice(p, p + counts[i])); p += counts[i]; });
     });
@@ -776,9 +918,7 @@ const Store = (() => {
         dest = makeBoard(opts.title || I18n.t('Merged tier list'));
         const first = sources[0];
         dest.tiers = first.tiers.map(t => Object.assign(makeTier(t.label, t.color), tierLook(t)));
-        ['emoji', 'icon', 'iconImage', 'accent', 'cover', 'coverPos', 'coverPosX', 'coverDim', 'coverHeight', 'captions', 'cardSize', 'cardShape', 'imageShape',
-          'labelWidth', 'labelStyle', 'tierNames', 'gradColor', 'hide', 'mix', ...FONT_KEYS].forEach(k => { if (first[k] !== undefined) dest[k] = JSON.parse(JSON.stringify(first[k])); });
-        dest.bg = Object.assign({}, first.bg);
+        takeKeys(dest, first, LOOK_KEYS.concat(COVER_KEYS, 'mix'));
         dest.subtitle = I18n.t('Merged: ') + sources.map(b => b.title).join(' + ');
       }
       const destTiers = dest.tiers.map(t => ({ id: t.id, label: t.label, color: t.color, ...tierLook(t) }));
@@ -805,7 +945,7 @@ const Store = (() => {
       const keyOf = it => {
         const t = U.norm(it.title);
         if (t) return 't:' + t;
-        if (it.links[0]) return 'l:' + it.links[0].url.toLowerCase().replace(/\/$/, '');
+        if (it.links[0]) return 'l:' + linkKey(it.links[0].url);
         return 'x:' + it.id + Math.random();
       };
       const groups = new Map();
@@ -824,25 +964,8 @@ const Store = (() => {
         const it = makeItem(Object.assign(base, { id: grp[0].from === dest ? base.id : null }));
         if (grp.length > 1) {
           merged += grp.length - 1;
-          const notes = [];
-          grp.forEach(e => {
-            e.item.tags.forEach(tg => { if (!it.tags.includes(tg)) it.tags.push(tg); });
-            e.item.links.forEach(l => { if (!it.links.find(x => x.url === l.url)) it.links.push(Object.assign({}, l)); });
-            if (!it.image && e.item.image) ['image', 'imageFull', 'crop'].forEach(k => { if (e.item[k]) it[k] = JSON.parse(JSON.stringify(e.item[k])); });
-            if (!it.date && e.item.date) it.date = e.item.date;
-            if (!it.segments && e.item.segments) it.segments = JSON.parse(JSON.stringify(e.item.segments));
-            if (!it.imageUrl && e.item.imageUrl) it.imageUrl = e.item.imageUrl;
-            if (e.item.note && e.item.note.trim()) notes.push(grp.length > 1 ? `[${e.from.title}] ${e.item.note.trim()}` : e.item.note.trim());
-          });
-          const uniq = [...new Set(notes)];
-          it.note = uniq.length > 1 ? uniq.join('\n\n') : (uniq[0] || '');
-          it.rating = Math.round(grp.reduce((a, e) => a + e.item.rating, 0) / grp.length);
-          it.battles = grp.reduce((a, e) => a + e.item.battles, 0);
-          it.wins = grp.reduce((a, e) => a + e.item.wins, 0);
-          it.losses = grp.reduce((a, e) => a + e.item.losses, 0);
-          it.draws = grp.reduce((a, e) => a + (e.item.draws || 0), 0);
-          it.picks = grp.reduce((a, e) => a + (e.item.picks || 0), 0);
-          it.cups = grp.reduce((a, e) => a + (e.item.cups || 0), 0);
+          const board = new Map(grp.map(e => [e.item, e.from.title]));
+          joinCards(it, grp.map(e => e.item), x => (x.note && x.note.trim() ? `[${board.get(x)}] ${x.note.trim()}` : ''));
         }
         const placed = grp.map(e => e.pos).filter(p => p >= 0);
         let pos = -1;
@@ -957,7 +1080,7 @@ const Store = (() => {
           (lt ? lt.items : lb.pool).push(id);
           cards++;
         }
-        if (cards > before) lb.updatedAt = Date.now();
+        if (cards > before) touch([lb]);
       }
       mergeSyncedSettings(s.settings, other.settings);
       dropStarters(s);
@@ -985,7 +1108,7 @@ const Store = (() => {
   function saveFilter(name, q) { update(s => { s.savedFilters.push({ id: U.uid('f_'), name, q }); }, { board: false }); }
   function deleteFilter(id) { update(s => { s.savedFilters = s.savedFilters.filter(f => f.id !== id); }, { board: false }); }
 
-  const DEVICE_SETTINGS = ['font', 'fontHead', 'fontScope', 'updNotify', 'updAuto', 'sidebar'];
+  const DEVICE_SETTINGS = ['font', 'fontHead', 'fontScope', 'updNotify', 'updAuto', 'sidebar', 'folded'];
 
   const VIEW_SETTINGS = ['theme', 'filterMode', 'crtFx', 'crtFps', 'dateFormat', 'dateRoman', 'battleShow', 'segRate', 'dkSpeed', 'dkHints'];
 
@@ -995,15 +1118,15 @@ const Store = (() => {
   function setSyncedSetting(k, v) { update(s => { s.settings[k] = v; s.settings[k + 'At'] = Date.now(); }, { board: false, undo: false, reason: 'settings' }); }
 
   return {
-    TIER_PALETTES, BG_KEYS, TEMPLATES, TAG_COLORS, cleanFont, deviceSettings, cropOf,
-    load, get, on, onSaved, update, undo, redo, replaceState, normalize, flush: () => save.flush() || writing, unsaved: () => save.pending() || !!writing,
+    TIER_PALETTES, BG_KEYS, TEMPLATES, TAG_COLORS, LOOK_NUMS, PIC_NUMS, LOOK_KEYS, COVER_KEYS, lookNum, picNum, takeKeys, cleanFont, deviceSettings, cropOf,
+    load, get, on, onSaved, update, undo, redo, step: () => step, level: () => level, forgetLast, undoImages, replaceState, normalize, flush: () => save.flush() || writing, unsaved: () => save.pending() || !!writing,
     tierCounts, battlePlan, planZones, placesOf, applyBattleLayout,
     isStarter, dropStarters, hasRealBoards, addNewFrom,
     canUndo: () => undoStack.length > 0, canRedo: () => redoStack.length > 0,
-    board, tag, tagByName, locate, zoneList, orderedIds, referencedImages, makeItem,
-    createBoard, setActive, updateBoard, deleteBoard, duplicateBoard, moveBoard, cloneBoard, boardOrder, placeBoard, setBoardPinned, patchBoard,
-    addItems, moveItem, moveItems, tagItems, sortByDate, HIDE_KEYS, updateItem, deleteItems, duplicateItem,
-    addTier, updateTier, moveTier, moveTierTo, clearTier, deleteTier, applyPalette,
+    board, tag, tagByName, locate, zoneList, orderedIds, cardCount, tagCounts, dateText, referencedImages, makeItem,
+    createBoard, setActive, updateBoard, deleteBoard, duplicateBoard, moveBoard, cloneBoard, boardOrder, placeBoard, setBoardPinned, patchBoard, copyLook, resetLook,
+    addItems, moveItem, moveItems, sendItems, tagItems, sortItems, updateItem, patchItems, deleteItems, duplicateItems, findTwins, mergeTwins,
+    addTier, updateTier, moveTier, moveTierTo, isCollapsed, collapseTier, clearTier, deleteTier, applyPalette,
     ensureTag, updateTag, deleteTag, toggleItemTag,
     recordBattle, restoreStats, resetRatings, distribute,
     mergeBoards, mergeStates, importBoards,
