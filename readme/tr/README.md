@@ -30,7 +30,7 @@ EasyTierLister şarkılar, filmler, oyunlar ve her şey için bir seviye listesi
 - Bölümlere göre puanlama: bir şarkıyı dinleyip bölüm bölüm puanlarsınız, ortalama onu bir seviyeye koyar.
 - “Yeni pano” ve “Pano tasarımı” pencereleri sonucu anında gösterir: kart biçimi, seviye genişliği, etiketler, arka plan, kapak ve sıra numaraları.
 - Gizli mod seviyelerde olanları gizler, böylece eski puanlar yenilerini etkilemez. Ayrılmamış kartlar tek tek puanlanabilir: seviyeye tıklayarak ya da rakam tuşlarıyla.
-- Renkler: seviye menüsünde 20 hazır renk ve HEX kodu ile damlalığı olan kendi renk pencereniz. Kullandığınız renkleri hatırlar ve sonuncusuyla başlar.
+- Renkler: seviye menüsünde 20 hazır renk ve HEX / RGB / HSL / HSV kodu ile damlalığı olan kendi renk pencereniz. Kullandığınız renkleri hatırlar ve sonuncusuyla başlar.
 - Pano istatistikleri, ada, yıla veya puana göre sıralama, rastgele kart ve aynı kartları bulma.
 - Pano tek bir görsel olarak: arka planı ve boyutu seçin, kaydedin ya da doğrudan sohbete kopyalayın.
 - Günde bir kez ve veriler değiştirilmeden önce yedek alınır. İstediğinizi geri yükleyebilirsiniz.

@@ -30,7 +30,7 @@ EasyTierLister is a tier list app for songs, movies, games and anything else. Th
 - Segment rating: listen to a track and rate it segment by segment; the average puts it into a tier.
 - The New board and Board design windows show a live preview: card shape, tier width, labels, background, cover and place numbers.
 - Blind mode hides what is already in the tiers, so past ratings do not affect new ones. Unsorted cards can be rated one at a time, with a click or the number keys.
-- Colors: 20 ready ones in the tier menu, and a window for your own color with a HEX code and an eyedropper. It remembers the colors you used and starts from the last one.
+- Colors: 20 ready ones in the tier menu, and a window for your own color with a HEX / RGB / HSL / HSV code and an eyedropper. It remembers the colors you used and starts from the last one.
 - Board statistics, sorting by title, year or rating, a random card and a search for duplicate cards.
 - The board as a picture: choose the background and size, save it or copy it straight into a chat.
 - A backup is made once a day and before anything replaces your data. Any of them can be restored.

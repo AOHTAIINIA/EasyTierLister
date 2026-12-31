@@ -5,7 +5,7 @@ const App = (() => {
   const { seg: segControl, toggle: toggleSwitch, range } = UI;
   const $ = s => document.querySelector(s);
 
-  const APP_VERSION = '2.77';
+  const APP_VERSION = '2.78';
   const BOT_URL = 'https://t.me/EasyTierLister_bot';
   const RELEASES_URL = Privacy.REPO + '/releases/latest';
 
@@ -506,7 +506,8 @@ const App = (() => {
 
     const blind = Store.isBlind(b);
     const actions = cls => [
-      h('button', { class: cls + (blind ? ' on' : ''), 'aria-pressed': String(blind), title: blind ? 'Show what is in the tiers (H)' : 'Blind mode: hide what is already in the tiers (H)', onClick: toggleBlind }, ic(blind ? G.eyeOff : G.eye)),
+      h('button', { class: cls + (blind ? ' on' : ''), 'aria-pressed': String(blind), 'aria-label': 'Blind mode', onClick: toggleBlind,
+        onPointerenter: e => { if (e.pointerType === 'mouse' && Date.now() - toggledAt > 500) UI.showTip(e.currentTarget, blindTip(blind)); }, onPointerleave: () => UI.hideTip() }, ic(blind ? G.eyeOff : G.eye)),
       h('button', { class: cls, title: 'Board icon', onClick: e => iconPicker(e.currentTarget, b) }, boardIconEl(b, 'bt-icon')),
       h('button', { class: cls, title: 'Design: cover, background, colors…', onClick: () => openDesign() }, ic(G.color)),
       h('button', { class: cls, title: 'What cards show', onClick: e => boardLook(e.currentTarget, b) }, ic(G.more))];
@@ -527,25 +528,27 @@ const App = (() => {
         b.description ? h('p', { class: 'board-desc', own: b.description }) : null)));
   }
 
+  let toggledAt = 0;
   function toggleBlind() {
-    const b = Store.board();
+    const b = Store.board(), on = !Store.isBlind(b);
+    toggledAt = Date.now();
     UI.hideTip();
-    Store.setBlind(b.id, !Store.isBlind(b));
+    Store.setBlind(b.id, on);
+    if (on && showOnly) UI.toast('Blind mode is on', { timeout: 1800 });
   }
+
+  const blindTip = on => h('div', { class: 'tip-inner' },
+    h('div', { class: 'tip-text' }, 'Blind mode: what is already in the tiers is hidden, so past ratings do not affect new ones.'),
+    h('div', { class: 'tip-hint' }, on ? 'Show what is in the tiers (H)' : [h('span', null, 'Turn on blind mode'), ' (H)']));
+  const isLow = () => Store.get().settings.blindLow === true, setLow = on => Store.setSetting('blindLow', on);
   let blindSeen = '';
   function renderBlind(b) {
-    const on = Store.isBlind(b), bar = $('#blind-bar'), left = b.pool.some(id => b.items[id]);
+    const on = Store.isBlind(b), was = blindSeen;
     $('#tiers').classList.toggle('blind', on);
-    const sig = [b.id, on, left].join();
-    if (sigs.blind === sig) return;
-    sigs.blind = sig;
-    const was = blindSeen;
+    $('#tiers').classList.toggle('low', on && isLow());
+    $('#rate-one').classList.toggle('hidden', !on || !b.pool.some(id => b.items[id]));
     blindSeen = b.id + on;
     if (was === b.id + !on && battleCtl && battleCtl.boardId === b.id) battleCtl.blind();
-    bar.classList.toggle('hidden', !on);
-    bar.replaceChildren(...(on ? [ic(G.eyeOff), h('span', { class: 'blind-text' }, 'Blind mode: what is already in the tiers is hidden, so past ratings do not affect new ones.'),
-      left ? h('button', { class: 'btn small primary', onClick: () => Tools.rate(matchSet && [...matchSet]) }, 'Rate one by one') : null,
-      h('button', { class: 'btn small', onClick: toggleBlind }, 'Show the tiers')].filter(Boolean) : []));
   }
 
   const peek = (b, fn) => async () => {
@@ -679,6 +682,7 @@ const App = (() => {
   const offCard = (b, k) => !!(b && b.hide && b.hide[k]);
   function boardLook(anchor, b) {
     UI.menu(anchor, [
+      ...(Store.isBlind(b) ? [{ el: h('div', { class: 'show-list' }, UI.check('Compact tiers in blind mode', isLow(), setLow)) }, 'sep'] : []),
       { el: boardFieldsBox(b) },
       'sep',
       { el: boardSyncBox(b) },
@@ -3731,6 +3735,7 @@ const App = (() => {
         crtRow, fpsRow,
         fontRows,
         row(G.motion, 'Animations', 'Fewer animations means less load on your computer.', segControl([['full', 'Smooth'], ['reduced', 'Minimal'], ['off', 'Off']], motion(), setMotion)),
+        row(G.eyeOff, 'Compact tiers in blind mode', 'The rows get low, so unsorted cards are visible together with the tiers.', toggleSwitch(isLow(), setLow)),
         Sync.Native.available ? row(G.search, 'Zoom', 'Size of the whole interface. Until you change it, it fits the screen. You can also use Ctrl + mouse wheel.', zoomControl())
           : zoomable() ? row(G.search, 'Zoom', 'Size of the whole interface on this device: smaller fits more on the screen.', zoomControl()) : null),
       perf,
@@ -3915,6 +3920,8 @@ const App = (() => {
         if (open) box.classList.add('hidden'); else { setFilter(''); inp.blur(); }
       }
     });
+
+    $('#rate-one').addEventListener('click', () => Tools.rate(matchSet && [...matchSet]));
 
     const main = $('#main');
     main.addEventListener('click', e => {
