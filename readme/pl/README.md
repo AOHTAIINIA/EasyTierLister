@@ -30,7 +30,7 @@ EasyTierLister to aplikacja do tier list: piosenki, filmy, gry i wszystko inne. 
 - Ocena fragmentami: słuchasz utworu i oceniasz go kawałek po kawałku, a średnia umieszcza go w poziomie.
 - Okna „Nowa tablica” i „Wygląd tablicy” od razu pokazują efekt: kształt kart, szerokość poziomów, etykiety, tło, okładkę i numery miejsc.
 - Tryb w ciemno ukrywa to, co już jest w poziomach, więc dawne oceny nie wpływają na nowe. Nieposortowane karty można oceniać po jednej: kliknięciem poziomu lub cyframi.
-- Kolory: 20 gotowych w menu poziomu i okno własnego koloru z kodem HEX i pipetą. Pamięta użyte kolory i zaczyna od ostatniego.
+- Kolory: 20 gotowych w menu poziomu i okno własnego koloru z kodem HEX / RGB / HSL / HSV i pipetą. Pamięta użyte kolory i zaczyna od ostatniego.
 - Statystyki tablicy, sortowanie według nazwy, roku lub rankingu, losowa karta i wyszukiwanie powtórzonych kart.
 - Tablica jako obraz: wybierz tło i rozmiar, zapisz go albo od razu skopiuj do czatu.
 - Kopia zapasowa powstaje raz dziennie i przed każdą zamianą danych. Każdą można przywrócić.

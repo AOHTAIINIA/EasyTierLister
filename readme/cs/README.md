@@ -30,7 +30,7 @@ EasyTierLister je aplikace na tier listy: písně, filmy, hry a cokoli dalšího
 - Hodnocení po úsecích: posloucháte skladbu a hodnotíte ji po kouscích, průměr ji zařadí do úrovně.
 - Okna „Nová nástěnka“ a „Vzhled nástěnky“ hned ukazují výsledek: tvar karet, šířku a popisky úrovní, pozadí, obálku a čísla míst.
 - Režim naslepo skryje to, co už je v úrovních, takže dřívější hodnocení neovlivní nová. Neroztříděné karty jde hodnotit po jedné: kliknutím na úroveň nebo číslicemi.
-- Barvy: 20 hotových v nabídce úrovně a okno vlastní barvy s kódem HEX a kapátkem. Pamatuje si použité barvy a začíná tou poslední.
+- Barvy: 20 hotových v nabídce úrovně a okno vlastní barvy s kódem HEX / RGB / HSL / HSV a kapátkem. Pamatuje si použité barvy a začíná tou poslední.
 - Statistika nástěnky, řazení podle názvu, roku nebo hodnocení, náhodná karta a hledání stejných karet.
 - Nástěnka jako obrázek: vyber pozadí a velikost, ulož ho nebo rovnou zkopíruj do chatu.
 - Záloha se dělá jednou denně a před každým nahrazením dat. Kteroukoli jde obnovit.

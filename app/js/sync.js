@@ -1145,7 +1145,13 @@ const Sync = (() => {
       else if (!Native.available && Folder.handle && Folder.handle.removeEntry) {
         await step('Folder', async () => {
           try { await Folder.handle.removeEntry(STATE_FILE); } catch (e) { if (e.name !== 'NotFoundError') throw e; }
-          try { await Folder.handle.removeEntry('images', { recursive: true }); } catch (e) { if (e.name !== 'NotFoundError') throw e; }
+
+          try {
+            const dir = await Folder.handle.getDirectoryHandle('images'), own = [];
+            for await (const name of dir.keys()) if (/^img_/.test(name)) own.push(name);
+            for (const name of own) await dir.removeEntry(name);
+            await Folder.handle.removeEntry('images').catch(() => {});
+          } catch (e) { if (e.name !== 'NotFoundError') throw e; }
         });
       }
     }
