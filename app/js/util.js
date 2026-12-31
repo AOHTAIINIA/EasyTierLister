@@ -7,6 +7,8 @@ const U = (() => {
   const tr = s => (typeof I18n !== 'undefined' ? I18n.tr(String(s)) : String(s));
   const remember = (el, k, v) => { if (/\p{L}/u.test(String(v))) (el.__srcAttr || (el.__srcAttr = {}))[k] = String(v); };
 
+  const setTip = (el, v) => { remember(el, 'title', v); el.title = I18n.tr(v); };
+
   function h(tag, props, ...kids) {
     const el = document.createElement(tag);
     let deferredValue;
@@ -349,6 +351,13 @@ const U = (() => {
     });
   }
 
+  function legible(hex, light) {
+    let c = hexToRgb(hex);
+    if (!c) return hex;
+    for (let i = 0; i < 30 && (light ? luminance(c) > 0.18 : luminance(c) < 0.24); i++) c = c.map(v => (light ? v * 0.93 : v + (255 - v) * 0.07));
+    return rgbToHex(c);
+  }
+
   async function copyText(text) {
     try { await navigator.clipboard.writeText(text); return; } catch (e) {  }
     const ta = document.createElement('textarea');
@@ -359,17 +368,18 @@ const U = (() => {
     if (!ok) throw new Error('copy');
   }
 
-  const pickingColor = root => { const a = document.activeElement; return !!(a && a.type === 'color' && root.contains(a)); };
-
   const G = {
     add: '', close: '', more: '', settings: '', search: '', del: '', edit: '', link: '', tag: '', cloud: '',
     sync: '', help: '', back: '', fwd: '', up: '', down: '', pic: '', theme: '', undo: '', copy: '',
     download: '', upload: '', folder: '', check: '', star: '', starFill: '', menu: '', color: '', bolt: '',
     filter: '', merge: '', pane: '', paneOpen: '', trophy: '', list: '', globe: '', pin: '', unpin: '',
     calendar: '', sort: '', eye: '', speed: '', info: '', person: '', restart: '', keyboard: '', lock: '',
-    motion: '', play: '', pause: '', shuffle: '', chart: '', history: '', full: '',
+    motion: '', play: '', pause: '', shuffle: '', chart: '', history: '', full: '', dropper: '', eyeOff: '',
   };
-  const ic = (glyph, cls = '') => h('span', { class: 'ic' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true' }, glyph);
+
+  const isRtl = () => document.documentElement.dir === 'rtl';
+  const arrow = () => (isRtl() ? ' ← ' : ' → ');
+  const ic = (glyph, cls = '') => h('span', { class: 'ic' + (glyph === G.back || glyph === G.fwd ? ' dir' : '') + (cls ? ' ' + cls : ''), 'aria-hidden': 'true' }, glyph);
 
   const frame = (() => {
     const STEP = 1000 / 24;
@@ -422,10 +432,10 @@ const U = (() => {
   const isTyping = el =>!!(el && el.closest && el.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'));
 
   return {
-    h, append, raw, tagText, uid, safeUrl, validImgId, shuffle, pickRandom, motion, isActivation, logoMark, norm, clamp, inTurn, mapLimit, retry, debounce, linkInfo, linkServices, youtubeId, isUrl, isImageUrl, titleFromUrl,
+    h, append, raw, setTip, tagText, uid, safeUrl, validImgId, shuffle, pickRandom, motion, isActivation, logoMark, norm, clamp, inTurn, mapLimit, retry, debounce, linkInfo, linkServices, youtubeId, isUrl, isImageUrl, titleFromUrl,
     parseDate, validDate, fmtDate, dateYear, roman,
     levenshtein, download, fileName, pickFiles, blobToDataURL, dataURLToBlob, canvasBlob, fmtBytes, fmtTime, plural, hashHue,
-    HEX, hexToRgb, rgba, rgbToHex, mix, frame, luminance, inkFor, pickingColor, copyText, isTyping, G, ic, BOARD_ICONS, boardIcon, boardIconKey,
+    HEX, hexToRgb, rgba, rgbToHex, mix, frame, luminance, inkFor, legible, copyText, isTyping, G, ic, isRtl, arrow, BOARD_ICONS, boardIcon, boardIconKey,
   };
 })();
 

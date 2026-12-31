@@ -26,7 +26,7 @@ MAP = {
     0xE8C8: "copy", 0xE8CB: "arrow_sort", 0xE8D6: "music_note_2", 0xE8E1: "thumb_like", 0xE8EC: "tag", 0xE8F1: "library",
     0xE8FD: "text_bullet_list_ltr", 0xE909: "earth", 0xE945: "flash", 0xE946: "info", 0xE95E: "heart_pulse", 0xE9D2: "data_bar_vertical",
     0xEA86: "puzzle_piece", 0xEA8C: "person", 0xEB50: "lightbulb", 0xEB51: "heart", 0xEB52: "heart:filled",
-    0xEC4A: "top_speed", 0xEC4F: "music_note_1", 0xECAD: "fire", 0xED56: "food_pizza",
+    0xEC4A: "top_speed", 0xEC4F: "music_note_1", 0xECAD: "fire", 0xED56: "food_pizza", 0xEF3C: "eyedropper", 0xED1A: "eye_off",
 }
 
 def used_codepoints() -> set:

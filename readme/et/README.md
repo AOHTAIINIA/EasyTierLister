@@ -29,6 +29,8 @@ EasyTierLister on rakendus edetabelite jaoks: laulud, filmid, mängud ja kõik m
 - Iga arvutisse paigaldatud font, kõigile tahvlitele ühine või igale tahvlile oma. Tume, hele ja EDA teema.
 - Hindamine lõikude kaupa: kuulad lugu ja hindad seda tükkhaaval, keskmine paneb selle tasemele.
 - Aknad „Uus tahvel” ja „Tahvli kujundus” näitavad tulemust kohe: kaartide kuju, tasemete laius ja nimed, taust, kaanepilt ja kohanumbrid.
+- Pimerežiim peidab selle, mis on juba tasemetel, nii et varasemad hinnangud ei mõjuta uusi. Sorteerimata kaarte saab hinnata ükshaaval: klõpsuga tasemel või numbriklahvidega.
+- Värvid: 20 valmis värvi taseme menüüs ja oma värvi aken HEX-koodi ja pipetiga. See jätab kasutatud värvid meelde ja alustab viimasest.
 - Tahvli statistika, sortimine pealkirja, aasta või reitingu järgi, juhuslik kaart ja topeltkaartide otsing.
 - Tahvel ühe pildina: vali taust ja suurus, salvesta või kopeeri kohe vestlusse.
 - Varukoopia tehakse kord päevas ja enne iga andmete asendamist. Igaühe neist saab taastada.
@@ -43,7 +45,9 @@ EasyTierLister on rakendus edetabelite jaoks: laulud, filmid, mängud ja kõik m
 | --- | --- |
 | <img src="../../docs/screenshots/board.png" alt="Tahvel"><br><sub>Tahvel</sub> | <img src="../../docs/screenshots/light.png" alt="Hele teema"><br><sub>Hele teema</sub> |
 | <img src="../../docs/screenshots/eda.png" alt="EDA teema"><br><sub>EDA teema</sub> | <img src="../../docs/screenshots/card.png" alt="Kaart"><br><sub>Kaart</sub> |
+| <img src="../../docs/screenshots/blind.png" alt="Pimerežiim"><br><sub>Pimerežiim</sub> | <img src="../../docs/screenshots/rate.png" alt="Üks kaart korraga"><br><sub>Üks kaart korraga</sub> |
 | <img src="../../docs/screenshots/newboard.png" alt="Uus tahvel"><br><sub>Uus tahvel</sub> | <img src="../../docs/screenshots/design.png" alt="Tahvli kujundus"><br><sub>Tahvli kujundus</sub> |
+| <img src="../../docs/screenshots/colors.png" alt="Taseme värv"><br><sub>Taseme värv</sub> | <img src="../../docs/screenshots/mix.png" alt="Värvide segamine"><br><sub>Värvide segamine</sub> |
 | <img src="../../docs/screenshots/picture.png" alt="Tahvli pilt"><br><sub>Tahvli pilt</sub> | <img src="../../docs/screenshots/stats.png" alt="Tahvli statistika"><br><sub>Tahvli statistika</sub> |
 | <img src="../../docs/screenshots/crop.png" alt="Pildi kärpimine"><br><sub>Pildi kärpimine</sub> | <img src="../../docs/screenshots/links.png" alt="Kaart lingist"><br><sub>Kaart lingist</sub> |
 | <img src="../../docs/screenshots/battle.png" alt="Lahing: reiting"><br><sub>Lahing: reiting</sub> | <img src="../../docs/screenshots/king.png" alt="Mäekuningas"><br><sub>Mäekuningas</sub> |

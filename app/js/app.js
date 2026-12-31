@@ -1,11 +1,11 @@
 'use strict';
 
 const App = (() => {
-  const { h, ic, G, mapLimit } = U;
+  const { h, ic, G, mapLimit, isRtl } = U;
   const { seg: segControl, toggle: toggleSwitch, range } = UI;
   const $ = s => document.querySelector(s);
 
-  const APP_VERSION = '2.72';
+  const APP_VERSION = '2.77';
   const BOT_URL = 'https://t.me/EasyTierLister_bot';
   const RELEASES_URL = Privacy.REPO + '/releases/latest';
 
@@ -238,6 +238,7 @@ const App = (() => {
     renderHeader(b);
     renderTiers(b);
     renderPool(b);
+    renderBlind(b);
     numberCards();
     renderChips(b);
     renderSyncState();
@@ -319,6 +320,8 @@ const App = (() => {
     const st = battle ? battleCtl.stats() : null;
     const stat = (label, ...value) => h('div', { class: 'ab-stat' }, h('div', { class: 'ab-label' }, label), h('div', { class: 'ab-value' }, value));
 
+    const more = el => { el.classList.add('ab-more'); return el; };
+
     if (battle && st.seg) {
       const i = st.info || { saved: 0, pos: 0, total: 0 };
       const sig = JSON.stringify(['seg', b.id, i]);
@@ -328,7 +331,7 @@ const App = (() => {
       const n = v => h('b', { class: 'ab-num', textContent: String(v) });
       U.append(bar, [updateViewSeg(),
         stat('Track', n(Math.min(i.pos + 1, i.total)), h('span', null, ' / ' + i.total)),
-        stat('Tracks saved', n(i.saved)),
+        more(stat('Tracks saved', n(i.saved))),
         h('div', { class: 'spacer' })]);
       return;
     }
@@ -342,7 +345,7 @@ const App = (() => {
       const n = v => h('b', { class: 'ab-num', textContent: String(v) });
       U.append(bar, [updateViewSeg(),
         d ? stat('Games played', n(d.played)) : null,
-        d ? stat('Wins', n(d.wins)) : null,
+        d ? more(stat('Wins', n(d.wins))) : null,
         h('div', { class: 'spacer' }),
         d && d.inGame ? h('button', { class: 'btn big', onClick: () => { const g = battleCtl && battleCtl.stats().durak; if (g) g.leave(); } }, d.online ? 'Leave the game' : 'New game') : null,
         d && d.canDeal ? h('button', { class: 'btn primary big', onClick: () => { const g = battleCtl && battleCtl.stats().durak; if (g) g.deal(); } }, 'Deal') : null]);
@@ -492,7 +495,7 @@ const App = (() => {
     const coverUrl = Img.urlSync(b.cover);
     const count = Object.keys(b.items).length;
     const rated = Object.values(b.items).filter(i => i.battles > 0).length;
-    const sig = JSON.stringify([b.id, b.title, b.subtitle, b.icon, b.iconImage, b.cover, !!coverUrl, b.coverPos, b.coverPosX, b.coverDim, b.coverHeight, b.description, count, b.tiers.length, rated]);
+    const sig = JSON.stringify([b.id, b.title, b.subtitle, b.icon, b.iconImage, b.cover, !!coverUrl, b.coverPos, b.coverPosX, b.coverDim, b.coverHeight, b.description, count, b.tiers.length, rated, Store.isBlind(b)]);
     if (sigs.header === sig) return;
 
     const ae = document.activeElement;
@@ -501,7 +504,9 @@ const App = (() => {
     sigs.headerBoard = b.id;
     el.innerHTML = '';
 
+    const blind = Store.isBlind(b);
     const actions = cls => [
+      h('button', { class: cls + (blind ? ' on' : ''), 'aria-pressed': String(blind), title: blind ? 'Show what is in the tiers (H)' : 'Blind mode: hide what is already in the tiers (H)', onClick: toggleBlind }, ic(blind ? G.eyeOff : G.eye)),
       h('button', { class: cls, title: 'Board icon', onClick: e => iconPicker(e.currentTarget, b) }, boardIconEl(b, 'bt-icon')),
       h('button', { class: cls, title: 'Design: cover, background, colors…', onClick: () => openDesign() }, ic(G.color)),
       h('button', { class: cls, title: 'What cards show', onClick: e => boardLook(e.currentTarget, b) }, ic(G.more))];
@@ -515,12 +520,37 @@ const App = (() => {
       h('div', { class: 'hero-text' },
         h('div', { class: 'eyebrow' },
           h('button', { class: 'menu-toggle icon-btn sm', title: 'Boards', onClick: () => document.body.classList.toggle('sidebar-open') }, ic(G.menu)),
-          h('span', { class: 'hero-stats' }, `${count} ${U.plural(count, 'card', 'cards', 'cards')} · ${b.tiers.length} ${U.plural(b.tiers.length, 'tier', 'tiers', 'tiers')}`, rated ? ` · ${rated} rated` : null),
+          h('span', { class: 'hero-stats' }, `${count} ${U.plural(count, 'card', 'cards', 'cards')} · ${b.tiers.length} ${U.plural(b.tiers.length, 'tier', 'tiers', 'tiers')}`, rated ? h('span', { class: 'hs-rated' }, ` · ${rated} rated`) : null),
           h('div', { class: 'hero-actions' }, actions('icon-btn'))),
         editable(b.title, { cls: 'board-title', placeholder: 'Tier list title', tag: 'h1', onCommit: v => Store.updateBoard({ title: v.trim() || I18n.t('Untitled') }) }),
         editable(b.subtitle, { cls: 'board-subtitle', placeholder: 'Add a subtitle', onCommit: v => Store.updateBoard({ subtitle: v.trim() }) }),
         b.description ? h('p', { class: 'board-desc', own: b.description }) : null)));
   }
+
+  function toggleBlind() {
+    const b = Store.board();
+    UI.hideTip();
+    Store.setBlind(b.id, !Store.isBlind(b));
+  }
+  let blindSeen = '';
+  function renderBlind(b) {
+    const on = Store.isBlind(b), bar = $('#blind-bar'), left = b.pool.some(id => b.items[id]);
+    $('#tiers').classList.toggle('blind', on);
+    const sig = [b.id, on, left].join();
+    if (sigs.blind === sig) return;
+    sigs.blind = sig;
+    const was = blindSeen;
+    blindSeen = b.id + on;
+    if (was === b.id + !on && battleCtl && battleCtl.boardId === b.id) battleCtl.blind();
+    bar.classList.toggle('hidden', !on);
+    bar.replaceChildren(...(on ? [ic(G.eyeOff), h('span', { class: 'blind-text' }, 'Blind mode: what is already in the tiers is hidden, so past ratings do not affect new ones.'),
+      left ? h('button', { class: 'btn small primary', onClick: () => Tools.rate(matchSet && [...matchSet]) }, 'Rate one by one') : null,
+      h('button', { class: 'btn small', onClick: toggleBlind }, 'Show the tiers')].filter(Boolean) : []));
+  }
+
+  const peek = (b, fn) => async () => {
+    if (!Store.isBlind(b) || await UI.confirm('Blind mode is on, and this shows what is in the tiers. Open it anyway?', { ok: 'Open', title: 'Blind mode' })) fn();
+  };
 
   const touchOnly = () => matchMedia('(hover: none)').matches;
 
@@ -546,21 +576,24 @@ const App = (() => {
     };
 
     const width = h('div');
-    const drawWidth = () => width.replaceChildren(look().tierNames === false ? num('stripWidth', 'Tier width', 2) : num('labelWidth', 'Tier label width', 4));
+    const labels = tilePick('ls-pick', 'ls-opt', 'labels', LABEL_STYLES, look().labelStyle || 'solid', v => { set({ labelStyle: v }); grad.classList.toggle('hidden', v !== 'gradient'); },
+      () => h('span', { class: 'tier-label', style: { '--tc': '#ff7f7f', '--tfg': '#111111' } }, 'S'));
+    const drawNames = () => {
+      const off = look().tierNames === false;
+      width.replaceChildren(off ? num('stripWidth', 'Tier width', 2) : num('labelWidth', 'Tier label width', 4));
+      labels.classList.toggle('no-names', off);
+    };
 
-    const gradInp = h('input', { type: 'color', value: look().gradColor || '#1a1a2e', onInput: e => set({ gradColor: e.target.value }, 'look-grad') });
+    const gradDot = Color.dot(look().gradColor || '#1a1a2e', c => set({ gradColor: c }, 'look-grad'));
     const grad = h('label', { class: 'range grad-row' + (look().labelStyle === 'gradient' ? '' : ' hidden') }, h('span', null, 'Second gradient color'),
-      h('div', { class: 'row gap' }, gradInp, h('button', { type: 'button', class: 'btn small ghost', title: 'The same tier color, only darker', onClick: e => { e.preventDefault(); set({ gradColor: null }); gradInp.value = '#1a1a2e'; } }, 'Restore defaults')));
-    drawWidth();
+      h('div', { class: 'row gap' }, gradDot, h('button', { type: 'button', class: 'btn small ghost', title: 'The same tier color, only darker', onClick: e => { e.preventDefault(); set({ gradColor: null }); gradDot.set('#1a1a2e'); } }, 'Restore defaults')));
+    drawNames();
     return {
       shape: [title('Card shape'),
         tilePick('shape-pick', 'shape-opt', 'shape', CARD_SHAPES, look().cardShape || 'square', v => set({ cardShape: v }), () => h('span', { class: 'so-pic' }, h('i'))),
         num('cardSize', 'Card size', 4), num('cardGap', 'Space between cards', 1)],
-      labels: [title('Tier labels'),
-        tilePick('ls-pick', 'ls-opt', 'labels', LABEL_STYLES, look().labelStyle || 'solid', v => { set({ labelStyle: v }); grad.classList.toggle('hidden', v !== 'gradient'); },
-          () => h('span', { class: 'tier-label', style: { '--tc': '#ff7f7f', '--tfg': '#111111' } }, 'S')),
-        grad],
-      names: [title('Tier names'), segControl([[true, 'Show'], [false, 'Color only']], look().tierNames !== false, v => { set({ tierNames: v }); drawWidth(); }), width],
+      labels: [title('Tier labels'), labels, grad],
+      names: [title('Tier names'), segControl([[true, 'Show'], [false, 'Color only']], look().tierNames !== false, v => { set({ tierNames: v }); drawNames(); }), width],
       board: [num('tierGap', 'Space between tiers', 1), num('boardWidth', 'Board width', 5, '%')],
       captions: [title('Card captions'), segControl([['always', 'Always'], ['hover', 'On hover'], ['none', 'Hide']], look().captions || 'always', v => set({ captions: v }))],
       extra: [
@@ -580,12 +613,14 @@ const App = (() => {
     });
   }
 
+  const pickImage = async onFile => { const [f] = await U.pickFiles('image/*', false); if (f) onFile(f); };
   function picSlot(cls, url, pick, onFile) {
-    const box = h('div', { class: 'img-slot ' + cls, tabindex: '0', onFocus: pick, onClick: pick }, url ? null : h('span', null, 'Click here and press Ctrl+V, or drop an image'));
+    const box = h('div', { class: 'img-slot ' + cls, tabindex: '0', onFocus: pick, onClick: () => { pick(); if (!url && touchOnly()) pickImage(onFile); } },
+      url ? null : h('span', null, touchOnly() ? 'Tap to choose an image' : 'Click here and press Ctrl+V, or drop an image'));
     dropImage(box, onFile);
     return box;
   }
-  const fileButton = (label, onFile) => h('button', { class: 'btn small', onClick: async () => { const [f] = await U.pickFiles('image/*', false); if (f) onFile(f); } }, label);
+  const fileButton = (label, onFile) => h('button', { class: 'btn small', onClick: () => pickImage(onFile) }, label);
   const pct = v => v + '%', part = v => Math.round(v * 100) + '%';
   const PIC_ROWS = {
     cover: [['Vertical', 'coverPos', 1, pct], ['Horizontal', 'coverPosX', 1, pct], ['Dimming', 'coverDim', 0.05, part]],
@@ -687,14 +722,16 @@ const App = (() => {
       'sep',
 
       ...(open ? [
+        { icon: Store.isBlind(b) ? G.eye : G.eyeOff, label: Store.isBlind(b) ? 'Turn off blind mode' : 'Turn on blind mode', onClick: toggleBlind },
+        { icon: G.star, label: 'Rate one by one', disabled: !b.pool.some(id => b.items[id]), onClick: () => Tools.rate(matchSet && [...matchSet]) },
         { icon: G.sort, label: 'Sort all tiers…', disabled: n < 2, onClick: () => sortMenu(anchor, null, align) },
         { icon: G.merge, label: 'Find duplicate cards…', disabled: n < 2, onClick: () => Tools.twins() },
         { icon: G.link, label: 'Fill in cards from their links', disabled: !n, onClick: () => fillFromLinks() },
         { icon: G.shuffle, label: 'Random card…', disabled: !n, onClick: () => Tools.random(matchSet && [...matchSet]) },
       ] : []),
-      { icon: G.chart, label: 'Board statistics…', onClick: () => Tools.stats(b) },
+      { icon: G.chart, label: 'Board statistics…', onClick: peek(b, () => Tools.stats(b)) },
       'sep',
-      { icon: G.pic, label: 'Board picture (PNG)…', onClick: () => Png.open(b, { bg: bgParts, fonts: withFonts }) },
+      { icon: G.pic, label: 'Board picture (PNG)…', onClick: peek(b, () => Png.open(b, { bg: bgParts, fonts: withFonts })) },
       { icon: G.list, label: 'Copy board as a list', disabled: !n, onClick: () => Tools.copyText(b) },
       { icon: G.download, label: 'Export board (.json)', onClick: () => Sync.exportFile([b.id]) },
       'sep',
@@ -724,7 +761,11 @@ const App = (() => {
     const tid = t.id;
     c = { label: null, labelText: null, paint: null };
     c.count = h('span', { class: 'tl-count' });
-    c.labelBox = h('div', { class: 'tier-label', title: 'Drag to reorder tiers' }, c.count);
+
+    c.labelBox = h('div', { class: 'tier-label', onClick: () => {
+      const x = Store.board().tierNames === false && Date.now() - tierDragAt > 300 && Store.board().tiers.find(q => q.id === tid);
+      if (x) tierMenu(c.labelBox, x, { beside: true });
+    } }, c.count);
     c.zone = h('div', { class: 'tier-items dropzone', dataset: { zone: tid } });
     const menuBtn = h('button', { class: 'icon-btn sm', title: 'Tier settings', onClick: e => { const x = Store.board().tiers.find(q => q.id === tid); if (x) tierMenu(e.currentTarget, x); } }, ic(G.more));
 
@@ -744,7 +785,8 @@ const App = (() => {
     box.classList.toggle('has-grad', !!grad);
   }
   function updateTierRow(c, t, ink) {
-    const paint = [t.color, t.textColor, t.grad, ink].join();
+    const names = Store.board().tierNames !== false, paint = [t.color, t.textColor, t.grad, ink].join();
+    if (c.names !== names) { c.names = names; U.setTip(c.labelBox, names ? 'Drag to reorder tiers' : 'Click to choose a color, drag to reorder tiers'); }
     if (c.paint !== paint) { c.paint = paint; paintTier(c.el, c.labelBox, t, ink); }
     if (c.labelText !== t.label && !(c.label && c.label === document.activeElement)) {
       const tid = t.id;
@@ -780,55 +822,68 @@ const App = (() => {
     reconcile(wrap, [...rows, addTierBtn]);
   }
 
-  function tierMenu(anchor, t) {
-    const pal = Store.TIER_PALETTES.classic.colors.concat(Store.TIER_PALETTES.neon.colors.slice(0, 5), Store.TIER_PALETTES.mono.colors.slice(0, 5));
-    const colorInp = h('input', { type: 'color', value: /^#[\da-f]{6}$/i.test(t.color) ? t.color : '#888888', onInput: e => Store.updateTier(t.id, { color: e.target.value }, 'tiercolor:' + t.id) });
+  function tierMenu(anchor, t, place) {
+    const tid = t.id, live = () => Store.board().tiers.find(x => x.id === tid) || t, names = Store.board().tierNames !== false;
+    const open = !Store.isBlind(Store.board());
+    const setColor = c => Store.updateTier(tid, { color: c }, 'tiercolor:' + tid);
+    const setInk = c => Store.updateTier(tid, { textColor: c || undefined }, 'tierink:' + tid);
+    const setGrad = c => Store.updateTier(tid, { grad: c || undefined }, 'tiergrad:' + tid);
+    const base = () => (U.HEX.test(live().color) ? live().color : '#888888');
+    const PAL = Store.TIER_PALETTES, pal = PAL.classic.colors.concat(PAL.neon.colors.slice(0, 5), PAL.mono.colors.slice(0, 5));
+    const INKS = ['#ffffff', '#111111'], GRADS = ['#7b5cff', '#2ec5ff', '#ff5ca8', '#ffb347', '#3ddc97', '#111111'];
 
-    const ink = t.textColor || '';
-    const setInk = v => Store.updateTier(t.id, { textColor: v || undefined }, 'tierink:' + t.id);
-    const inkInp = h('input', { type: 'color', value: ink || '#ffffff', onInput: e => setInk(e.target.value) });
-    const inkBtn = (v, title, style, text) => h('button', { class: 'sw ink' + (ink === v ? ' on' : ''), title, style, onClick: () => { setInk(v); UI.closeMenu(); } }, text || null);
+    const row = (kind, get, set, buttons, own, shown) => {
+      const custom = h('button', { type: 'button', class: 'sw custom', title: 'Custom color', onClick: () => Color.pick(custom, {
+        was: get(), shown: get() || shown(), start: own(get()) ? null : Color.last(kind), kind, onInput: c => { set(c); mark(); }, onDone: (c, how) => { mark(); if (how === 'ok') UI.closeMenu(); } }) });
+      const pickOne = c => { set(c); if (Color.isPicked(c)) Color.remember(c, kind); UI.closeMenu(); };
+      const chips = buttons.map(([c, attrs, face]) => h('button', Object.assign({ type: 'button', class: 'sw', title: c.toUpperCase(), style: { background: c }, dataset: { c }, onClick: () => pickOne(c) }, attrs), face || null));
 
-    const grad = /^#[\da-f]{6}$/i.test(t.grad || '') ? t.grad : '';
-    const setGrad = v => Store.updateTier(t.id, { grad: v || undefined }, 'tiergrad:' + t.id);
-    const gradInp = h('input', { type: 'color', value: grad || '#7b5cff', onInput: e => setGrad(e.target.value) });
-    const GRADS = ['#7b5cff', '#2ec5ff', '#ff5ca8', '#ffb347', '#3ddc97', '#111111'];
-    const gradBtn = c => h('button', { class: 'sw' + (grad === c ? ' on' : ''), style: { background: `linear-gradient(135deg, ${/^#[\da-f]{6}$/i.test(t.color) ? t.color : '#888888'}, ${c})` }, onClick: () => { setGrad(c); UI.closeMenu(); } });
+      const mark = () => {
+        const c = String(get()).toLowerCase(), found = chips.some(x => x.dataset.c === c);
+        chips.forEach(x => x.classList.toggle('on', x.dataset.c === c));
+        custom.classList.toggle('on', !found);
+        custom.style.setProperty('--c', found ? 'transparent' : c);
+      };
+      mark();
+      return [chips, custom];
+    };
+    const [colors, custom] = row('tier', () => live().color, setColor, pal.concat(Color.recent(9, pal)).map(c => [c]), Color.isPicked, base);
+    const [inks, customInk] = row('ink', () => live().textColor || '', setInk,
+      [['', { class: 'sw ink', title: 'Auto', style: { background: base(), color: U.inkFor([base()])[0] } }, 'A'], ...INKS.map(c => [c])], c => !!c && !INKS.includes(c), () => U.inkFor([base()])[0]);
+    const [grads, customGrad] = row('grad', () => live().grad || '', setGrad,
+      [['', { class: 'sw none', title: 'No gradient', style: { background: base() } }], ...GRADS.map(c => [c, { style: { background: `linear-gradient(135deg, ${base()}, ${c})` } }])], c => !!c && !GRADS.includes(c), () => GRADS[0]);
     UI.menu(anchor, [
       { header: 'Tier color' },
-      { el: h('div', { class: 'swatches' }, pal.map(c => h('button', { class: 'sw' + (c === t.color ? ' on' : ''), style: { background: c }, onClick: () => { Store.updateTier(t.id, { color: c }); UI.closeMenu(); } })), h('label', { class: 'sw custom', title: 'Custom color' }, colorInp, '…')) },
-      { header: 'Text color' },
-      { el: h('div', { class: 'swatches ink-row' },
-        inkBtn('', I18n.tr('Auto'), { background: t.color, color: U.inkFor([t.color])[0] }, 'A'),
-        inkBtn('#ffffff', null, { background: '#ffffff' }),
-        inkBtn('#111111', null, { background: '#111111' }),
-        h('label', { class: 'sw custom' + (ink && ink !== '#ffffff' && ink !== '#111111' ? ' on' : ''), title: 'Custom color' }, inkInp, '…')) },
+      { el: h('div', { class: 'swatches tier-colors' }, colors.slice(0, pal.length), custom, colors.slice(pal.length)) },
+
+      names ? { header: 'Text color' } : null,
+      names ? { el: h('div', { class: 'swatches ink-row' }, inks, customInk) } : null,
       { header: 'Gradient' },
-      { el: h('div', { class: 'swatches grad-row' },
-        h('button', { class: 'sw none' + (grad ? '' : ' on'), title: I18n.tr('No gradient'), style: { background: /^#[\da-f]{6}$/i.test(t.color) ? t.color : '#888888' }, onClick: () => { setGrad(''); UI.closeMenu(); } }),
-        GRADS.map(gradBtn),
-        h('label', { class: 'sw custom' + (grad && !GRADS.includes(grad) ? ' on' : ''), title: 'Custom color' }, gradInp, '…')) },
+      { el: h('div', { class: 'swatches grad-row' }, grads, customGrad) },
       'sep',
-      { icon: G.edit, label: 'Rename', onClick: async () => { const v = await UI.prompt('Tier name', t.label, { title: 'Tier' }); if (v != null) Store.updateTier(t.id, { label: v.trim() || '?' }); } },
-      { icon: G.add, label: 'Insert tier below', onClick: () => Store.addTier(I18n.t('New'), t.id) },
+      { icon: G.edit, label: 'Rename', onClick: async () => { const v = await UI.prompt('Tier name', t.label, { title: 'Tier' }); if (v != null) Store.updateTier(tid, { label: v.trim() || '?' }); } },
+      { icon: G.add, label: 'Insert tier below', onClick: () => Store.addTier(tid) },
       { icon: G.up, label: 'Up', disabled: Store.board().tiers[0] === t, onClick: () => Store.moveTier(t.id, -1) },
       { icon: G.down, label: 'Down', disabled: Store.board().tiers[Store.board().tiers.length - 1] === t, onClick: () => Store.moveTier(t.id, 1) },
-      { icon: G.bolt, label: 'Battle within tier', disabled: t.items.length < 2, onClick: () => openBattle(t.items.slice(), 'Tier ' + t.label) },
-      segAvailable() ? { icon: G.play, label: 'Rate the tier by segments', disabled: !t.items.length, onClick: () => openSegments(t.items.slice(), 'Tier ' + t.label) } : null,
-      { icon: G.sort, label: 'Sort…', disabled: t.items.length < 2, onClick: () => sortMenu(anchor, t.id) },
-      { icon: G.eye, label: Store.isCollapsed(t.id) ? 'Expand tier' : 'Collapse tier', onClick: () => Store.collapseTier(t.id, !Store.isCollapsed(t.id)) },
+      open ? { icon: G.bolt, label: 'Battle within tier', disabled: t.items.length < 2, onClick: () => openBattle(t.items.slice(), 'Tier ' + t.label) } : null,
+      open && segAvailable() ? { icon: G.play, label: 'Rate the tier by segments', disabled: !t.items.length, onClick: () => openSegments(t.items.slice(), 'Tier ' + t.label) } : null,
+      open ? { icon: G.sort, label: 'Sort…', disabled: t.items.length < 2, onClick: () => sortMenu(anchor, t.id) } : null,
+      open ? { icon: G.eye, label: Store.isCollapsed(t.id) ? 'Expand tier' : 'Collapse tier', onClick: () => Store.collapseTier(t.id, !Store.isCollapsed(t.id)) } : null,
       { icon: G.download, label: 'Move cards back to unsorted', disabled: !t.items.length, onClick: () => Store.clearTier(t.id) },
       'sep',
       { icon: G.del, label: 'Delete tier', danger: true, onClick: () => { Store.deleteTier(t.id); UI.toast('Tier deleted, cards moved to unsorted', { action: UI.undo() }); } },
-    ]);
+    ], place);
   }
 
-  function tierPickButtons(b, id, onPick) {
-    const loc = Store.locate(b, id);
+  const tierBtn = (b, t, ink, on, onClick) => h('button', Object.assign({ class: 'tp' + (b.tierNames === false ? ' dot' : '') + (on ? ' on' : ''), style: { '--c': t.color, '--fg': t.textColor || ink }, onClick },
+    b.tierNames === false ? { ownTitle: t.label } : { own: t.label }));
+
+  function tierPickButtons(b, id, onPick, known) {
+    const loc = Store.locate(b, id), on = zone => !!loc && loc.zone === zone && (known || zone === 'pool' || !Store.isBlind(b));
     const inks = U.inkFor(b.tiers.map(t => t.color));
     return [
-      ...b.tiers.map((t, ti) => h('button', { class: 'tp' + (loc && loc.zone === t.id ? ' on' : ''), style: { '--c': t.color, '--fg': t.textColor || inks[ti] }, own: t.label, onClick: () => onPick(t.id) })),
-      h('button', { class: 'tp pool' + (loc && loc.zone === 'pool' ? ' on' : ''), onClick: () => onPick('pool') }, 'Unsorted'),
+      ...b.tiers.map((t, ti) => tierBtn(b, t, inks[ti], on(t.id), () => onPick(t.id))),
+      h('button', { class: 'tp pool' + (on('pool') ? ' on' : ''), onClick: () => onPick('pool') }, 'Unsorted'),
     ];
   }
 
@@ -852,8 +907,8 @@ const App = (() => {
 
       if (card) { if (lastPointer === 'mouse' && !cardDrag) openItem(card.dataset.id); return; }
       const row = t.closest('#tiers > .tier');
-      const x = row && Store.board().tiers.find(q => q.id === row.dataset.tier);
-      if (x) tierMenu(at, x);
+      const x = row && Store.board().tiers.find(q => q.id === row.dataset.tier), label = t.closest('.tier-label');
+      if (x) tierMenu(label || at, x, { beside: !!label });
     });
   }
 
@@ -983,7 +1038,7 @@ const App = (() => {
     return U.clamp(v, -18, 18);
   }
 
-  let tierDrag = null;
+  let tierDrag = null, tierDragAt = 0;
   const tierDragBusy = () => !!tierDrag;
   function setupTierDrag() {
     const tierRows = () => [...document.querySelectorAll('#tiers > .tier')];
@@ -1026,6 +1081,7 @@ const App = (() => {
       if (!d.active) { tierDrag = null; return; }
       document.removeEventListener('touchmove', noScroll, { passive: false });
       document.body.classList.remove('tier-dragging');
+      tierDragAt = Date.now();
       d.active = false; d.settling = true;
       d.sort.end(commit, (from, to) => {
         d.el.classList.remove('tier-lifted');
@@ -1073,7 +1129,8 @@ const App = (() => {
   function renderPool(b) {
     $('#pool-count').textContent = b.pool.length ? String(b.pool.length) : '';
     const zone = $('#pool-items');
-    if (!poolEmpty) poolEmpty = h('div', { class: 'pool-empty' }, h('b', null, 'Ctrl+V'), ': paste an image or a link. You can also drop files here or type a name above');
+    if (!poolEmpty) poolEmpty = h('div', { class: 'pool-empty' }, touchOnly() ? 'New cards appear here: add them with the buttons below'
+      : [h('b', null, 'Ctrl+V'), ': paste an image or a link. You can also drop files here or type a name above']);
     const ids = b.pool.filter(id => b.items[id]);
     const skel = [...pendingSkel].filter(p => p.boardId === b.id).flatMap(p => p.nodes);
     reconcile(zone, ids.length || skel.length ? ids.map(id => getCard(b.items[id])).concat(skel) : [poolEmpty]);
@@ -1139,7 +1196,7 @@ const App = (() => {
       h('div', { class: 'tip-meta' },
         UI.placeBadge(b, it.id),
         date ? h('span', { class: 'muted' }, date) : null,
-        it.battles ? h('span', { class: 'muted' }, `rating ${it.rating} · ${it.wins}-${it.losses}`) : null),
+        it.battles && !Store.isBlind(b) ? h('span', { class: 'muted' }, `rating ${it.rating} · ${it.wins}-${it.losses}`) : null),
       tags.length ? h('div', { class: 'tip-tags' }, tags.map(t => h('span', { class: 'tag', style: { '--c': t.color } }, U.tagText(t.name)))) : null,
       !hidden(b, 'note') && it.note ? h('div', { class: 'tip-note', own: it.note.length > 420 ? it.note.slice(0, 420) + '…' : it.note }) : null,
       !hidden(b, 'links') && it.links.length ? h('div', { class: 'tip-links' }, it.links.slice(0, 4).map(l => { const li = U.linkInfo(l.url); return h('div', null, ic(li.icon), l.title ? h('span', { own: l.title }) : h('span', null, li.service)); })) : null,
@@ -1214,7 +1271,7 @@ const App = (() => {
       const ids = [...Filter.run(parsed, b)];
       if (!ids.length) return;
       total += ids.length;
-      const found = new Set(ids), order = Store.orderedIds(b).filter(id => found.has(id));
+      const found = new Set(ids), order = Store.listIds(b).filter(id => found.has(id));
       const cards = order.slice(0, 48).map(id => UI.cardTile(b, id, () => openFound(b.id, id), { image: !offCard(b, 'image') }));
       box.appendChild(h('div', { class: 'gr-board card-box' },
         h('button', { class: 'gr-head', onClick: () => { setSearchAll(false); Store.setActive(b.id); } },
@@ -1241,7 +1298,7 @@ const App = (() => {
     const parsed = Filter.parse(filterQ);
     renderGlobalResults(parsed);
     matchSet = parsed.empty ? null : Filter.run(parsed, b);
-    const mode = Store.get().settings.filterMode;
+    const mode = Store.get().settings.filterMode, blind = Store.isBlind(b);
     document.querySelectorAll('#main .card').forEach(c => {
       const miss = matchSet && !matchSet.has(c.dataset.id);
       c.classList.toggle('f-dim', !!miss && mode !== 'hide');
@@ -1250,8 +1307,8 @@ const App = (() => {
     });
     document.querySelectorAll('#tiers .tier').forEach(row => {
       const any = !matchSet || row.querySelector('.card.f-hit');
-      row.classList.toggle('f-empty', !any && mode === 'hide');
-      row.classList.toggle('collapsed', Store.isCollapsed(row.dataset.tier) && !(matchSet && any));
+      row.classList.toggle('f-empty', !any && mode === 'hide' && !blind);
+      row.classList.toggle('collapsed', Store.isCollapsed(row.dataset.tier) && !(matchSet && any) && !blind);
     });
     const info = $('#filter-info');
     info.innerHTML = '';
@@ -1325,7 +1382,6 @@ const App = (() => {
 
   const visibleCards = zone => [...zone.querySelectorAll(':scope > .card')].filter(c => !c.classList.contains('dragging') && c.offsetParent !== null);
 
-  const isRtl = () => document.documentElement.dir === 'rtl';
   const edgeBefore = r => (isRtl() ? r.right + 3 : r.left - 5);
   const edgeAfter = r => (isRtl() ? r.left - 5 : r.right + 3);
 
@@ -1386,7 +1442,11 @@ const App = (() => {
     indicator.classList.add('on');
   }
 
-  const showSlotLine = () => { const r = layoutRect(drag.el); drawIndicator(edgeBefore(r), r.top, r.height); };
+  const showSlotLine = () => {
+    if (!drag.el.offsetParent) { if (indicator) indicator.classList.remove('on'); return; }
+    const r = layoutRect(drag.el);
+    drawIndicator(edgeBefore(r), r.top, r.height);
+  };
 
   function showIndicator(zone, before) {
     const cards = visibleCards(zone);
@@ -1493,6 +1553,7 @@ const App = (() => {
     const scroller = () => $('#board-scroll');
     const noScroll = e => e.preventDefault();
     let raf = 0;
+    document.addEventListener('pointerover', e => { lastPointer = e.pointerType || 'mouse'; }, { capture: true, passive: true });
     document.addEventListener('pointerdown', e => {
       lastPointer = e.pointerType || 'mouse';
       if (e.button !== 0 || cardDrag || UI.top() || tierDragBusy() || view !== 'board') return;
@@ -1645,6 +1706,18 @@ const App = (() => {
         requestAnimationFrame(() => shown.forEach(x => { x.style.transition = ''; }));
       };
       const ms = SORT_MS();
+
+      const box = target && !r.width && target.parentNode.querySelector('.tier-label');
+      if (box) { flashZone(target.dataset.zone); tellPlaced(d.ids, target.dataset.zone); }
+      if (ms && box) {
+        const q = box.getBoundingClientRect();
+        g.classList.add('landing');
+        g.style.transition = `transform ${ms}ms cubic-bezier(.4, 0, .6, 1), opacity ${ms}ms ease-in`;
+        g.style.transform = `translate(${q.left + (q.width - d.w) / 2}px, ${q.top + (q.height - d.h) / 2}px) scale(.25)`;
+        g.style.opacity = '0';
+        setTimeout(done, ms);
+        return;
+      }
       if (!ms || !r.width) { done(); return; }
       g.classList.add('landing');
       g.style.transition = `transform ${ms}ms cubic-bezier(.2, .7, .3, 1), box-shadow ${ms}ms`;
@@ -1656,6 +1729,17 @@ const App = (() => {
   const sel = new Set();
   let selAnchor = null, selBoardId = null, selBar = null;
 
+  let barWatch = null;
+  function watchBars() {
+    if (typeof ResizeObserver === 'undefined') return;
+    const bar = $('#action-bar'), toasts = $('#toast-root');
+    barWatch = new ResizeObserver(() => {
+      for (const el of [toasts, selBar]) if (el) el.style.setProperty('--ab-h', bar.offsetHeight + 'px');
+      if (selBar && selBar.offsetHeight) toasts.style.setProperty('--sel-h', selBar.offsetHeight + 'px');
+    });
+    barWatch.observe(bar);
+  }
+
   const onScreen = c => c.offsetParent !== null;
   const visibleOrder = () => [...document.querySelectorAll(CARD_SEL)].filter(onScreen).map(c => c.dataset.id);
   function syncSelection() {
@@ -1663,7 +1747,7 @@ const App = (() => {
     if (!b || b.id !== selBoardId) { sel.clear(); selAnchor = null; selBoardId = b ? b.id : null; }
     for (const id of [...sel]) if (!b.items[id]) sel.delete(id);
 
-    if (sel.size) document.querySelectorAll('#tiers > .tier.collapsed .card[data-id]').forEach(c => sel.delete(c.dataset.id));
+    if (sel.size) document.querySelectorAll('#tiers > .tier.collapsed .card[data-id], #tiers.blind .card[data-id]').forEach(c => sel.delete(c.dataset.id));
     document.querySelectorAll('#main .card[data-id]').forEach(c => c.classList.toggle('selected', sel.has(c.dataset.id)));
     document.body.classList.toggle('has-selection', sel.size > 0);
     if (!sel.size) multiSel = false;
@@ -1703,7 +1787,7 @@ const App = (() => {
   const otherBoards = (id, onPick) => Store.boardOrder().filter(b => b.id !== id).map(b => ({ icon: U.boardIcon(b), label: U.raw(b.title || I18n.tr('Untitled')), onClick: () => onPick(b) }));
 
   function renderSelBar() {
-    if (!selBar) { selBar = h('div', { class: 'sel-bar hidden', role: 'toolbar' }); $('#main').appendChild(selBar); }
+    if (!selBar) { selBar = h('div', { class: 'sel-bar hidden', role: 'toolbar' }); $('#main').appendChild(selBar); if (barWatch) barWatch.observe(selBar); }
     const n = sel.size;
     selBar.classList.toggle('hidden', !n || view !== 'board');
     if (!n) return;
@@ -1739,18 +1823,18 @@ const App = (() => {
         const n = Store.sendItems(selectedIds(), b.id, copy);
         if (!n) return;
         if (!copy) clearSelection();
-        UI.toast([(copy ? 'Copied: ' : 'Moved: ') + n + ' → ', h('b', { own: b.title || I18n.tr('Untitled') })], { action: UI.undo() });
+        UI.toast([(copy ? 'Copied: ' : 'Moved: ') + n + U.arrow(), h('b', { own: b.title || I18n.tr('Untitled') })], { action: UI.undo() });
       }),
     ]);
   }
   function selMoveMenu(anchor) {
     const b = Store.board(), ids = selectedIds();
     const inks = U.inkFor(b.tiers.map(t => t.color));
-    const go = zone => { UI.closeMenu(); Store.moveItems(ids, zone, null); };
+    const go = zone => { UI.closeMenu(); Store.moveItems(ids, zone, null); tellPlaced(ids, zone); };
     UI.menu(anchor, [
       { header: 'Move to' },
       { el: h('div', { class: 'tier-pick menu-tiers' },
-        b.tiers.map((t, ti) => h('button', { class: 'tp', style: { '--c': t.color, '--fg': t.textColor || inks[ti] }, own: t.label, onClick: () => go(t.id) })),
+        b.tiers.map((t, ti) => tierBtn(b, t, inks[ti], false, () => go(t.id))),
         h('button', { class: 'tp pool', onClick: () => go('pool') }, 'Unsorted')) },
     ]);
   }
@@ -1832,6 +1916,13 @@ const App = (() => {
     el.focus({ preventScroll: true });
     el.scrollIntoView({ block: 'nearest', behavior: motion() === 'full' ? 'smooth' : 'auto' });
   }
+
+  function tellPlaced(ids, zone) {
+    const b = Store.board(), t = b.tiers.find(x => x.id === zone);
+    if (!t || !(Store.isBlind(b) || Store.isCollapsed(zone))) return;
+    const what = ids.length === 1 ? h('b', { class: 'toast-name', own: b.items[ids[0]].title || I18n.tr('Untitled') }) : h('b', null, ids.length + ' ' + U.plural(ids.length, 'card', 'cards', 'cards'));
+    UI.toast(h('span', { class: 'toast-place' }, what, U.arrow().trim(), UI.tierPill(b, t)), { action: UI.undo() });
+  }
   function sendByKey(d) {
     const b = Store.board(), t = keyTarget(), zone = d === 0 ? 'pool' : (b.tiers[d - 1] || {}).id;
     if (!t || !zone) return false;
@@ -1843,6 +1934,7 @@ const App = (() => {
     Store.moveItems(t.ids, zone, null);
     clearSelection();
     flashZone(zone);
+    tellPlaced(t.ids, zone);
     if (near) requestAnimationFrame(() => requestAnimationFrame(() => focusCard(document.querySelector(`#main .card[data-id="${near.dataset.id}"]`))));
     return true;
   }
@@ -1900,7 +1992,7 @@ const App = (() => {
     const ids = Store.addItems(items, zone, index, boardId);
     if (here) flashZone(zone);
     const msg = `Added: ${ids.length} ${U.plural(ids.length, 'card', 'cards', 'cards')}`;
-    UI.toast(here ? msg : [h('span', null, msg), ' → ', h('span', { own: target.title || I18n.tr('Untitled') })], { action: UI.undo() });
+    UI.toast(here ? msg : [h('span', null, msg), U.arrow(), h('span', { own: target.title || I18n.tr('Untitled') })], { action: UI.undo() });
     return ids;
   }
 
@@ -2257,7 +2349,7 @@ const App = (() => {
         h('div', { class: 'row gap crop-bar' }, shapePick,
           h('button', { class: 'btn small ghost', onClick: () => { r = fit(ratio); paint(); } }, 'Whole picture'), h('div', { class: 'spacer' }), size),
         stage,
-        h('p', { class: 'muted small' }, 'Drag the frame to pick a part of the picture. The corners and the mouse wheel change its size.'),
+        h('p', { class: 'muted small' }, touchOnly() ? 'Drag the frame to pick a part of the picture. The corners change its size.' : 'Drag the frame to pick a part of the picture. The corners and the mouse wheel change its size.'),
         isGif ? h('p', { class: 'muted small' }, 'After cropping, a GIF no longer moves.') : null,
       ],
       footer: [
@@ -2271,7 +2363,9 @@ const App = (() => {
   function openItem(id, freshAt = null) {
     const b = Store.board();
     if (!b.items[id]) return;
-    const order = Store.orderedIds(b).filter(x => !matchSet || matchSet.has(x));
+
+    const blind = Store.isBlind(b);
+    const order = (blind ? b.pool.filter(x => b.items[x]) : Store.orderedIds(b)).filter(x => !matchSet || matchSet.has(x));
     const idx = order.indexOf(id);
     const get = () => Store.board().items[id];
     const it = get();
@@ -2280,6 +2374,7 @@ const App = (() => {
 
     let fresh = null;
     const cropBtn = h('button', { class: 'btn small', onClick: () => { const cur = get(); openCrop(id, fresh && cur && fresh.img === cur.image ? fresh.file : null, renderImg); } }, 'Crop…');
+    const dropBtn = h('button', { class: 'btn small ghost', onClick: () => { Store.updateItem(id, { image: null, imageUrl: null }); renderImg(); } }, 'Remove');
     const previewDots = h('div', { class: 'tag-dots im-dots' });
     function renderDots() {
       const cur = get();
@@ -2290,9 +2385,10 @@ const App = (() => {
       imgBox.innerHTML = '';
       const cur = get();
       const has = !!(cur && (cur.image || cur.imageUrl));
-      cropBtn.classList.toggle('hidden', !has);
+      [cropBtn, dropBtn].forEach(x => x.classList.toggle('hidden', !has));
       if (has) { const img = h('img', { alt: '' }); Img.attach(img, cur.image, cur.imageUrl); imgBox.appendChild(img); }
-      else imgBox.appendChild(h('div', { class: 'im-ph' }, h('div', { class: 'big' }, ic(G.pic)), h('div', null, h('b', null, 'Ctrl+V'), ': paste an image'), h('div', { class: 'muted small' }, 'or drop a file here')));
+      else imgBox.appendChild(h('div', { class: 'im-ph' }, h('div', { class: 'big' }, ic(G.pic)), touchOnly() ? h('div', null, 'Tap to choose an image')
+        : [h('div', null, h('b', null, 'Ctrl+V'), ': paste an image'), h('div', { class: 'muted small' }, 'or drop a file here')]));
       renderDots();
       imgBox.appendChild(previewDots);
     }
@@ -2307,15 +2403,20 @@ const App = (() => {
       const u = (dt.getData('text/uri-list') || dt.getData('text/plain') || '').trim().split(/\s/)[0];
       if (U.isUrl(u)) setImageUrl(u);
     });
+    imgBox.addEventListener('click', () => { const cur = get(); if (touchOnly() && cur && !cur.image && !cur.imageUrl) pickImage(setImageFile); });
     renderImg();
 
     const titleInp = h('input', { class: 'input title-input', value: it.title, placeholder: 'Title|name', onInput: e => Store.updateItem(id, { title: e.target.value }, 'title:' + id) });
 
     const tierRow = h('div', { class: 'tier-pick' });
+    let known = freshAt != null;
     function renderTierRow() {
+      const now = Store.board(), loc = Store.locate(now, id);
       tierRow.innerHTML = '';
-      U.append(tierRow, tierPickButtons(Store.board(), id, zone => { Store.moveItem(id, zone, null); renderTierRow(); }));
+      U.append(tierRow, tierPickButtons(now, id, setTier, known));
+      if (blind && !known && loc && loc.tier) tierRow.appendChild(h('span', { class: 'muted small tier-secret' }, 'Already sorted, the place is hidden'));
     }
+    function setTier(zone) { known = true; Store.moveItem(id, zone, null); renderTierRow(); }
     renderTierRow();
 
     const tagsBox = h('div', { class: 'tag-pick' });
@@ -2330,11 +2431,13 @@ const App = (() => {
         tagInp.focus();
       }
     });
+    let tagOrder = null;
     function renderTags() {
       tagsBox.innerHTML = '';
       const cur = get();
-      const all = Store.get().tags.slice().sort((a, c) => (cur.tags.includes(c.id) - cur.tags.includes(a.id)) || a.name.localeCompare(c.name, 'ru'));
-      all.forEach(t => tagsBox.appendChild(h('button', {
+      if (!tagOrder) tagOrder = Store.get().tags.slice().sort((a, c) => (cur.tags.includes(c.id) - cur.tags.includes(a.id)) || a.name.localeCompare(c.name, 'ru')).map(t => t.id);
+      tagOrder = [...new Set([...tagOrder, ...Store.get().tags.map(t => t.id)])];
+      tagOrder.map(Store.tag).filter(Boolean).forEach(t => tagsBox.appendChild(h('button', {
         class: 'tag toggle' + (cur.tags.includes(t.id) ? ' on' : ''), style: { '--c': t.color },
         onClick: () => { Store.toggleItemTag(id, t.id); renderTags(); },
       }, U.tagText(t.name))));
@@ -2407,7 +2510,7 @@ const App = (() => {
     linkUrl.addEventListener('input', syncDraft);
     linkUrl.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addLink(); } });
 
-    let editing = -1;
+    let editing = -1, endEdit = null;
     function editLink(i) {
       if (draft === i) { draft = null; linkUrl.value = ''; clearTimeout(metaTimer); metaTimer = 0; }
       editing = i;
@@ -2418,8 +2521,9 @@ const App = (() => {
       const v = url.trim();
       if (!v) Store.updateItem(id, cur => ({ links: cur.links.filter((_, j) => j !== i) }));
       else {
-        const safe = U.safeUrl(fullUrl(v));
-        if (safe) Store.updateItem(id, cur => ({ links: cur.links.map((l, j) => (j === i ? { url: safe, title: title.trim() } : l)) }));
+        const safe = U.safeUrl(fullUrl(v)), old = get().links[i];
+
+        if (safe && old && (safe !== old.url || title.trim() !== (old.title || ''))) Store.updateItem(id, cur => ({ links: cur.links.map((l, j) => (j === i ? { url: safe, title: title.trim() } : l)) }));
       }
       renderLinks();
     }
@@ -2428,7 +2532,8 @@ const App = (() => {
       const urlInp = h('input', { class: 'input', value: l.url, placeholder: 'Link address', 'aria-label': 'Link address' });
       const capInp = h('input', { class: 'input', value: l.title || '', placeholder: 'Caption (optional)', 'aria-label': 'Caption' });
       let closed = false;
-      const done = save => { if (closed) return; closed = true; if (save) saveLink(i, urlInp.value, capInp.value); else { editing = -1; renderLinks(); } };
+      const done = save => { if (closed) return; closed = true; endEdit = null; if (!get()) return; if (save) saveLink(i, urlInp.value, capInp.value); else { editing = -1; renderLinks(); } };
+      endEdit = () => done(true);
       const row = h('div', { class: 'link-row editing' },
         h('span', { class: 'link-ic' }, ic(li.icon)), urlInp, capInp,
         h('button', { class: 'icon-btn sm', title: 'Done', onClick: () => done(true) }, ic(G.check)));
@@ -2462,9 +2567,9 @@ const App = (() => {
     renderLinks();
 
     const stats = h('div', { class: 'im-stats' },
-      it.battles ? `★ ${it.rating} · ${it.wins} wins · ${it.losses} losses${it.draws ? ' · ' + it.draws + ' draws' : ''}` : 'Not in any battles yet',
-      it.cups ? [' · ', h('span', null, 'Tournament wins'), ': ' + it.cups] : null,
-      h('span', { class: 'muted' }, ' · added ' + U.fmtTime(it.createdAt)));
+      blind ? null : [it.battles ? `★ ${it.rating} · ${it.wins} wins · ${it.losses} losses${it.draws ? ' · ' + it.draws + ' draws' : ''}` : 'Not in any battles yet',
+        it.cups ? [' · ', h('span', null, 'Tournament wins'), ': ' + it.cups] : null],
+      h('span', { class: 'muted' }, blind ? U.raw(I18n.tr(' · added ' + U.fmtTime(it.createdAt)).replace(/^[\s·]+/, '')) : ' · added ' + U.fmtTime(it.createdAt)));
 
     const dateInp = h('input', { class: 'input date-input', value: it.date ? U.fmtDate(it.date, 'full') : '', placeholder: '1987, 11.1987 or 12.11.1987', inputmode: 'numeric' });
     const dateNote = h('span', { class: 'muted small date-hint' });
@@ -2481,6 +2586,7 @@ const App = (() => {
     const bh = Store.board();
     const field = (k, ...els) => (hidden(bh, k) ? null : els);
 
+    const settle = () => { if (endEdit) endEdit(); if (dateTouched && get()) { dateTouched = false; commitDate(); } };
     const go = d => { const nid = order[idx + d]; if (nid) { m.close(); openItem(nid); } };
 
     const leave = fn => () => { m.close(); if (get()) fn(); };
@@ -2491,8 +2597,7 @@ const App = (() => {
       title: null, cls: 'item-modal', wide: true,
       onClose: () => {
         off();
-
-        if (dateTouched && get()) commitDate();
+        settle();
 
         if (metaTimer) { clearTimeout(metaTimer); metaTimer = 0; const url = linkUrl.value.trim(); if (url && get()) fillFromLink(fullUrl(url)); }
         if (freshAt != null) Store.forgetLast(freshAt);
@@ -2501,16 +2606,15 @@ const App = (() => {
       body: h('div', { class: 'im-grid' },
         h('div', { class: 'im-left' + (hidden(bh, 'image') ? ' hidden' : '') },
           imgBox,
-          h('div', { class: 'row gap' },
+          h('div', { class: 'im-pic-btns' },
             fileButton('File…', setImageFile),
             h('button', { class: 'btn small', onClick: async () => { const u = await UI.prompt('Image address (https://…)', '', { title: 'Image from URL' }); if (u && U.isUrl(u.trim())) setImageUrl(u.trim()); } }, 'From URL…'),
-            cropBtn,
-            h('button', { class: 'btn small ghost', onClick: () => { Store.updateItem(id, { image: null, imageUrl: null }); renderImg(); } }, 'Remove')),
+            cropBtn, dropBtn),
           stats),
         h('div', { class: 'im-right' },
           titleInp,
           h('label', { class: 'field-label' }, 'Place'), tierRow,
-          it.segments ? h('div', { class: 'im-seg' }, h('label', { class: 'field-label' }, 'Segment rating'), Seg.strip(it.segments), h('div', { class: 'muted small' }, Seg.summary(it.segments))) : null,
+          it.segments && !blind ? h('div', { class: 'im-seg' }, h('label', { class: 'field-label' }, 'Segment rating'), Seg.strip(it.segments), h('div', { class: 'muted small' }, Seg.summary(it.segments))) : null,
           field('date', h('label', { class: 'field-label' }, 'Date'), h('div', { class: 'row gap' }, dateInp, dateNote)),
           field('note', h('label', { class: 'field-label' }, 'Why this place? (Description)'), note),
           field('tags', h('label', { class: 'field-label' }, 'Tags'), tagsBox),
@@ -2518,7 +2622,7 @@ const App = (() => {
           hidden(bh, 'image') ? stats : null)),
       footer: [
         h('button', { class: 'btn danger ghost', title: 'Delete', onClick: leave(() => { Store.deleteItems([id]); UI.toast('Card deleted', { action: UI.undo() }); }) }, ic(G.del), h('span', { class: 'lbl' }, ' Delete')),
-        h('button', { class: 'btn ghost', title: 'Duplicate', onClick: () => { const [nid] = Store.duplicateItems([id]); m.close(); if (nid) openItem(nid); } }, ic(G.copy), h('span', { class: 'lbl' }, ' Duplicate')),
+        h('button', { class: 'btn ghost', title: 'Duplicate', onClick: () => { settle(); const [nid] = Store.duplicateItems([id]); m.close(); if (nid) openItem(nid); } }, ic(G.copy), h('span', { class: 'lbl' }, ' Duplicate')),
         segAvailable() ? h('button', { class: 'btn ghost', title: 'Rate the track by segments', onClick: leave(() => openSegments([id], get().title || I18n.tr('Untitled'))) }, ic(G.play), h('span', { class: 'lbl' }, ' Segment rating')) : null,
 
         view === 'board' ? h('button', { class: 'btn ghost', title: 'Select this card and pick a few more', onClick: leave(() => {
@@ -2536,13 +2640,11 @@ const App = (() => {
     m.onPasteImage = setImageFile;
     m.onKey = e => {
       if (U.isTyping(e.target)) return false;
-      if (e.key === 'ArrowLeft') { go(-1); return true; }
-      if (e.key === 'ArrowRight') { go(1); return true; }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { go((e.key === 'ArrowRight') === isRtl() ? -1 : 1); return true; }
 
       const d = digitOf(e), zone = d === 0 ? 'pool' : d > 0 ? (Store.board().tiers[d - 1] || {}).id : null;
       if (!zone) return false;
-      Store.moveItem(id, zone, null);
-      renderTierRow();
+      setTier(zone);
       return true;
     };
     if (!it.title) setTimeout(() => titleInp.focus(), 0);
@@ -2661,7 +2763,7 @@ const App = (() => {
           else put(x => ({ bg: Object.assign({}, x.bg, { [off]: false, [key]: U.HEX.test(x.bg[key] || '') ? x.bg[key] : (getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#111113') }) }));
           redraw();
         }),
-        mine ? h('input', { type: 'color', value: bg[key], title: 'Click to pick a color', onInput: e => putBg({ [key]: e.target.value }, 'bgcolor') }) : null);
+        mine ? Color.dot(bg[key], c => putBg({ [key]: c }, 'bgcolor')) : null);
 
       return [
         h('div', { class: 'field-label' }, 'Top cover'), coverBox,
@@ -2707,9 +2809,10 @@ const App = (() => {
     }
 
     function preview() {
-      const b = B(), has = b.tiers.some(t => t.items.length), get = ids => ids.map(id => b.items[id]).filter(Boolean);
-      view.draw(b, { cover: Img.urlSync(b.cover), bg: Img.urlSync(b.bg.image) },
-        (t, i) => (has ? get(t.items.slice(0, 16)) : b.pool.length ? get(b.pool.slice(i * 5, i * 5 + 5)) : SAMPLES[i % SAMPLES.length]));
+      const b = B(), blind = Store.isBlind(b), has = b.tiers.some(t => t.items.length), get = ids => ids.map(id => b.items[id]).filter(Boolean);
+
+      view.draw(blind ? Object.assign({}, b, { tiers: b.tiers.map(t => Object.assign({}, t, { items: [] })) }) : b, { cover: Img.urlSync(b.cover), bg: Img.urlSync(b.bg.image) },
+        (t, i) => (blind ? SAMPLES[i % SAMPLES.length] : has ? get(t.items.slice(0, 16)) : b.pool.length ? get(b.pool.slice(i * 5, i * 5 + 5)) : SAMPLES[i % SAMPLES.length]));
     }
     const m = UI.modal({
       title: 'Board design', wide: true, cls: 'look-modal',
@@ -2828,7 +2931,7 @@ const App = (() => {
       if (fromSel.value) { fromSel.value = ''; look = lookOf(); }
       tiers = Store.TEMPLATES[k].tiers.map(I18n.t);
       resetColors();
-      palOn = true;
+      palOn = !Store.TEMPLATES[k].colors;
       renderAll();
     }
     function renderOpts() {
@@ -2845,8 +2948,7 @@ const App = (() => {
       const swap = (a, b) => { [tiers[a], tiers[b]] = [tiers[b], tiers[a]]; renderTiers(); };
       listBox.replaceChildren(...tiers.map((label, i) => h('div', { class: 'nb-tier', dataset: { i: String(i) } },
         h('span', { class: 'tier-grip nb-grip', title: 'Drag to change the order', onPointerdown: dragRow }),
-        h('label', { class: 'nb-dot', title: 'Click to pick a color', style: { background: colors[i] } },
-          h('input', { type: 'color', value: colors[i], onInput: e => { colors[i] = e.target.value; e.target.parentNode.style.background = e.target.value; paint(); } })),
+        Color.dot(colors[i], c => { colors[i] = c; paint(); }, { cls: 'nb-dot' }),
         h('input', { class: 'input', value: label, placeholder: 'Tier name', maxlength: '40', onInput: e => { tiers[i] = e.target.value; paint(); } }),
         h('button', { class: 'icon-btn sm', title: 'Up', disabled: i === 0, onClick: () => swap(i - 1, i) }, ic(G.up)),
         h('button', { class: 'icon-btn sm', title: 'Down', disabled: i === tiers.length - 1, onClick: () => swap(i, i + 1) }, ic(G.down)),
@@ -2873,7 +2975,7 @@ const App = (() => {
       };
       window.addEventListener('pointermove', move); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
     }
-    const addBtn = h('button', { class: 'btn small', title: 'Add tier', onClick: () => { const pc = palColors(); tiers.push(I18n.t('New')); colors.push(pc[(tiers.length - 1) % pc.length]); renderTiers(); } }, ic(G.add), h('span', null, 'Add'));
+    const addBtn = h('button', { class: 'btn small', title: 'Add tier', onClick: () => { tiers.push(Store.newTierName(tiers)); colors.push(Store.nextColor(colors, palColors())); renderTiers(); } }, ic(G.add), h('span', null, 'Add'));
 
     function renderLook() {
       const c = lookControls(() => look, set);
@@ -2933,7 +3035,7 @@ const App = (() => {
   function openMerge(preselect = []) {
     const s = Store.get();
     if (s.boards.length < 2) { UI.toast('At least two boards needed'); return; }
-    const chosen = new Set(preselect.length ? preselect : [s.activeId]);
+    const chosen = new Set(s.boards.length === 2 ? s.boards.map(b => b.id) : preselect.length ? preselect : [s.activeId]);
     let target = 'new', tierMode = 'label', dup = 'best';
     const list = h('div', { class: 'merge-list' }, s.boards.map(b => {
       const n = Object.keys(b.items).length;
@@ -3013,7 +3115,7 @@ const App = (() => {
         h('section', { class: 'st-card' },
           h('h3', null, U.ic(U.G.folder, 'tile'), 'Local', h('span', { class: 'badge ok' }, 'always on')),
           h('p', null, `Boards: ${s.boards.length} · cards: ${items} · images: ${Store.referencedImages().size}` + (est ? ` · using ${U.fmtBytes(est.usage || 0)}` : '')),
-          h('p', { class: 'muted small' }, 'Your data is saved in this browser. To open it on another device, choose a cloud folder below.'),
+          h('p', { class: 'muted small' }, 'Your data is saved on this device. To open it on another one, connect a cloud or a folder below.'),
           h('div', { class: 'row gap wrap' },
             h('button', { class: 'btn', onClick: () => Sync.exportFile() }, ic(U.G.download), ' Export all (.json)'),
             h('button', { class: 'btn', onClick: () => Sync.exportFile([Store.board().id]) }, ic(U.G.download), ' Export current board'),
@@ -3290,7 +3392,7 @@ const App = (() => {
     const st = Sync.overallStatus();
     const dot = $('#sync-dot');
     dot.className = 'dot ' + st;
-    dot.title = I18n.tr({ local: 'Local only', ok: 'Synced', busy: 'Syncing…', warn: 'Needs attention' }[st] || '');
+    U.setTip(dot, { local: 'Local only', ok: 'Synced', busy: 'Syncing…', warn: 'Needs attention' }[st] || '');
     const banner = $('#sync-banner');
     banner.innerHTML = '';
     const p = Sync.providers.find(x => ['conflict', 'needs-permission', 'needs-login'].includes(x.status));
@@ -3307,10 +3409,11 @@ const App = (() => {
     const body = h('div', { class: 'tags-manager' });
     const m = UI.modal({ title: 'Tags', body, onClose: () => off() });
     const off = Store.on(() => draw());
+    let picking = false;
     const newInp = h('input', { class: 'input grow', placeholder: 'New tag, e.g. songs' });
     newInp.addEventListener('keydown', e => { if (e.key === 'Enter') { Store.ensureTag(newInp.value); newInp.value = ''; } });
     function draw() {
-      if (U.pickingColor(body)) return;
+      if (picking) return;
       const s = Store.get();
       const counts = Store.tagCounts(...s.boards);
       const focusedId = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.tagname;
@@ -3320,7 +3423,7 @@ const App = (() => {
         h('p', { class: 'muted small' }, 'Tags are shared by all boards: #songs, #movies, #2026. You can search by them and merge boards with them. Add a tag in the card window or type “Title #tag”.'),
         h('div', { class: 'row gap' }, newInp, h('button', { class: 'btn primary', onClick: () => { Store.ensureTag(newInp.value); newInp.value = ''; } }, 'Add')),
         h('div', { class: 'tag-rows' }, s.tags.map(t => h('div', { class: 'tag-row' },
-          h('input', { type: 'color', class: 'tag-color', title: 'Tag color', value: t.color, onInput: e => Store.updateTag(t.id, { color: e.target.value }), onChange: e => { e.target.blur(); draw(); } }),
+          Color.dot(t.color, c => { picking = true; Store.updateTag(t.id, { color: c }, 'tagcolor:' + t.id); }, { cls: 'tag-color', title: 'Tag color', onDone: () => { picking = false; draw(); } }),
           h('input', { class: 'input grow', value: t.name, dataset: { tagname: t.id }, onChange: e => { const v = e.target.value.trim().replace(/^#/, ''); if (v) Store.updateTag(t.id, { name: v }); } }),
           h('span', { class: 'muted small tag-count' }, (counts[t.id] || 0) + ' pcs'),
           h('button', { class: 'icon-btn', title: 'Filter by tag', onClick: () => { UI.closeAll(); setFilter(tagToken(t.name)); } }, ic(G.search)),
@@ -3415,7 +3518,8 @@ const App = (() => {
     const clearBtn = h('button', { class: 'btn small ghost', onClick: async () => { await Sync.Native.call('clearDownloadDir').catch(() => {}); show(null); } }, 'Reset');
     const show = dir => {
       if (nativeInfo) nativeInfo.downloadDir = dir;
-      label.textContent = dir || I18n.tr('Downloads (like a browser)');
+      label.replaceChildren();
+      U.append(label, [dir ? U.raw(dir) : 'Downloads (like a browser)']);
       label.title = dir || '';
       clearBtn.classList.toggle('hidden', !dir);
     };
@@ -3476,7 +3580,8 @@ const App = (() => {
     const label = h('span', { class: 'font-name' });
     const paint = () => {
       const n = cur();
-      label.textContent = n || I18n.tr('System default');
+      label.replaceChildren();
+      U.append(label, [n ? U.raw(n) : 'System default']);
       label.style.fontFamily = Fonts.sample(n);
       if (n) Fonts.check(n).then(c => { if (cur() === n) label.style.fontFamily = Fonts.sample(n, c); });
       reset.classList.toggle('hidden', !n);
@@ -3641,7 +3746,7 @@ const App = (() => {
           h('button', { class: 'btn danger', onClick: () => openWipe() }, 'Delete…'))),
       updGroup,
       group('About',
-        row(G.keyboard, 'Shortcuts and tips', null, h('button', { class: 'btn', onClick: () => openHelp() }, 'Open')),
+        row(G.keyboard, touchOnly() ? 'Tips' : 'Shortcuts and tips', null, h('button', { class: 'btn', onClick: () => openHelp() }, 'Open')),
         row(G.lock, 'Privacy', 'What data the app keeps and where', h('button', { class: 'btn', onClick: () => openPrivacy() }, 'Open')),
         h('div', { class: 'set-about' },
           U.logoMark(),
@@ -3717,29 +3822,41 @@ const App = (() => {
   }
 
   function openHelp() {
-    const rows = [
+
+    const touch = touchOnly();
+    const rows = touch ? [
+      ['Tap a card', 'open: “why this place” notes, tags, links, image'],
+      ['Hold a card', 'select it; then tap other cards to add them'],
+      ['Hold and drag', 'move a card, a tier or a board in the list'],
+      ['⋯ on a tier, or hold a board', 'menu: colors, sorting, statistics, board picture'],
+      ['The eye above the board', 'blind mode: hide what is already in the tiers'],
+    ] : [
       ['Ctrl+V', 'paste an image / links / a list of names (into unsorted)'],
       ['Drag & drop', 'cards between tiers; files and links from the browser right onto the board'],
       ['Click a card', 'select it; hold Ctrl or Shift to select several'],
       ['Right-click or double-click', 'open: “why this place” notes, tags, links, image'],
       ['Middle click', 'open the link of the card'],
+      ['Right-click a tier or board', 'menu: colors, sorting, statistics, board picture'],
       ['1 … 9, 0', 'send the card under the mouse or the selected ones to the tier with that number; 0 sends to unsorted'],
       ['← ↑ ↓ →', 'move to the neighboring card'],
+      ['Ctrl+A', 'select all cards'],
       ['Ctrl+C, Ctrl+X, Ctrl+D', 'copy, cut, duplicate the selected cards'],
       ['Ctrl+Z / Ctrl+Shift+Z', 'undo / redo'],
       ['Ctrl+F or /', 'filter'],
+      ['Ctrl+Shift+F', 'search all boards'],
       ['N', 'new card'],
       ['B', 'card battle'],
       ['R', 'random card'],
       ['F', 'board only, no panels or buttons'],
+      ['H', 'blind mode: hide what is already in the tiers'],
       ['← →', 'previous / next card in the card window'],
-      ['Delete', 'delete the focused card'],
+      ['Delete', 'delete the selected cards'],
       ['Esc', 'close window'],
     ];
     UI.modal({
       title: 'Tips', wide: true,
       body: [
-        h('table', { class: 'help-table' }, rows.map(([a, c]) => h('tr', null, h('td', null, h('kbd', null, a)), h('td', null, c)))),
+        h('table', { class: 'help-table' }, rows.map(([a, c]) => h('tr', null, h('td', null, h(touch ? 'b' : 'kbd', { dir: 'auto' }, a)), h('td', null, c)))),
         h('p', { class: 'muted small' }, 'You can type “Title #tag” or “Title | link”. YouTube, Spotify, Steam, SoundCloud and Vimeo links get their title and cover on their own.'),
         h('p', null, h('button', { class: 'link-btn', onClick: filterHelp }, 'How to write a filter →')),
       ],
@@ -3822,7 +3939,7 @@ const App = (() => {
     main.addEventListener('mousedown', e => { if (e.shiftKey && e.target.closest('.card')) e.preventDefault(); });
     main.addEventListener('mouseover', e => {
       const c = e.target.closest('.card');
-      if (!c || document.body.classList.contains('is-dragging')) return;
+      if (!c || lastPointer !== 'mouse' || document.body.classList.contains('is-dragging')) return;
       if (e.relatedTarget && c.contains(e.relatedTarget)) return;
       const it = Store.board().items[c.dataset.id];
       if (it) UI.showTip(c, tipContent(it));
@@ -3883,6 +4000,7 @@ const App = (() => {
       else if (!typing && !mod && !e.altKey) {
         if (e.key === '/') { e.preventDefault(); $('#filter').focus(); }
         else if (e.code === 'KeyN' && view === 'board') once(() => addEmptyCard(hoverZone));
+        else if (e.code === 'KeyH') once(toggleBlind);
         else if (e.code === 'KeyF' && view === 'board') once(() => setShow(!showOnly));
         else if (e.code === 'KeyR' && view === 'board' && Object.keys(Store.board().items).length) once(() => Tools.random(matchSet && [...matchSet]));
         else if (e.code === 'KeyB') once(() => { if (view === 'battle') setView('board'); else openBattle(matchSet && matchSet.size >= 2 ? [...matchSet] : null, 'By filter'); });
@@ -3900,6 +4018,7 @@ const App = (() => {
     cardCache.clear(); tierCache.clear();
     viewSeg = null; addTierBtn = null; poolEmpty = null;
     if (battleCtl && battleCtl.redraw) battleCtl.redraw();
+    if (zoomVal) zoomVal.textContent = zoomLabel(getZoom());
     render(new Set(['init']));
     Updates.paint();
   }
@@ -3927,6 +4046,7 @@ const App = (() => {
     setupTierDrag();
     setupBoardDrag();
     setupContextMenus();
+    watchBars();
     setupZoom();
     Store.on(reason => { scheduleRender(reason); if (reason !== 'active') updateTagDatalist(); });
     Sync.onStatus(renderSyncState);
@@ -4123,7 +4243,7 @@ const App = (() => {
     }
   }
 
-  return { askNickname, applyZoom, getZoom, init, openItem, beforeClose, setFilter, addFromText, addImages, render, openStorage, openStorageSetup, openGoogleKeySetup, openSettings, openPrivacy, openWipe };
+  return { askNickname, applyZoom, getZoom, init, openItem, holdBoard, tierPickButtons, digitOf, hidden, touchOnly, toggleBlind, beforeClose, setFilter, addFromText, addImages, render, openStorage, openStorageSetup, openGoogleKeySetup, openSettings, openPrivacy, openWipe };
 })();
 
 App.init();

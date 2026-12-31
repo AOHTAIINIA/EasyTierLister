@@ -29,6 +29,8 @@ EasyTierLister to aplikacja do tier list: piosenki, filmy, gry i wszystko inne. 
 - Dowolna czcionka zainstalowana na komputerze, wspólna dla wszystkich tablic lub osobna dla każdej. Motywy ciemny, jasny i EDA.
 - Ocena fragmentami: słuchasz utworu i oceniasz go kawałek po kawałku, a średnia umieszcza go w poziomie.
 - Okna „Nowa tablica” i „Wygląd tablicy” od razu pokazują efekt: kształt kart, szerokość poziomów, etykiety, tło, okładkę i numery miejsc.
+- Tryb w ciemno ukrywa to, co już jest w poziomach, więc dawne oceny nie wpływają na nowe. Nieposortowane karty można oceniać po jednej: kliknięciem poziomu lub cyframi.
+- Kolory: 20 gotowych w menu poziomu i okno własnego koloru z kodem HEX i pipetą. Pamięta użyte kolory i zaczyna od ostatniego.
 - Statystyki tablicy, sortowanie według nazwy, roku lub rankingu, losowa karta i wyszukiwanie powtórzonych kart.
 - Tablica jako obraz: wybierz tło i rozmiar, zapisz go albo od razu skopiuj do czatu.
 - Kopia zapasowa powstaje raz dziennie i przed każdą zamianą danych. Każdą można przywrócić.
@@ -43,7 +45,9 @@ EasyTierLister to aplikacja do tier list: piosenki, filmy, gry i wszystko inne. 
 | --- | --- |
 | <img src="../../docs/screenshots/board.png" alt="Tablica"><br><sub>Tablica</sub> | <img src="../../docs/screenshots/light.png" alt="Jasny motyw"><br><sub>Jasny motyw</sub> |
 | <img src="../../docs/screenshots/eda.png" alt="Motyw EDA"><br><sub>Motyw EDA</sub> | <img src="../../docs/screenshots/card.png" alt="Karta"><br><sub>Karta</sub> |
+| <img src="../../docs/screenshots/blind.png" alt="Tryb w ciemno"><br><sub>Tryb w ciemno</sub> | <img src="../../docs/screenshots/rate.png" alt="Po jednej karcie"><br><sub>Po jednej karcie</sub> |
 | <img src="../../docs/screenshots/newboard.png" alt="Nowa tablica"><br><sub>Nowa tablica</sub> | <img src="../../docs/screenshots/design.png" alt="Wygląd tablicy"><br><sub>Wygląd tablicy</sub> |
+| <img src="../../docs/screenshots/colors.png" alt="Kolor poziomu"><br><sub>Kolor poziomu</sub> | <img src="../../docs/screenshots/mix.png" alt="Mieszanie kolorów"><br><sub>Mieszanie kolorów</sub> |
 | <img src="../../docs/screenshots/picture.png" alt="Obraz tablicy"><br><sub>Obraz tablicy</sub> | <img src="../../docs/screenshots/stats.png" alt="Statystyki tablicy"><br><sub>Statystyki tablicy</sub> |
 | <img src="../../docs/screenshots/crop.png" alt="Przycinanie obrazu"><br><sub>Przycinanie obrazu</sub> | <img src="../../docs/screenshots/links.png" alt="Karta z linku"><br><sub>Karta z linku</sub> |
 | <img src="../../docs/screenshots/battle.png" alt="Pojedynek: ranking"><br><sub>Pojedynek: ranking</sub> | <img src="../../docs/screenshots/king.png" alt="Król wzgórza"><br><sub>Król wzgórza</sub> |

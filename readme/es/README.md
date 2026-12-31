@@ -29,6 +29,8 @@ EasyTierLister es una app de listas de niveles: canciones, películas, juegos y 
 - Cualquier fuente instalada en el ordenador, común para todos los tableros o propia de cada uno. Temas oscuro, claro y EDA.
 - Valoración por fragmentos: escuchas una canción y la valoras fragmento a fragmento; la media la coloca en un nivel.
 - Las ventanas «Nuevo tablero» y «Diseño del tablero» muestran al momento cómo quedará: forma de las tarjetas, ancho y rótulos de los niveles, fondo, portada y números de puesto.
+- El modo a ciegas oculta lo que ya está en los niveles, así las notas anteriores no influyen en las nuevas. Las tarjetas sin clasificar se pueden puntuar de una en una: con un clic en el nivel o con los números.
+- Colores: 20 listos en el menú del nivel y una ventana para tu propio color con código HEX y cuentagotas. Recuerda los colores usados y empieza por el último.
 - Estadísticas del tablero, orden por título, año o puntuación, una tarjeta al azar y búsqueda de tarjetas repetidas.
 - El tablero como imagen: elige el fondo y el tamaño, guárdala o cópiala directamente en un chat.
 - Se hace una copia de seguridad una vez al día y antes de reemplazar los datos. Puedes recuperar cualquiera.
@@ -43,7 +45,9 @@ EasyTierLister es una app de listas de niveles: canciones, películas, juegos y 
 | --- | --- |
 | <img src="../../docs/screenshots/board.png" alt="Tablero"><br><sub>Tablero</sub> | <img src="../../docs/screenshots/light.png" alt="Tema claro"><br><sub>Tema claro</sub> |
 | <img src="../../docs/screenshots/eda.png" alt="Tema EDA"><br><sub>Tema EDA</sub> | <img src="../../docs/screenshots/card.png" alt="Tarjeta"><br><sub>Tarjeta</sub> |
+| <img src="../../docs/screenshots/blind.png" alt="Modo a ciegas"><br><sub>Modo a ciegas</sub> | <img src="../../docs/screenshots/rate.png" alt="Una tarjeta a la vez"><br><sub>Una tarjeta a la vez</sub> |
 | <img src="../../docs/screenshots/newboard.png" alt="Nuevo tablero"><br><sub>Nuevo tablero</sub> | <img src="../../docs/screenshots/design.png" alt="Diseño del tablero"><br><sub>Diseño del tablero</sub> |
+| <img src="../../docs/screenshots/colors.png" alt="Color del nivel"><br><sub>Color del nivel</sub> | <img src="../../docs/screenshots/mix.png" alt="Mezcla de colores (tablero)"><br><sub>Mezcla de colores (tablero)</sub> |
 | <img src="../../docs/screenshots/picture.png" alt="Imagen del tablero"><br><sub>Imagen del tablero</sub> | <img src="../../docs/screenshots/stats.png" alt="Estadísticas del tablero"><br><sub>Estadísticas del tablero</sub> |
 | <img src="../../docs/screenshots/crop.png" alt="Recortar una imagen"><br><sub>Recortar una imagen</sub> | <img src="../../docs/screenshots/links.png" alt="Tarjeta desde un enlace"><br><sub>Tarjeta desde un enlace</sub> |
 | <img src="../../docs/screenshots/battle.png" alt="Duelo: ranking"><br><sub>Duelo: ranking</sub> | <img src="../../docs/screenshots/king.png" alt="Rey de la colina"><br><sub>Rey de la colina</sub> |

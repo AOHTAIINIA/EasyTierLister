@@ -31,6 +31,8 @@ EasyTierLister تطبيق لقوائم التصنيف: الأغاني والأف
 - أي خط مثبت على الكمبيوتر، مشترك لكل اللوحات أو خاص بكل لوحة. سمات داكنة وفاتحة وEDA.
 - التقييم بالمقاطع: استمع إلى المقطوعة وقيّمها جزءًا بعد جزء، والمتوسط يضعها في مستوى.
 - نافذتا «لوحة جديدة» و«تصميم اللوحة» تعرضان النتيجة فورًا: شكل البطاقات وعرض المستويات وتسمياتها والخلفية والغلاف وأرقام المراكز.
+- يخفي الوضع المخفي ما وُضع في المستويات، فلا تؤثر التقييمات السابقة في الجديدة. يمكن تقييم البطاقات غير المرتبة واحدة تلو الأخرى: بالنقر على المستوى أو بمفاتيح الأرقام.
+- الألوان: 20 لونًا جاهزًا في قائمة المستوى، ونافذة للونك الخاص مع رمز HEX وقطّارة. تتذكر الألوان التي استخدمتها وتبدأ بآخرها.
 - إحصاءات اللوحة، والترتيب حسب الاسم أو السنة أو التقييم، وبطاقة عشوائية، والبحث عن البطاقات المكررة.
 - اللوحة كصورة واحدة: اختر الخلفية والحجم ثم احفظها أو انسخها مباشرة إلى المحادثة.
 - تُنشأ نسخة احتياطية مرة في اليوم وقبل أي استبدال للبيانات، ويمكن استعادة أي منها.
@@ -47,7 +49,9 @@ EasyTierLister تطبيق لقوائم التصنيف: الأغاني والأف
 | --- | --- |
 | <img src="../../docs/screenshots/board.png" alt="اللوحة"><br><sub>اللوحة</sub> | <img src="../../docs/screenshots/light.png" alt="السمة الفاتحة"><br><sub>السمة الفاتحة</sub> |
 | <img src="../../docs/screenshots/eda.png" alt="سمة EDA"><br><sub>سمة EDA</sub> | <img src="../../docs/screenshots/card.png" alt="البطاقة"><br><sub>البطاقة</sub> |
+| <img src="../../docs/screenshots/blind.png" alt="الوضع المخفي"><br><sub>الوضع المخفي</sub> | <img src="../../docs/screenshots/rate.png" alt="بطاقة واحدة في كل مرة"><br><sub>بطاقة واحدة في كل مرة</sub> |
 | <img src="../../docs/screenshots/newboard.png" alt="لوحة جديدة"><br><sub>لوحة جديدة</sub> | <img src="../../docs/screenshots/design.png" alt="تصميم اللوحة"><br><sub>تصميم اللوحة</sub> |
+| <img src="../../docs/screenshots/colors.png" alt="لون المستوى"><br><sub>لون المستوى</sub> | <img src="../../docs/screenshots/mix.png" alt="خلط الألوان"><br><sub>خلط الألوان</sub> |
 | <img src="../../docs/screenshots/picture.png" alt="صورة اللوحة"><br><sub>صورة اللوحة</sub> | <img src="../../docs/screenshots/stats.png" alt="إحصاءات اللوحة"><br><sub>إحصاءات اللوحة</sub> |
 | <img src="../../docs/screenshots/crop.png" alt="قص الصورة"><br><sub>قص الصورة</sub> | <img src="../../docs/screenshots/links.png" alt="بطاقة من رابط"><br><sub>بطاقة من رابط</sub> |
 | <img src="../../docs/screenshots/battle.png" alt="المواجهة: التصنيف"><br><sub>المواجهة: التصنيف</sub> | <img src="../../docs/screenshots/king.png" alt="ملك التل"><br><sub>ملك التل</sub> |

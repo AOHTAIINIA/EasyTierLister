@@ -4,7 +4,7 @@ const Seg = (() => {
   const { h, ic, G } = U;
   const STEPS = [2, 5, 10, 15, 30];
 
-  const DEF_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'];
+  const DEF_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal'];
 
   const usableKey = k => /^(Digit\d|Key[A-Z]|Minus|Equal|Semicolon|Quote|Comma|Period|Slash|Backslash|Backquote|IntlBackslash)$/.test(k || '');
   const SIGNS = { Minus: '-', Equal: '=', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\', Backquote: '`', IntlBackslash: '\\' };
@@ -158,8 +158,10 @@ const Seg = (() => {
 
   function tierBtns(b) {
     const n = b.tiers.length, inks = U.inkFor(b.tiers.map(t => t.color));
-    return b.tiers.map((t, i) => ({ id: t.id, color: t.color, ink: t.textColor || inks[i], text: t.label, value: n > 1 ? 1 - i / (n - 1) : 1 }));
+    return b.tiers.map((t, i) => ({ id: t.id, color: t.color, ink: t.textColor || inks[i], text: t.label, bare: b.tierNames === false, value: n > 1 ? 1 - i / (n - 1) : 1 }));
   }
+
+  const shownText = x => (x.bare ? '' : x.text);
 
   function keysFor(n) {
     const own = (Array.isArray(cfg().keys) ? cfg().keys : []).slice(0, n).map((k, i, a) => (usableKey(k) && a.indexOf(k) === i ? k : ''));
@@ -172,8 +174,8 @@ const Seg = (() => {
       return k;
     });
   }
-  const rateBtn = (x, fn, cls = '') => h('button', { class: 'seg-rate' + (x.text.length > 5 ? ' long' : '') + cls, style: { '--c': x.color, '--fg': x.ink }, ownTitle: x.text, tabindex: fn ? null : '-1', onClick: fn || null },
-    h('span', { class: 'seg-rate-t', own: x.text }));
+  const rateBtn = (x, fn, cls = '') => h('button', { class: 'seg-rate' + (shownText(x).length > 5 ? ' long' : '') + cls, style: { '--c': x.color, '--fg': x.ink }, ownTitle: x.text, tabindex: fn ? null : '-1', onClick: fn || null },
+    h('span', { class: 'seg-rate-t', own: shownText(x) }));
 
   const initials = t => (String(t || '').match(/[\p{L}\p{N}]+/gu) || ['?']).slice(0, 2).map(w => w[0]).join('').toUpperCase();
 
@@ -231,9 +233,9 @@ const Seg = (() => {
     el.set = ({ title, x, value, note, mix }) => {
       label.textContent = I18n.tr(title);
       el.classList.toggle('none', !x);
-      tier.textContent = x ? x.text : '?';
+      tier.textContent = x ? shownText(x) : '?';
       tier.title = x ? x.text : '';
-      tier.classList.toggle('long', !!x && x.text.length > 4);
+      tier.classList.toggle('long', !!x && shownText(x).length > 4);
       el.style.setProperty('--c', mix || (x ? x.color : 'transparent'));
       el.style.setProperty('--fg', mix ? U.inkFor([mix])[0] : x ? x.ink : 'inherit');
       pct.textContent = value == null ? '' : value + '%';
@@ -280,7 +282,7 @@ const Seg = (() => {
 
     const dockTrack = h('div', { class: 'seg-tiers-track', onScroll: () => paintArrows() });
 
-    const rtl = () => document.documentElement.dir === 'rtl';
+    const rtl = U.isRtl;
     const overflows = () => dockTrack.scrollWidth > dockTrack.clientWidth + 1;
     const slide = d => {
       const k = dockTrack.querySelector('.seg-key');
@@ -350,6 +352,7 @@ const Seg = (() => {
       if (tiers) U.append(dockTrack, tiers);
       dockTiers.classList.toggle('hidden', !tiers || !dockTrack.children.length);
       dockTiers.classList.toggle('many', dockTrack.children.length > 10);
+      dockTiers.classList.toggle('bare', !!B() && B().tierNames === false);
       dockTrack.scrollLeft = x;
       paintArrows();
     }
@@ -365,7 +368,7 @@ const Seg = (() => {
       rows = b ? queue.map((id, i) => {
         const it = b.items[id];
         const th = h('span', { class: 'seg-li-thumb' });
-        if (it && (it.image || it.imageUrl)) { const im = h('img', { alt: '', loading: 'lazy' }); Img.attach(im, it.image, it.imageUrl); th.appendChild(im); }
+        if (it && (it.image || it.imageUrl)) { const im = h('img', { alt: '', loading: 'lazy' }); Img.attach(im, it.image, it.imageUrl); th.appendChild(im); } else if (it) th.appendChild(Img.thumb(it));
         const badge = h('span', { class: 'seg-li-badge hidden' });
         const title = h('span', { class: 'seg-li-title', own: (it && it.title) || I18n.tr('Untitled') });
         const where = h('span', { class: 'seg-li-where muted' });
@@ -383,20 +386,25 @@ const Seg = (() => {
       const b = B();
       if (!b) return;
       const inks = U.inkFor(b.tiers.map(t => t.color));
-      const zone = {};
+      const zone = {}, blind = Store.isBlind(b);
       b.tiers.forEach(t => t.items.forEach(id => { zone[id] = t; }));
       let done = 0;
       rows.forEach((r, i) => {
         const it = b.items[r.id], s = it && it.segments;
         const t = zone[r.id];
-        r.where.textContent = t ? I18n.tr('Tier') + ' ' + t.label : I18n.tr('Unsorted|many');
+        if (blind) {
+          r.where.textContent = I18n.tr(t ? 'sorted' : 'Unsorted|many');
+          r.badge.textContent = '✓'; r.badge.title = ''; r.badge.style.setProperty('--c', 'var(--muted-soft)'); r.badge.style.setProperty('--fg', 'var(--text)');
+        } else
+        if (t && b.tierNames === false) r.where.replaceChildren(UI.tierPill(b, t)); else r.where.textContent = t ? I18n.tr('Tier') + ' ' + t.label : I18n.tr('Unsorted|many');
         if (it) r.title.textContent = it.title || I18n.tr('Untitled');
         r.row.classList.toggle('on', r.id === curId && stage !== 'done');
         r.badge.classList.toggle('hidden', !s);
         if (!s) return;
         done++;
+        if (blind) return;
         const ti = s.mix ? nearestTier(b, s.mix) : tierIndex(b, s.avg);
-        r.badge.textContent = s.mix ? (ti >= 0 ? b.tiers[ti].label : '●') : s.avg + '%';
+        r.badge.textContent = s.mix ? (ti >= 0 && b.tierNames !== false ? b.tiers[ti].label : '●') : s.avg + '%';
         if (s.mix) { r.badge.title = s.mix; r.badge.style.setProperty('--c', s.mix); r.badge.style.setProperty('--fg', U.inkFor([s.mix])[0]); return; }
         r.badge.title = ti >= 0 ? b.tiers[ti].label : '';
         r.badge.style.setProperty('--c', ti >= 0 ? b.tiers[ti].color : valueColor(s.avg / 100));
@@ -441,6 +449,17 @@ const Seg = (() => {
       notify();
     }
 
+    function reorder(list) {
+      const b = B();
+      if (!b) return;
+      queue = list.filter(id => b.items[id]);
+      const i = queue.indexOf(curId);
+      if (i >= 0) qi = i;
+      drawList(); markList(); scrollList();
+      if (stage === 'setup') setup();
+      notify();
+    }
+
     function setup() {
       stage = 'setup';
       stopLoop();
@@ -471,7 +490,7 @@ const Seg = (() => {
       if (it.image || it.imageUrl) { const im = h('img', { alt: '' }); Img.attach(im, it.image, it.imageUrl); cover.appendChild(im); }
       else { cover.classList.add('empty'); cover.style.setProperty('--hue', U.hashHue(it.title || it.id)); cover.appendChild(h('div', { class: 'seg-hero-ph', own: initials(it.title) })); }
       cover.appendChild(playBtn);
-      const zone = b.tiers.find(t => t.items.includes(it.id));
+      const blind = Store.isBlind(b), zone = b.tiers.find(t => t.items.includes(it.id));
       const durInp = h('input', { class: 'input seg-dur', inputmode: 'decimal', placeholder: '3:25', value: track.dur ? fmt(track.dur) : '', onInput: () => { track.dur = parseDur(durInp.value); update(); } });
       const durNote = h('span', { class: 'muted small' });
 
@@ -509,7 +528,7 @@ const Seg = (() => {
 
       const savedNote = h('span', { class: 'seg-saved-note hidden' });
       function savedFor(n) {
-        const sv = it.segments;
+        const sv = blind ? null : it.segments;
         if (!sv || !Array.isArray(sv.scores) || sv.scores.length !== n || !(Math.abs((sv.dur || 0) - track.dur) < 0.6)) return null;
         const same = unit === '%' ? Math.abs((sv.pct || 0) - pct) < 0.01 : !sv.pct && Math.abs((sv.step || 0) - stepSec()) < 0.01;
         return same ? sv : null;
@@ -550,7 +569,7 @@ const Seg = (() => {
         const bs = tierBtns(B()), ks = keysFor(bs.length);
         resetKeys.classList.toggle('hidden', !(Array.isArray(cfg().keys) && cfg().keys.some(Boolean)));
         setTiers(bs.map((x, i) => h('div', { class: 'seg-key' }, rateBtn(x, null),
-          h('button', { class: 'kbd', title: I18n.tr('Assign another key'), onClick: e => rebind(i, e.currentTarget) }, keyName(ks[i]) || '-'))));
+          h('button', { class: 'kbd', title: I18n.tr('Assign another key'), onClick: e => rebind(i, e.currentTarget) }, keyName(ks[i]) || '·'))));
       }
       function rebind(i, el) {
         el.textContent = '…';
@@ -581,10 +600,10 @@ const Seg = (() => {
       show([
         h('div', { class: 'seg-hero' }, cover, h('div', { class: 'seg-head-text' },
           h('div', { class: 'seg-title big', own: it.title || I18n.tr('Untitled') }),
-          h('div', { class: 'muted seg-meta' }, [
-            zone ? I18n.tr('Tier') + ' ' + zone.label : I18n.tr('Unsorted|many'),
-            it.segments ? ' · ' + I18n.tr('Average rating') + ': ' + it.segments.avg + '%' : '',
-            queue.length > 1 ? ' · ' + I18n.tr('Track') + ' ' + (qi + 1) + '/' + queue.length : ''].join(''),
+          h('div', { class: 'muted seg-meta' }, zone && !blind && b.tierNames === false ? [UI.tierPill(b, zone), ' '] : null, [
+            !zone ? I18n.tr('Unsorted|many') : blind ? I18n.tr('sorted') : b.tierNames === false ? '' : I18n.tr('Tier') + ' ' + zone.label,
+            it.segments && !blind ? I18n.tr('Average rating') + ': ' + it.segments.avg + '%' : '',
+            queue.length > 1 ? I18n.tr('Track') + ' ' + (qi + 1) + '/' + queue.length : ''].filter(Boolean).join(' · '),
             link ? h('button', { class: 'link-btn', onClick: () => openTrack(link.url) }, ic(G.link), ' ', h('span', null, spotifyId(link.url) ? 'Open in Spotify' : 'Open the link')) : null),
           h('div', { class: 'seg-how' },
             stepEl(1, media ? 'Open the track in Spotify and pause it at the very start' : 'Open the track in Spotify'),
@@ -680,7 +699,7 @@ const Seg = (() => {
             segNum),
           score),
         graphEl, rib,
-        h('p', { class: 'muted small seg-foot' }, 'Space pauses, ← and → pick a segment, [ and ] shift the timer, Esc finishes.')),
+        h('p', { class: 'muted small seg-foot key-hint' }, 'Space pauses, ← and → pick a segment, [ and ] shift the timer, Esc finishes.')),
       rateEls.map((x, i) => h('div', { class: 'seg-key' }, x, h('span', { class: 'kbd' }, keyName(ks[i])))),
 
       [h('div', { class: 'seg-nudges' },
@@ -795,7 +814,7 @@ const Seg = (() => {
     function pop(i, k) {
       if (U.motion() === 'off') return;
       const x = run.bs[k], col = run.el.cols[i];
-      const el = h('div', { class: 'seg-pop', style: { left: (col.offsetLeft + col.offsetWidth / 2) + 'px', '--c': x.color, '--fg': x.ink }, own: x.text });
+      const el = h('div', { class: 'seg-pop', style: { left: (col.offsetLeft + col.offsetWidth / 2) + 'px', '--c': x.color, '--fg': x.ink }, own: shownText(x) || '●' });
       run.el.graphEl.appendChild(el);
       timers.push(setTimeout(() => el.remove(), 900));
     }
@@ -926,7 +945,7 @@ const Seg = (() => {
         UI.toast('Ratings saved');
         next();
       };
-      const t = tiers[ti];
+      const t = tiers[ti], bare = b.tierNames === false;
       r.best = t ? t.id : null;
 
       const cols = graphCols(r.n, r.step, r.dur, null);
@@ -938,7 +957,7 @@ const Seg = (() => {
       const score = scoreCard();
       score.style.setProperty('--delay', delay);
       score.classList.add('seg-score-final');
-      score.set({ title: 'Total', x: t ? { text: t.label, color: t.color, ink: t.textColor || inks[ti] } : null, value: mixed ? null : data.avg,
+      score.set({ title: 'Total', x: t ? { text: t.label, bare, color: t.color, ink: t.textColor || inks[ti] } : null, value: mixed ? null : data.avg,
         note: mixed ? I18n.tr('Color blend') + ': ' + mixed : hasWhole ? I18n.tr('by segments') + ' ' + data.seg + '%, ' + I18n.tr('whole') + ' ' + data.whole + '%' : I18n.tr('Average of the segments'),
         mix: mixed });
       const discEl = disc(it);
@@ -956,7 +975,7 @@ const Seg = (() => {
           h('div', { class: 'seg-donut-hole', style: { '--mix': blend, '--fg': U.inkFor([blend])[0] } }, mixed ? '' : data.avg + '%')),
         h('div', { class: 'seg-legend' },
           h('div', { class: 'seg-legend-list' }, parts.map(p => h('div', { class: 'seg-leg' },
-            h('span', { class: 'seg-leg-chip', style: { '--c': p.color, '--fg': p.ink }, ownTitle: p.label, own: p.label }),
+            h('span', { class: 'seg-leg-chip', style: { '--c': p.color, '--fg': p.ink }, ownTitle: p.label, own: bare ? '' : p.label }),
             h('span', { class: 'seg-leg-bar' }, h('i', { style: { '--c': p.color, '--w': p.k / rated.length } })),
             h('span', { class: 'muted small seg-leg-n' }, p.k + ' · ' + Math.round(p.k / rated.length * 100) + '%')))))) : null;
       const stat = (label, value) => h('div', { class: 'seg-stat' }, h('span', { class: 'muted small' }, label), h('b', { textContent: value }));
@@ -979,11 +998,11 @@ const Seg = (() => {
           ? 'The track goes into the highlighted tier (Enter) or the one you pick below or with its key.'
           : 'The board does not change: the ratings are saved in the card. To have the track go into a tier, turn on "Sort into tiers" at the top.'),
       ], tiers.map((x, i) => h('div', { class: 'seg-key' + (change ? '' : ' still') },
-        rateBtn({ color: x.color, ink: x.textColor || inks[i], text: x.label }, change ? () => save(x.id) : null, i === ti ? ' on' : ''),
-        h('span', { class: 'kbd' }, keyName(r.ks[i]) || '-'))),
+        rateBtn({ color: x.color, ink: x.textColor || inks[i], text: x.label, bare }, change ? () => save(x.id) : null, i === ti ? ' on' : ''),
+        h('span', { class: 'kbd' }, keyName(r.ks[i]) || '·'))),
       [h('button', { class: 'btn ghost', onClick: () => setup() }, 'Rate again'),
         qi < queue.length - 1 ? h('button', { class: 'btn ghost', onClick: () => next() }, 'Skip track') : null,
-        h('button', { class: 'btn primary big', onClick: () => save(change ? r.best : null) }, change && t ? I18n.tr('To tier') + ' ' + t.label : I18n.tr('Save'))]);
+        h('button', { class: 'btn primary big', onClick: () => save(change ? r.best : null) }, change && t ? [I18n.tr('To tier') + ' ', bare ? UI.tierPill(b, t) : U.raw(t.label)] : 'Save')]);
       showTier(dockTrack.querySelector('.seg-rate.on'));
     }
 
@@ -1091,7 +1110,7 @@ const Seg = (() => {
       else { stopLoop(); setup(); }
     }
     return {
-      onKey, setIds, sync, suspend, changed, pending, resume,
+      onKey, setIds, reorder, sync, suspend, changed, pending, resume,
       info: () => ({ saved, pos: Math.min(qi, queue.length), total: queue.length }),
       destroy: () => { halt(); if (ro) ro.disconnect(); window.removeEventListener('etl-lang', onLang); container.innerHTML = ''; },
     };

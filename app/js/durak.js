@@ -403,7 +403,9 @@ const Durak = (() => {
     let only = ids ? new Set(ids) : null;
 
     const board = () => {
-      const b = Store.board(boardId);
+      let b = Store.board(boardId);
+
+      if (b && Store.isBlind(b)) b = Object.assign({}, b, { tiers: b.tiers.map(t => Object.assign({}, t, { items: [] })), pool: Store.listIds(b) });
       if (!b || !only) return b;
       return Object.assign({}, b, { tiers: b.tiers.map(t => Object.assign({}, t, { items: t.items.filter(id => only.has(id)) })), pool: b.pool.filter(id => only.has(id)) });
     };
@@ -1080,10 +1082,6 @@ const Durak = (() => {
       const oppBox = h('div', { class: 'dk-opp' + (oppTurn ? ' turn' : '') }, oppFan,
         h('span', { class: 'dk-who' }, who, h('b', null, String(oppN)), oppTurn ? (timerEl || h('span', { class: 'dk-dots' }, h('i'), h('i'), h('i'))) : null));
 
-      let tail;
-      if (!net) tail = g.result ? null : h('button', { class: 'btn ghost small', onClick: reset }, 'New game');
-      else if (!g.result) tail = h('button', { class: 'btn ghost small', onClick: askLeave }, 'Leave the game');
-
       const deckBox = h('div', { class: 'dk-deck' },
         g.deck.length
           ? h('div', { class: 'dk-stack' }, placed(g.trumpCard, 'small dk-trump'), g.deck.length > 1 ? back('small dk-pile', g.deck.length) : null)
@@ -1121,7 +1119,7 @@ const Durak = (() => {
       }));
 
       root.append(
-        h('div', { class: 'dk-top' }, oppBox, tail),
+        h('div', { class: 'dk-top' }, oppBox),
         h('div', { class: 'dk-felt' }, deckBox, table, outBox, result),
         h('div', { class: 'dk-bar' }, myTurn ? timerEl : null, takeMark, marks, status ? h('span', { class: 'dk-status' }, status) : null, actionsEl),
         hand);

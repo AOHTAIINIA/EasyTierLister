@@ -110,6 +110,12 @@ $stamped = Join-Path $objDir 'index.html'
 [IO.File]::WriteAllText($stamped, $html, (New-Object System.Text.UTF8Encoding $false))
 $rsp.Add("/resource:`"$stamped`",web/index.html")
 Write-Host "UI version: $ver"
+
+if ([IO.File]::ReadAllText((Join-Path $appDir 'js\app.js'), [Text.Encoding]::UTF8) -notmatch "APP_VERSION = '([\d.]+)'") { throw 'APP_VERSION not found in app.js' }
+$appVer = $Matches[1]
+$info = Join-Path $objDir 'AssemblyInfo.cs'
+[IO.File]::WriteAllLines($info, @('using System.Reflection;', '[assembly: AssemblyTitle("EasyTierLister")]', '[assembly: AssemblyProduct("EasyTierLister")]',
+  "[assembly: AssemblyFileVersion(`"$appVer.0.0`")]", "[assembly: AssemblyInformationalVersion(`"$appVer`")]"), (New-Object System.Text.UTF8Encoding $false))
 $rsp.Add("/resource:`"$(Join-Path $sdk 'Microsoft.Web.WebView2.Core.dll')`",lib/Microsoft.Web.WebView2.Core.dll")
 $rsp.Add("/resource:`"$(Join-Path $sdk 'Microsoft.Web.WebView2.WinForms.dll')`",lib/Microsoft.Web.WebView2.WinForms.dll")
 $rsp.Add("/resource:`"$(Join-Path $sdk 'WebView2Loader.dll')`",native/WebView2Loader.dll")
@@ -127,6 +133,7 @@ $rsp.Add("/win32manifest:`"$(Join-Path $here 'app.manifest')`"")
 $tmpOut = Join-Path $here 'TierList.build.exe'
 $rsp.Add("/out:`"$tmpOut`"")
 $rsp.Add("`"$(Join-Path $here 'Program.cs')`"")
+$rsp.Add("`"$info`"")
 $rspFile = Join-Path $here 'build.rsp'
 [IO.File]::WriteAllLines($rspFile, $rsp, (New-Object System.Text.UTF8Encoding $false))
 

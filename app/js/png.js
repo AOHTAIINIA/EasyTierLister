@@ -80,9 +80,9 @@ const Png = (() => {
     if (P.tone && !off) { fill(U.mix(t.color, P.bg, 0.2)); return U.mix(t.color, '#ffffff', 0.7); }
     const ring = c => { g.strokeStyle = c; g.lineWidth = 3; roundRect(g, x + 1.5, y + 1.5, w - 3, hh - 3, P.r); g.stroke(); };
     switch (style) {
-      case 'soft': fill(U.mix(t.color, P.light ? '#FBFBFC' : '#1b1c25', P.light ? 0.24 : 0.16)); return P.light ? U.mix(t.color, '#000000', 0.6) : t.color;
+      case 'soft': fill(U.mix(t.color, P.light ? '#FBFBFC' : '#1b1c25', P.light ? 0.24 : 0.16)); return U.legible(t.color, P.light);
       case 'line': fill(P.light ? '#EEEFF1' : '#24252f'); g.save(); roundRect(g, x, y, w, hh, P.r); g.clip(); g.fillStyle = t.color; g.fillRect(x, y, 5, hh); g.restore(); return P.text;
-      case 'outline': ring(t.color); return P.light ? U.mix(t.color, '#000000', 0.7) : t.color;
+      case 'outline': ring(U.legible(t.color, P.light)); return U.legible(t.color, P.light);
       case 'neon': fill(U.mix(t.color, '#0b0b10', 0.12)); g.save(); g.shadowColor = t.color; g.shadowBlur = 16; ring(t.color); g.restore(); return U.mix(t.color, '#ffffff', 0.55);
       case 'pill': fill(t.color, 999); return ink;
       case 'tag': {
@@ -90,7 +90,8 @@ const Png = (() => {
         g.fillStyle = t.color; g.beginPath(); g.moveTo(x, y); g.lineTo(x + w - n, y); g.lineTo(x + w, y + hh / 2); g.lineTo(x + w - n, y + hh); g.lineTo(x, y + hh); g.closePath(); g.fill();
         return ink;
       }
-      default: fill(t.color); return ink;
+      default:
+        fill(t.color); g.strokeStyle = P.light ? 'rgba(0,0,0,.14)' : 'rgba(255,255,255,.14)'; g.lineWidth = 1; roundRect(g, x + 0.5, y + 0.5, w - 1, hh - 1, P.r); g.stroke(); return ink;
     }
   }
 

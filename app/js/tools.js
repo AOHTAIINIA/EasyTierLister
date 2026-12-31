@@ -131,6 +131,85 @@ const Tools = (() => {
     setTimeout(() => again.focus(), 0);
   }
 
-  return { asText, copyText, stats, twins, random };
+  function rate(found) {
+    const boardId = Store.board().id, B = () => Store.board(boardId), only = found && new Set(found);
+    const unsorted = () => B().pool.filter(id => B().items[id] && (!only || only.has(id)));
+    let queue = unsorted(), at = 0, sig = '';
+    if (!queue.length) { UI.toast(only && B().pool.some(id => B().items[id]) ? 'Nothing found' : 'There are no unsorted cards'); return; }
+    const start = Store.level(), steps = [];
+    const fill = h('div'), count = h('span', { class: 'muted small rate-count' }), stage = h('div', { class: 'rate-stage' });
+    const back = h('button', { class: 'btn nav-btn', title: 'Previous card (←)', onClick: () => go(-1) }, ic(G.back), h('span', { class: 'lbl' }, ' Prev'));
+    const open = h('button', { class: 'btn ghost', onClick: () => { const id = queue[at]; m.close(); App.openItem(id); } }, 'Open card');
+    const skip = h('button', { class: 'btn', title: 'Next card (→)', onClick: () => go(1) }, h('span', null, 'Skip'), ' ', ic(G.fwd));
+
+    function go(d) { at = U.clamp(at + d, 0, queue.length); draw(d); }
+    function put(zone) {
+      const id = queue[at], loc = Store.locate(B(), id);
+      if (loc && loc.zone !== zone) { Store.moveItem(id, zone, null); steps.push(id); }
+      go(1);
+    }
+
+    function undo() {
+      if (!steps.length || Store.level() <= start || !Store.undo()) return;
+      at = Math.max(0, queue.indexOf(steps.pop()));
+      draw(-1);
+    }
+    function finish(b) {
+      const rest = unsorted().length;
+      stage.replaceChildren(h('div', { class: 'empty-state' }, h('div', { class: 'empty-ic' }, ic(G.check)),
+        h('div', { class: 'empty-title' }, rest ? I18n.tr('Still unsorted') + ': ' + rest : 'All cards are sorted'),
+        h('div', { class: 'king-row' },
+          rest ? h('button', { class: 'btn', onClick: () => { queue = unsorted(); at = 0; draw(1); } }, 'Back to the skipped ones') : null,
+          Store.isBlind(b) ? h('button', { class: 'btn' + (rest ? '' : ' primary'), onClick: () => { m.close(); App.toggleBlind(); } }, 'Show the tiers') : null,
+          rest || Store.isBlind(b) ? null : h('button', { class: 'btn primary', onClick: () => m.close() }, 'Done'))));
+    }
+
+    function draw(d = 0) {
+      const b = B(), live = id => !!b.items[id];
+      at = queue.slice(0, at).filter(live).length;
+      queue = queue.filter(live);
+      const id = queue[at], it = b.items[id], end = !it;
+      const next = JSON.stringify([id, at, queue.length, it && [it.title, it.image, it.imageUrl, it.date, it.tags, it.links[0]], b.tiers.map(x => [x.label, x.color, x.textColor]), b.pool.includes(id)]);
+      if (next === sig && !end) return;
+      sig = next;
+      fill.style.width = at / queue.length * 100 + '%';
+      count.textContent = Math.min(at + 1, queue.length) + ' / ' + queue.length;
+      back.disabled = !at;
+      [open, skip].forEach(x => x.classList.toggle('hidden', end));
+      if (end) { finish(b); return; }
+      const tags = App.hidden(b, 'tags') ? [] : it.tags.map(x => Store.tag(x)).filter(Boolean), date = App.hidden(b, 'date') ? '' : Store.dateText(it);
+      const url = !App.hidden(b, 'links') && it.links[0] ? U.safeUrl(it.links[0].url) : '';
+      const keys = App.tierPickButtons(b, id, put, steps.includes(id));
+      if (b.pool.includes(id)) keys.pop();
+      const img = Img.forItem(it), focused = [...stage.querySelectorAll('.tp')].findIndex(x => x.matches(':focus-visible'));
+      stage.replaceChildren(
+
+        h('div', { class: 'rnd-pic rate-pic' + (img ? '' : ' no-pic'), dataset: { shape: img ? b.cardShape || 'square' : 'wide' } }, img || h('span', { class: 'rnd-ph rnd-title', style: { '--hue': U.hashHue(it.title || it.id) }, own: nameOf(it) })),
+        img ? h('div', { class: 'rnd-title', own: nameOf(it) }) : '',
+        h('div', { class: 'rate-meta' }, date ? h('span', { class: 'muted small', textContent: date }) : null,
+          tags.map(x => h('span', { class: 'tag', style: { '--c': x.color } }, U.tagText(x.name))),
+          url ? h('a', { class: 'link-btn', href: url, target: '_blank', rel: 'noopener noreferrer' }, ic(G.link), ' ', h('span', null, 'Open the link')) : null),
+        h('div', { class: 'rate-keys' }, keys.map((x, i) => h('div', { class: 'rate-key' }, x, i < Math.min(9, b.tiers.length) ? h('kbd', { textContent: String(i + 1) }) : null))));
+      if (focused >= 0) (keys[focused] || keys[0]).focus({ preventScroll: true });
+      if (d && U.motion() !== 'off') stage.animate([{ opacity: 0, transform: `translateX(${d * 26}px)` }, { opacity: 1, transform: 'none' }], { duration: 170, easing: 'ease-out' });
+      queue.slice(at + 1, at + 3).forEach(x => Img.forItem(b.items[x]));
+    }
+    const release = App.holdBoard();
+    const off = Store.on(() => { if (Store.get().boards.some(x => x.id === boardId)) draw(); else m.close(); });
+    const m = UI.modal({ title: 'One card at a time', cls: 'rate-modal', onClose: () => { off(); release(); },
+      body: [h('div', { class: 'rate-top' }, h('div', { class: 'bar' }, fill), count), stage],
+      footer: [back, open, skip] });
+    m.onKey = e => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyZ') { undo(); return true; }
+      const d = App.digitOf(e), tier = d > 0 ? B().tiers[d - 1] : null;
+      if (tier && queue[at]) { put(tier.id); return true; }
+      if (d === 0 || e.key === (U.isRtl() ? 'ArrowLeft' : 'ArrowRight')) { go(1); return true; }
+      if (/^Arrow(Left|Right)$/.test(e.key) || e.key === 'Backspace') { go(-1); return true; }
+      return false;
+    };
+    draw();
+  }
+
+  return { asText, copyText, stats, twins, random, rate };
 })();
 

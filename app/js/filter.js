@@ -189,7 +189,7 @@ const Filter = (() => {
         .forEach(t => out.push({ insert: withPrefix(prefix, t.name), label: '#' + t.name, hint: (counts[t.id] || 0) + ' on this board', color: t.color }));
     } else if (/^(tier|\u0442\u0438\u0440|\u043c\u0435\u0441\u0442\u043e):/i.test(body)) {
       const prefix = body.slice(0, body.indexOf(':') + 1);
-      board.tiers.forEach(t => out.push({ insert: withPrefix(prefix, t.label), label: 'tier ' + t.label, hint: t.items.length + ' pcs', color: t.color }));
+      board.tiers.forEach(t => out.push({ insert: withPrefix(prefix, t.label), label: 'tier ' + t.label, hint: Store.isBlind(board) ? '' : t.items.length + ' pcs', color: t.color }));
       out.push({ insert: neg + prefix + 'none', label: 'unsorted|many', hint: board.pool.length + ' pcs' });
     } else if (/^(has|no|\u0435\u0441\u0442\u044c|\u043d\u0435\u0442):/i.test(body)) {
       const prefix = body.slice(0, body.indexOf(':') + 1);
