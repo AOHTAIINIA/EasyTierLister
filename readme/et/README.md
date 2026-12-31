@@ -29,7 +29,7 @@ EasyTierLister on rakendus edetabelite jaoks: laulud, filmid, mängud ja kõik m
 - Iga arvutisse paigaldatud font, kõigile tahvlitele ühine või igale tahvlile oma. Tume, hele ja EDA teema.
 - Hindamine lõikude kaupa: kuulad lugu ja hindad seda tükkhaaval, keskmine paneb selle tasemele.
 - Aknad „Uus tahvel” ja „Tahvli kujundus” näitavad tulemust kohe: kaartide kuju, tasemete laius ja nimed, taust, kaanepilt ja kohanumbrid.
-- Pimerežiim peidab selle, mis on juba tasemetel, nii et varasemad hinnangud ei mõjuta uusi. Sorteerimata kaarte saab hinnata ükshaaval: klõpsuga tasemel või numbriklahvidega.
+- Pimerežiim peidab selle, mis on juba tasemetel, nii et varasemad hinnangud ei mõjuta uusi. Sorteerimata kaarte saab hinnata ükshaaval: klõpsuga tasemel või numbriklahvidega. Kaanepildi saab hindamise ajaks peita.
 - Värvid: 20 valmis värvi taseme menüüs ja oma värvi aken HEX-, RGB-, HSL- ja HSV-koodi ja pipetiga. See jätab kasutatud värvid meelde ja alustab viimasest.
 - Tahvli statistika, sortimine pealkirja, aasta või reitingu järgi, juhuslik kaart ja topeltkaartide otsing.
 - Tahvel ühe pildina: vali taust ja suurus, salvesta või kopeeri kohe vestlusse.

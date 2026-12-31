@@ -5,7 +5,7 @@ const App = (() => {
   const { seg: segControl, toggle: toggleSwitch, range } = UI;
   const $ = s => document.querySelector(s);
 
-  const APP_VERSION = '2.78';
+  const APP_VERSION = '2.88';
   const BOT_URL = 'https://t.me/EasyTierLister_bot';
   const RELEASES_URL = Privacy.REPO + '/releases/latest';
 
@@ -238,7 +238,7 @@ const App = (() => {
     renderHeader(b);
     renderTiers(b);
     renderPool(b);
-    renderBlind(b);
+    const moved = renderBlind(b);
     numberCards();
     renderChips(b);
     renderSyncState();
@@ -255,7 +255,7 @@ const App = (() => {
     renderActionBar();
     syncSelection();
     document.title = b.title + ' · EasyTierLister';
-    if (before) playFlip(before, reasons);
+    if (before && !moved) playFlip(before, reasons);
     if (boardChanged) animateIn('#board-header', view === 'board' ? '#view-board' : '#view-battle');
   }
 
@@ -542,13 +542,68 @@ const App = (() => {
     h('div', { class: 'tip-hint' }, on ? 'Show what is in the tiers (H)' : [h('span', null, 'Turn on blind mode'), ' (H)']));
   const isLow = () => Store.get().settings.blindLow === true, setLow = on => Store.setSetting('blindLow', on);
   let blindSeen = '';
+
   function renderBlind(b) {
-    const on = Store.isBlind(b), was = blindSeen;
-    $('#tiers').classList.toggle('blind', on);
-    $('#tiers').classList.toggle('low', on && isLow());
-    $('#rate-one').classList.toggle('hidden', !on || !b.pool.some(id => b.items[id]));
+    const tiers = $('#tiers'), on = Store.isBlind(b), low = on && isLow(), was = blindSeen, switched = was === b.id + !on, same = was === b.id + on;
+    const apply = () => { tiers.classList.toggle('blind', on); tiers.classList.toggle('low', low); markRows(); };
+    const moved = (switched || (same && tiers.classList.contains('low') !== low)) && view === 'board' && motion() !== 'off' && !document.hidden;
     blindSeen = b.id + on;
-    if (was === b.id + !on && battleCtl && battleCtl.boardId === b.id) battleCtl.blind();
+    if (!switched && !same) stopMorph();
+    if (moved) morphTiers(apply, switched ? (on ? 1 : -1) : 0); else apply();
+    $('#rate-one').classList.toggle('hidden', !on || !b.pool.some(id => b.items[id]));
+    if (switched && battleCtl && battleCtl.boardId === b.id) battleCtl.blind();
+    return moved;
+  }
+
+  let morph = null;
+  function stopMorph() {
+    if (morph) morph.forEach(x => x.cancel());
+    morph = null;
+    $('#tiers').classList.remove('morphing', 'leaving');
+    document.querySelectorAll('#tiers > .folded').forEach(x => x.classList.remove('folded'));
+  }
+
+  function morphTiers(apply, fade) {
+    const tiers = $('#tiers'), duration = motion() === 'full' ? 420 : 90, easing = 'cubic-bezier(.4,0,.2,1)';
+    const all = q => [...tiers.querySelectorAll(q)];
+
+    const near = () => all('.tier-items > .card, .tier-more').filter(el => { const r = el.getBoundingClientRect(); return r.height && r.bottom > -innerHeight && r.top < innerHeight * 2; }).slice(0, 400);
+    const counts = () => all('.tl-count').filter(el => el.offsetHeight).map(el => [el, el.offsetHeight + 'px']);
+    const parts = [[tiers, ['rowGap']], ...all(':scope > .add-tier').map(el => [el, ['height']]),
+      ...all(':scope > .tier').map(el => [el, ['height', 'paddingTop', 'paddingBottom', 'opacity']]), ...all('.tier-label').map(el => [el, ['fontSize']])];
+    const read = () => parts.map(([el, props]) => { const st = getComputedStyle(el); return Object.fromEntries(props.map(p => [p, st[p]])); });
+
+    tiers.classList.add('morphing');
+    const from = read(), half = new Map(morph ? near().map(el => [el, getComputedStyle(el).opacity]) : []);
+    const folded = fade > 0 ? all(':scope > .tier.collapsed') : [];
+    let cards = fade > 0 ? near() : [], nums = fade > 0 ? counts() : [];
+    if (morph) morph.forEach(x => x.cancel());
+    tiers.classList.remove('leaving');
+    all(':scope > .folded').forEach(x => x.classList.remove('folded'));
+    apply();
+    const to = read();
+    if (fade < 0) { cards = near(); nums = counts(); }
+    tiers.classList.toggle('leaving', fade > 0);
+    folded.forEach(x => x.classList.add('folded'));
+
+    const run = [], play = (el, frames, opts) => run.push(el.animate(frames, Object.assign({ duration, easing }, opts)));
+    parts.forEach(([el], i) => {
+      const free = el.classList.contains('tier') ? { minHeight: '0px' } : {};
+      if (JSON.stringify(from[i]) !== JSON.stringify(to[i])) play(el, [Object.assign({}, from[i], free), Object.assign({}, to[i], free)]);
+    });
+    cards.forEach(el => {
+      if (fade > 0) play(el, [...(half.has(el) ? [{ opacity: half.get(el), offset: 0 }] : []), { opacity: 0, offset: 1 }], { duration: duration * 0.6, easing: 'ease', fill: 'forwards' });
+      else play(el, [{ opacity: half.has(el) ? half.get(el) : 0, offset: 0 }], { duration: duration * 0.75, delay: duration * 0.2, easing: 'ease', fill: 'backwards' });
+    });
+
+    nums.forEach(([el, height]) => {
+      const open = { height, marginTop: '0px', opacity: getComputedStyle(el).opacity }, shut = { height: '0px', marginTop: '-2px', opacity: 0 };
+      play(el, fade > 0 ? [open, shut] : [shut, open], fade > 0 ? { fill: 'forwards' } : {});
+    });
+    morph = run;
+
+    const done = () => { if (morph === run) stopMorph(); };
+    Promise.all(run.map(x => x.finished)).then(done, done);
   }
 
   const peek = (b, fn) => async () => {
@@ -1297,23 +1352,27 @@ const App = (() => {
     });
   }
 
+  function markRows() {
+    const hide = Store.get().settings.filterMode === 'hide', blind = Store.isBlind(Store.board());
+    document.querySelectorAll('#tiers .tier').forEach(row => {
+      const any = !matchSet || row.querySelector('.card.f-hit');
+      row.classList.toggle('f-empty', !any && hide && !blind);
+      row.classList.toggle('collapsed', Store.isCollapsed(row.dataset.tier) && !(matchSet && any) && !blind);
+    });
+  }
   function applyFilter() {
     const b = Store.board();
     const parsed = Filter.parse(filterQ);
     renderGlobalResults(parsed);
     matchSet = parsed.empty ? null : Filter.run(parsed, b);
-    const mode = Store.get().settings.filterMode, blind = Store.isBlind(b);
+    const mode = Store.get().settings.filterMode;
     document.querySelectorAll('#main .card').forEach(c => {
       const miss = matchSet && !matchSet.has(c.dataset.id);
       c.classList.toggle('f-dim', !!miss && mode !== 'hide');
       c.classList.toggle('f-hide', !!miss && mode === 'hide');
       c.classList.toggle('f-hit', !!matchSet && !miss);
     });
-    document.querySelectorAll('#tiers .tier').forEach(row => {
-      const any = !matchSet || row.querySelector('.card.f-hit');
-      row.classList.toggle('f-empty', !any && mode === 'hide' && !blind);
-      row.classList.toggle('collapsed', Store.isCollapsed(row.dataset.tier) && !(matchSet && any) && !blind);
-    });
+    markRows();
     const info = $('#filter-info');
     info.innerHTML = '';
     if (!matchSet) return;
@@ -4250,7 +4309,7 @@ const App = (() => {
     }
   }
 
-  return { askNickname, applyZoom, getZoom, init, openItem, holdBoard, tierPickButtons, digitOf, hidden, touchOnly, toggleBlind, beforeClose, setFilter, addFromText, addImages, render, openStorage, openStorageSetup, openGoogleKeySetup, openSettings, openPrivacy, openWipe };
+  return { askNickname, applyZoom, getZoom, init, openItem, tierPickButtons, hidden, touchOnly, toggleBlind, beforeClose, setFilter, addFromText, addImages, render, openStorage, openStorageSetup, openGoogleKeySetup, openSettings, openPrivacy, openWipe };
 })();
 
 App.init();

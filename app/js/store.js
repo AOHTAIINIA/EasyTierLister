@@ -1141,7 +1141,7 @@ const Store = (() => {
 
   const DEVICE_SETTINGS = ['font', 'fontHead', 'fontScope', 'updNotify', 'updAuto', 'sidebar', 'folded', 'blind'];
 
-  const VIEW_SETTINGS = ['theme', 'filterMode', 'crtFx', 'crtFps', 'dateFormat', 'dateRoman', 'battleShow', 'segRate', 'dkSpeed', 'dkHints', 'colors', 'colorType', 'blindLow'];
+  const VIEW_SETTINGS = ['theme', 'filterMode', 'crtFx', 'crtFps', 'dateFormat', 'dateRoman', 'battleShow', 'segRate', 'dkSpeed', 'dkHints', 'colors', 'colorType', 'blindLow', 'rateKeys', 'rateHide'];
 
   const deviceSettings = (s, fresh = false) => { const o = {}; DEVICE_SETTINGS.concat(fresh ? [] : VIEW_SETTINGS).forEach(k => { o[k] = s.settings ? s.settings[k] : undefined; }); return o; };
   function setSetting(k, v) { state.settings[k] = v; emit('settings'); save(); }

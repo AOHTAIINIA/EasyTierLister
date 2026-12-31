@@ -29,7 +29,7 @@ EasyTierLister es una app de listas de niveles: canciones, películas, juegos y 
 - Cualquier fuente instalada en el ordenador, común para todos los tableros o propia de cada uno. Temas oscuro, claro y EDA.
 - Valoración por fragmentos: escuchas una canción y la valoras fragmento a fragmento; la media la coloca en un nivel.
 - Las ventanas «Nuevo tablero» y «Diseño del tablero» muestran al momento cómo quedará: forma de las tarjetas, ancho y rótulos de los niveles, fondo, portada y números de puesto.
-- El modo a ciegas oculta lo que ya está en los niveles, así las notas anteriores no influyen en las nuevas. Las tarjetas sin clasificar se pueden puntuar de una en una: con un clic en el nivel o con los números.
+- El modo a ciegas oculta lo que ya está en los niveles, así las notas anteriores no influyen en las nuevas. Las tarjetas sin clasificar se pueden puntuar de una en una: con un clic en el nivel o con los números. La portada se puede ocultar al puntuar.
 - Colores: 20 listos en el menú del nivel y una ventana para tu propio color con código HEX / RGB / HSL / HSV y cuentagotas. Recuerda los colores usados y empieza por el último.
 - Estadísticas del tablero, orden por título, año o puntuación, una tarjeta al azar y búsqueda de tarjetas repetidas.
 - El tablero como imagen: elige el fondo y el tamaño, guárdala o cópiala directamente en un chat.

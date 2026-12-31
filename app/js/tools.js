@@ -131,18 +131,78 @@ const Tools = (() => {
     setTimeout(() => again.focus(), 0);
   }
 
+  const KEYS = [...'1234567890'].map(x => 'Digit' + x).concat([...'QWERTYUIOPASDFGHJKLZXCVBNM'].map(x => 'Key' + x));
+  const SIGNS = { Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\', Backquote: '`' };
+  const keyFits = code => KEYS.includes(code) || Object.keys(SIGNS).includes(code);
+  let caps = null;
+  try { navigator.keyboard.getLayoutMap().then(m => { caps = m; }, () => {}); } catch (e) {  }
+  function keyName(code) {
+    if (code.startsWith('Digit')) return code.slice(-1);
+    const x = String((caps && caps.get(code)) || SIGNS[code] || code.slice(-1)), up = x.toUpperCase();
+    return up.length === x.length ? up : x;
+  }
+  function tierKeys() {
+    const own = Store.get().settings.rateKeys;
+    return Array.isArray(own) && own.length === KEYS.length && own.every(keyFits) && new Set(own).size === own.length ? own : KEYS;
+  }
+
+  function codeOf(e) {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return '';
+    const pad = /^\d$/.test(e.key) && /^Numpad(\d)$/.exec(e.code || '');
+    return pad ? 'Digit' + pad[1] : e.code || '';
+  }
+
   function rate(found) {
     const boardId = Store.board().id, B = () => Store.board(boardId), only = found && new Set(found);
     const unsorted = () => B().pool.filter(id => B().items[id] && (!only || only.has(id)));
     let queue = unsorted(), at = 0, sig = '';
     if (!queue.length) { UI.toast(only && B().pool.some(id => B().items[id]) ? 'Nothing found' : 'There are no unsorted cards'); return; }
     const start = Store.level(), steps = [];
+    const hidden = () => Object.assign({}, Store.get().settings.rateHide);
+    let labels = [], asking = -1;
     const fill = h('div'), count = h('span', { class: 'muted small rate-count' }), stage = h('div', { class: 'rate-stage' });
     const back = h('button', { class: 'btn nav-btn', title: 'Previous card (←)', onClick: () => go(-1) }, ic(G.back), h('span', { class: 'lbl' }, ' Prev'));
     const open = h('button', { class: 'btn ghost', onClick: () => { const id = queue[at]; m.close(); App.openItem(id); } }, 'Open card');
     const skip = h('button', { class: 'btn', title: 'Next card (→)', onClick: () => go(1) }, h('span', null, 'Skip'), ' ', ic(G.fwd));
+    const setup = h('button', { class: 'icon-btn sm', title: 'Set up', onClick: e => options(e.currentTarget) }, ic(G.settings));
 
-    function go(d) { at = U.clamp(at + d, 0, queue.length); draw(d); }
+    function options(anchor) {
+      const box = (k, label) => UI.check(label, !hidden()[k], on => Store.setSetting('rateHide', Object.assign(hidden(), { [k]: !on })));
+      const own = tierKeys() !== KEYS;
+      UI.menu(anchor, [
+        { header: 'What cards show' },
+        { el: h('div', { class: 'show-list' }, box('image', 'Cover'), box('tags', 'Tags'), box('date', 'Date')) },
+        own ? 'sep' : null,
+        own ? { icon: G.keyboard, label: 'Restore the standard keys', onClick: () => Store.setSetting('rateKeys', null) } : null,
+      ], { align: 'right' });
+    }
+
+    function ask(i) {
+      asking = i;
+      paintKeys();
+      if (i >= 0) labels[i].focus({ preventScroll: true });
+    }
+    function answer(e, i) {
+      if (asking !== i || e.key === 'Tab') return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === 'Escape') { ask(-1); return; }
+      const code = codeOf(e);
+      if (!keyFits(code)) return;
+      const next = tierKeys().slice(), j = next.indexOf(code);
+      if (j >= 0) next[j] = next[i];
+      next[i] = code;
+      asking = -1;
+      Store.setSetting('rateKeys', next.join() === KEYS.join() ? null : next);
+      paintKeys();
+    }
+    function paintKeys() {
+      const keys = tierKeys();
+      labels.forEach((x, i) => { x.textContent = i === asking ? '…' : keyName(keys[i]); x.classList.toggle('on', i === asking); });
+      count.replaceChildren(asking < 0 ? U.raw(Math.min(at + 1, queue.length) + ' / ' + queue.length) : h('span', null, 'Press a key, Esc to keep the old one'));
+    }
+
+    function go(d) { asking = -1; at = U.clamp(at + d, 0, queue.length); draw(d); }
     function put(zone) {
       const id = queue[at], loc = Store.locate(B(), id);
       if (loc && loc.zone !== zone) { Store.moveItem(id, zone, null); steps.push(id); }
@@ -169,19 +229,26 @@ const Tools = (() => {
       at = queue.slice(0, at).filter(live).length;
       queue = queue.filter(live);
       const id = queue[at], it = b.items[id], end = !it;
-      const next = JSON.stringify([id, at, queue.length, it && [it.title, it.image, it.imageUrl, it.date, it.tags, it.links[0]], b.tiers.map(x => [x.label, x.color, x.textColor]), b.pool.includes(id)]);
+      const hide = hidden(), next = JSON.stringify([id, at, queue.length, it && [it.title, it.image, it.imageUrl, it.date, it.tags, it.links[0]], b.tiers.map(x => [x.label, x.color, x.textColor]), b.pool.includes(id), hide]);
       if (next === sig && !end) return;
       sig = next;
+      asking = -1;
       fill.style.width = at / queue.length * 100 + '%';
-      count.textContent = Math.min(at + 1, queue.length) + ' / ' + queue.length;
+      labels = [];
+      paintKeys();
       back.disabled = !at;
       [open, skip].forEach(x => x.classList.toggle('hidden', end));
       if (end) { finish(b); return; }
-      const tags = App.hidden(b, 'tags') ? [] : it.tags.map(x => Store.tag(x)).filter(Boolean), date = App.hidden(b, 'date') ? '' : Store.dateText(it);
+      const tags = hide.tags || App.hidden(b, 'tags') ? [] : it.tags.map(x => Store.tag(x)).filter(Boolean), date = hide.date || App.hidden(b, 'date') ? '' : Store.dateText(it);
       const url = !App.hidden(b, 'links') && it.links[0] ? U.safeUrl(it.links[0].url) : '';
       const keys = App.tierPickButtons(b, id, put, steps.includes(id));
       if (b.pool.includes(id)) keys.pop();
-      const img = Img.forItem(it), focused = [...stage.querySelectorAll('.tp')].findIndex(x => x.matches(':focus-visible'));
+
+      const rows = Math.ceil(b.tiers.length / 9), short = b.tierNames === false || b.tiers.every(x => x.label.length < 4);
+      stage.style.setProperty('--more', (rows - 1) * 74 + 'px');
+      labels = b.tiers.slice(0, KEYS.length).map((x, i) => h('button', { type: 'button', class: 'rate-kbd', tabindex: '-1', title: 'Change the key',
+        onClick: () => ask(i), onKeydown: e => answer(e, i), onBlur: () => { if (asking === i) ask(-1); } }));
+      const img = hide.image ? null : Img.forItem(it), focused = [...stage.querySelectorAll('.tp')].findIndex(x => x.matches(':focus-visible'));
       stage.replaceChildren(
 
         h('div', { class: 'rnd-pic rate-pic' + (img ? '' : ' no-pic'), dataset: { shape: img ? b.cardShape || 'square' : 'wide' } }, img || h('span', { class: 'rnd-ph rnd-title', style: { '--hue': U.hashHue(it.title || it.id) }, own: nameOf(it) })),
@@ -189,21 +256,23 @@ const Tools = (() => {
         h('div', { class: 'rate-meta' }, date ? h('span', { class: 'muted small', textContent: date }) : null,
           tags.map(x => h('span', { class: 'tag', style: { '--c': x.color } }, U.tagText(x.name))),
           url ? h('a', { class: 'link-btn', href: url, target: '_blank', rel: 'noopener noreferrer' }, ic(G.link), ' ', h('span', null, 'Open the link')) : null),
-        h('div', { class: 'rate-keys' }, keys.map((x, i) => h('div', { class: 'rate-key' }, x, i < Math.min(9, b.tiers.length) ? h('kbd', { textContent: String(i + 1) }) : null))));
+        h('div', { class: 'rate-keys', style: rows > 1 && short ? { maxWidth: Math.ceil(b.tiers.length / rows) * (b.tierNames === false ? 52 : 62) + 'px' } : null }, keys.map((x, i) => h('div', { class: 'rate-key' }, x, labels[i]))));
+      paintKeys();
       if (focused >= 0) (keys[focused] || keys[0]).focus({ preventScroll: true });
       if (d && U.motion() !== 'off') stage.animate([{ opacity: 0, transform: `translateX(${d * 26}px)` }, { opacity: 1, transform: 'none' }], { duration: 170, easing: 'ease-out' });
-      queue.slice(at + 1, at + 3).forEach(x => Img.forItem(b.items[x]));
+      if (!hide.image) queue.slice(at + 1, at + 3).forEach(x => Img.forItem(b.items[x]));
     }
-    const release = App.holdBoard();
-    const off = Store.on(() => { if (Store.get().boards.some(x => x.id === boardId)) draw(); else m.close(); });
-    const m = UI.modal({ title: 'One card at a time', cls: 'rate-modal', onClose: () => { off(); release(); },
-      body: [h('div', { class: 'rate-top' }, h('div', { class: 'bar' }, fill), count), stage],
+    const off = Store.on(() => { if (Store.get().boards.some(x => x.id === boardId)) { draw(); paintKeys(); } else m.close(); });
+    const m = UI.modal({ title: 'One card at a time', cls: 'rate-modal', onClose: () => off(),
+      body: [h('div', { class: 'rate-top' }, h('div', { class: 'bar' }, fill), count, setup), stage],
       footer: [back, open, skip] });
     m.onKey = e => {
+      if (UI.isMenuOpen()) return false;
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyZ') { undo(); return true; }
-      const d = App.digitOf(e), tier = d > 0 ? B().tiers[d - 1] : null;
+      const code = codeOf(e), tier = B().tiers[tierKeys().indexOf(code)];
       if (tier && queue[at]) { put(tier.id); return true; }
-      if (d === 0 || e.key === (U.isRtl() ? 'ArrowLeft' : 'ArrowRight')) { go(1); return true; }
+
+      if (code === 'Digit0' || e.key === (U.isRtl() ? 'ArrowLeft' : 'ArrowRight')) { go(1); return true; }
       if (/^Arrow(Left|Right)$/.test(e.key) || e.key === 'Backspace') { go(-1); return true; }
       return false;
     };
