@@ -28,6 +28,11 @@ EasyTierLister to aplikacja do tier list: piosenki, filmy, gry i wszystko inne. 
 - Obraz karty można przyciąć do kształtu kart. Każda tablica ma własny kształt: kwadrat, zaokrąglony, koło, plakat lub szeroki.
 - Dowolna czcionka zainstalowana na komputerze, wspólna dla wszystkich tablic lub osobna dla każdej. Motywy ciemny, jasny i EDA.
 - Ocena fragmentami: słuchasz utworu i oceniasz go kawałek po kawałku, a średnia umieszcza go w poziomie.
+- Okna „Nowa tablica” i „Wygląd tablicy” od razu pokazują efekt: kształt kart, szerokość poziomów, etykiety, tło, okładkę i numery miejsc.
+- Statystyki tablicy, sortowanie według nazwy, roku lub rankingu, losowa karta i wyszukiwanie powtórzonych kart.
+- Tablica jako obraz: wybierz tło i rozmiar, zapisz go albo od razu skopiuj do czatu.
+- Kopia zapasowa powstaje raz dziennie i przed każdą zamianą danych. Każdą można przywrócić.
+- Klawisze: `1`-`9` wysyłają kartę pod kursorem do poziomu, strzałki przechodzą między kartami, `F` zostawia samą tablicę, `?` pokazuje resztę.
 - Łączenie tablic, eksport do PNG i JSON, synchronizacja przez Dysk Google, Dropbox, Yandex Disk lub dowolny folder.
 
 **Prywatność.** Bez reklam i statystyk. Tier listy zostają na twoim urządzeniu, a jeśli się zalogujesz, w folderze `EasyTierLister` na twoim Dysku Google; aplikacja widzi tylko pliki, które sama utworzyła. W Dropboxie i Yandex Disk leżą tylko w folderze aplikacji w chmurze. Ustawienia → „Usuń wszystkie dane” usuwa wszystko. W „Durniu” ze znajomym ruchy i talia przechodzą przez serwer bota tylko wtedy, gdy pokój jest otwarty. W Telegramie dane ze Spotify i Steam pobiera serwer bota, który wysyła do serwisu tylko link. Pełna polityka jest w aplikacji: Ustawienia → Prywatność.
@@ -38,10 +43,12 @@ EasyTierLister to aplikacja do tier list: piosenki, filmy, gry i wszystko inne. 
 | --- | --- |
 | <img src="../../docs/screenshots/board.png" alt="Tablica"><br><sub>Tablica</sub> | <img src="../../docs/screenshots/light.png" alt="Jasny motyw"><br><sub>Jasny motyw</sub> |
 | <img src="../../docs/screenshots/eda.png" alt="Motyw EDA"><br><sub>Motyw EDA</sub> | <img src="../../docs/screenshots/card.png" alt="Karta"><br><sub>Karta</sub> |
+| <img src="../../docs/screenshots/newboard.png" alt="Nowa tablica"><br><sub>Nowa tablica</sub> | <img src="../../docs/screenshots/design.png" alt="Wygląd tablicy"><br><sub>Wygląd tablicy</sub> |
+| <img src="../../docs/screenshots/picture.png" alt="Obraz tablicy"><br><sub>Obraz tablicy</sub> | <img src="../../docs/screenshots/stats.png" alt="Statystyki tablicy"><br><sub>Statystyki tablicy</sub> |
 | <img src="../../docs/screenshots/crop.png" alt="Przycinanie obrazu"><br><sub>Przycinanie obrazu</sub> | <img src="../../docs/screenshots/links.png" alt="Karta z linku"><br><sub>Karta z linku</sub> |
 | <img src="../../docs/screenshots/battle.png" alt="Pojedynek: ranking"><br><sub>Pojedynek: ranking</sub> | <img src="../../docs/screenshots/king.png" alt="Król wzgórza"><br><sub>Król wzgórza</sub> |
 | <img src="../../docs/screenshots/segment.png" alt="Ocena fragmentami"><br><sub>Ocena fragmentami</sub> | <img src="../../docs/screenshots/durak.png" alt="Dureń"><br><sub>Dureń</sub> |
-| <img src="../../docs/screenshots/search.png" alt="Szukanie we wszystkich tablicach"><br><sub>Szukanie we wszystkich tablicach</sub> | <img src="../../docs/screenshots/design.png" alt="Wygląd tablicy"><br><sub>Wygląd tablicy</sub> |
+| <img src="../../docs/screenshots/search.png" alt="Szukanie we wszystkich tablicach"><br><sub>Szukanie we wszystkich tablicach</sub> | <img src="../../docs/screenshots/backups.png" alt="Kopie zapasowe"><br><sub>Kopie zapasowe</sub> |
 | <img src="../../docs/screenshots/settings.png" alt="Ustawienia"><br><sub>Ustawienia</sub> | <img src="../../docs/screenshots/rtl.png" alt="Hebrajski, od prawej do lewej"><br><sub>Hebrajski, od prawej do lewej</sub> |
 
 ## Podpis kodu i bezpieczeństwo

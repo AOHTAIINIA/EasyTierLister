@@ -27,7 +27,7 @@ const Sync = (() => {
   async function exportFile(boardIds) {
     const bundle = await makeBundle(boardIds);
     const name = boardIds && bundle.state.boards.length === 1
-      ? bundle.state.boards[0].title.replace(/[\\/:*?"<>|]+/g, '_').slice(0, 60)
+      ? U.fileName(bundle.state.boards[0].title)
       : 'tierlists-' + new Date().toISOString().slice(0, 10);
     U.download(name + '.tierlist.json', new Blob([JSON.stringify(bundle)], { type: 'application/json' }));
   }
@@ -39,8 +39,10 @@ const Sync = (() => {
     }
   }
 
-  async function importFile() {
-    const [file] = await U.pickFiles('.json,application/json,.txt,text/plain', false);
+  const keepCopy = (...a) => Backup.make(...a).catch(e => console.warn('backup', e));
+
+  async function importFile(file) {
+    if (!file) [file] = await U.pickFiles('.json,application/json,.txt,text/plain', false);
     if (!file) return;
     let bundle;
     try { bundle = JSON.parse(await file.text()); } catch (e) { UI.toast('This file does not look like a tier list export', { type: 'error' }); return; }
@@ -53,7 +55,7 @@ const Sync = (() => {
     if (!how) return;
     await storeBundleImages(bundle);
     if (how === 'add') { Store.importBoards(bundle.state); UI.toast('Boards imported: ' + n); }
-    else { Store.replaceState(bundle.state); UI.toast('Data replaced from file'); }
+    else { await keepCopy('before'); Store.replaceState(bundle.state, { edit: true }); UI.toast('Data replaced from file'); }
   }
 
   function makeProvider(key, name, backend) {
@@ -856,7 +858,7 @@ const Sync = (() => {
   const clouds = [Dropbox, Yandex].filter(p => p.supported);
   const providers = (Native.available ? [Disk, GDrive] : Tg.available ? [GDrive] : [Folder, GDrive]).concat(clouds);
 
-  const LOOK_KEYS = ['bg', 'cover', 'coverPos', 'coverPosX', 'coverDim', 'coverHeight', 'accent', 'captions', 'cardSize', 'labelWidth', 'labelStyle', 'tierNames', 'gradColor', 'cardShape', 'hide', 'icon', 'iconImage', 'emoji', 'font', 'fontHead', 'imageShape'];
+  const LOOK_KEYS = Store.LOOK_KEYS.concat(Store.COVER_KEYS);
   let boardRules = {};
   const boardRule = id => boardRules[id] || 'all';
   async function setBoardRule(id, v) {
@@ -867,14 +869,13 @@ const Sync = (() => {
     if (was === 'off' && v !== 'off') Store.update(() => {}, { undo: false, board: id });
     emit();
   }
-  const lookOf = b => { const o = {}; LOOK_KEYS.forEach(k => { if (k in b) o[k] = JSON.parse(JSON.stringify(b[k])); }); return o; };
   const noRules = () => !Object.keys(boardRules).length;
   const byId = s => new Map(((s && s.boards) || []).map(b => [b.id, b]));
 
   const withLook = (b, other) => {
     if (boardRule(b.id) !== 'look' || !other) return b;
-    const o = Object.assign({}, b, lookOf(other));
-    LOOK_KEYS.forEach(k => { if (!(k in other)) delete o[k]; });
+    const o = Object.assign({}, b);
+    Store.takeKeys(o, other, LOOK_KEYS);
     return o;
   };
 
@@ -941,24 +942,21 @@ const Sync = (() => {
   const lacking = s => [...Store.referencedImages(s)].filter(id => !Img.has(id));
   async function fetchImages(p, remote) {
     const need = lacking(remote);
-    if (!need.length) { p.missing = 0; p.missingKey = ''; return 0; }
+    if (!need.length) return 0;
     await p.listImages();
     let got = 0;
     await pool(need, 4, async id => {
       try { const blob = await p.readImage(id); if (blob) { await Img.putRaw(id, blob); got++; } } catch (e) { console.warn('pull image', id, e); }
     });
-    const left = need.filter(id => !Img.has(id));
-
-    const key = left.sort().join();
-    if (got || key !== p.missingKey) p.missingTries = 0;
-    p.missing = left.length; p.missingKey = key;
     return got;
   }
 
   async function fetchMissing(p) {
-    if (p.missing === 0 || p.missingTries >= 8) return;
+    const key = lacking(Store.get()).sort().join();
+    if (key !== p.missingKey) { p.missingKey = key; p.missingTries = 0; }
+    if (!key || p.missingTries >= 8) return;
+    p.missingTries++;
     const got = await fetchImages(p, Store.get());
-    p.missingTries = (p.missingTries || 0) + 1;
     if (got) Store.update(() => {}, { undo: false, keepStamp: true, reason: 'images' });
   }
 
@@ -989,9 +987,13 @@ const Sync = (() => {
     };
   }
 
+  const shrinks = (remote, local) => { const there = byId(remote); return local.boards.some(b => !there.has(b.id)) || Store.cardCount(remote) < Store.cardCount(local); };
+
   async function pull(p, remote, { careful = false, fresh = false } = {}) {
-    const stamp = Store.get().updatedAt;
-    await fetchImages(p, incoming(remote, Store.get()));
+    const stamp = Store.get().updatedAt, next = incoming(remote, Store.get());
+    await fetchImages(p, next);
+
+    if (careful) await keepCopy('sync', Store.get(), shrinks(next, Store.get()));
     const local = Store.get();
     if (careful && local.updatedAt !== stamp) { p.again = true; return false; }
 
@@ -1083,6 +1085,12 @@ const Sync = (() => {
   }
 
   async function applyChoice(p, remote, choice, quiet) {
+
+    if (choice === 'pull' || choice === 'merge') await keepCopy('before');
+    if (choice !== 'pull') {
+      await fetchImages(p, remote).catch(e => console.warn('backup images', e));
+      await keepCopy('cloud', remote);
+    }
     if (choice === 'pull') { await pull(p, remote); return 'pulled'; }
     if (choice === 'add') await addFromRemote(p, remote, quiet);
     if (choice === 'merge') {

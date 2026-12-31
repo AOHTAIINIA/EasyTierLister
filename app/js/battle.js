@@ -94,6 +94,7 @@ const Battle = (() => {
     let scope = scopes[0];
     let pair = null, last = null;
     const history = [];
+    let voteLevel = 0;
     let rounds = 0;
     let mode = lastMode;
     let voting = false;
@@ -380,7 +381,7 @@ const Battle = (() => {
       if (!origin) return;
       Store.applyBattleLayout({ ids: Object.keys(origin), order: [], origin, finished: false });
       changeFor[mode] = false; saveChange();
-      UI.toast('The board is back as it was', { action: { label: 'Undo', fn: () => Store.undo() } });
+      UI.toast('The board is back as it was', { action: UI.undo() });
       restart(); renderVariant(); next();
     }
 
@@ -546,6 +547,7 @@ const Battle = (() => {
         if (ended) bracketDone();
         const el = arena.querySelector(w === 0 ? '.fighter.left' : '.fighter.right');
         if (el) el.classList.add('picked');
+        voteLevel = Store.level();
         setTimeout(next, 170);
         return;
       }
@@ -558,6 +560,7 @@ const Battle = (() => {
       } else relayout();
       const el = arena.querySelector(score === 1 ? '.fighter.left' : score === 0 ? '.fighter.right' : '.vs');
       if (el) el.classList.add('picked');
+      voteLevel = Store.level();
       setTimeout(next, 170);
     }
 
@@ -567,11 +570,19 @@ const Battle = (() => {
       if (!snap) return;
       Store.restoreStats(snap.stats);
       rounds = Math.max(0, rounds - 1);
-      if (mode === 'king') { K = snap.k; relayout(); next(); return; }
-      if (mode === 'tour') { R = snap.r; pruneTour(); relayout(); next(); return; }
+      if (mode === 'king') K = snap.k;
+      if (mode === 'tour') { R = snap.r; pruneTour(); }
       relayout();
+      voteLevel = Store.level();
+      if (mode === 'king' || mode === 'tour') { next(); return; }
       pair = snap.stats.map(s => s.id);
       render();
+    }
+
+    function undoByKey() {
+      if (!voting && !(history.length && Store.level() === voteLevel)) return false;
+      undoVote();
+      return true;
     }
 
     function skip() {
@@ -605,7 +616,7 @@ const Battle = (() => {
       if (!how) return;
       if (how === 'plan') Store.applyBattleLayout({ ids, order: byRating(ids), finished: true });
       else Store.distribute(ids, how);
-      UI.toast('Cards distributed into tiers', { action: { label: 'Undo', fn: () => Store.undo() } });
+      UI.toast('Cards distributed into tiers', { action: UI.undo() });
       if (onDone) onDone();
     }
 
@@ -625,14 +636,10 @@ const Battle = (() => {
     const SHOW_KEYS = [['tier', 'Tier on the board'], ['rating', 'Rating and score'], ['tags', 'Tags'], ['note', 'Description'], ['link', 'Link']];
     const shown = k => { const v = (Store.get().settings.battleShow || {})[k]; return v !== false; };
     function showMenu(anchor) {
-      const list = h('div', { class: 'show-list' }, SHOW_KEYS.map(([k, label]) => {
-        const cb = h('input', { type: 'checkbox', onChange: () => {
-          Store.setSetting('battleShow', Object.assign({}, Store.get().settings.battleShow || {}, { [k]: cb.checked }));
-          render();
-        } });
-        cb.checked = shown(k);
-        return h('label', { class: 'show-row' }, cb, h('span', null, label));
-      }));
+      const list = h('div', { class: 'show-list' }, SHOW_KEYS.map(([k, label]) => UI.check(label, shown(k), on => {
+        Store.setSetting('battleShow', Object.assign({}, Store.get().settings.battleShow, { [k]: on }));
+        render();
+      })));
       UI.menu(anchor, [{ header: 'Show on cards' }, { el: list }]);
     }
 
@@ -641,7 +648,6 @@ const Battle = (() => {
       const it = board().items[id];
       const img = Img.forItem(it);
       const tags = it.tags.map(t => Store.tag(t)).filter(Boolean);
-      const loc = Store.locate(board(), id);
       const li = it.links[0] ? U.linkInfo(it.links[0].url) : null;
       return h('button', { class: 'fighter ' + cls, onClick: () => vote(cls === 'left' ? 1 : 0) },
         h('div', { class: 'f-img' + (img ? '' : ' empty'), style: img ? null : { '--hue': U.hashHue(it.title || it.id) } }, img || h('span', null, name(it))),
@@ -649,15 +655,14 @@ const Battle = (() => {
         h('div', { class: 'f-info' },
           h('div', { class: 'f-title' }, name(it)),
           shown('tier') || shown('rating') ? h('div', { class: 'f-meta' },
-            !shown('tier') ? null : loc && loc.tier ? h('span', { class: 'pill-badge', style: { '--c': loc.tier.color }, own: loc.tier.label }) : h('span', { class: 'pill-badge muted-b' }, 'unsorted'),
+            shown('tier') ? UI.placeBadge(board(), id) : null,
             shown('rating') ? h('span', { class: 'muted' }, `${it.rating} · ${it.wins}-${it.losses}`) : null,
             shown('rating') && it.cups ? h('span', { class: 'f-cups', title: I18n.tr('Tournament wins') }, ic(G.trophy), ' ' + it.cups) : null) : null,
-          shown('tags') && tags.length ? h('div', { class: 'f-tags' }, tags.map(t => h('span', { class: 'tag', style: { '--c': t.color }, own: '#' + t.name }))) : null,
+          shown('tags') && tags.length ? h('div', { class: 'f-tags' }, tags.map(t => h('span', { class: 'tag', style: { '--c': t.color } }, U.tagText(t.name)))) : null,
           shown('note') && it.note ? h('div', { class: 'f-note', own: it.note.length > 220 ? it.note.slice(0, 220) + '…' : it.note }) : null,
           shown('link') && li ? h('a', { class: 'f-link', href: U.safeUrl(it.links[0].url), target: '_blank', rel: 'noopener noreferrer', onClick: e => e.stopPropagation() }, ic(G.link), ' ' + li.service) : null));
     }
 
-    const thumb = it => Img.forItem(it, { draggable: null }) || h('span', { class: 'th-empty', style: { '--hue': U.hashHue(it.title || it.id) } });
     const restoreBtn = () => (origin && isChange() ? h('button', { class: 'btn small ghost side-restore', onClick: restoreBoard }, ic(G.undo), ' Put the board back') : '');
 
     function champion(b) {
@@ -748,7 +753,7 @@ const Battle = (() => {
       const placesList = (order, now) => {
         const its = order.map(id => b.items[id]).filter(Boolean);
         const zones = change ? Store.planZones(b, ids.length) : null;
-        return its.length ? h('ol', { class: 'rank-list' }, its.map((it, i) => h('li', { class: it.id === now ? 'now' : '' }, thumb(it),
+        return its.length ? h('ol', { class: 'rank-list' }, its.map((it, i) => h('li', { class: it.id === now ? 'now' : '' }, Img.thumb(it),
           h('span', { class: 'rk-title' }, name(it)), zones ? zonePill(zones[i]) : null)))
           : h('div', { class: 'muted small' }, 'No places yet');
       };
@@ -769,7 +774,7 @@ const Battle = (() => {
         const rows = groupLayout().map(({ g, off, zone, open }) => h('div', { class: 'pg-row' + (open ? ' open' : '') },
           h('span', { class: 'pg-place' }, g.length === 1 ? String(off + 1) : `${off + 1}–${off + g.length}`),
 
-          h('div', { class: 'pg-cards' }, (open ? g : byRating(g)).slice(0, 8).map(id => { const it = b.items[id]; return it ? h('span', { class: 'pg-card' }, thumb(it), h('span', { class: 'rk-title' }, name(it))) : null; }),
+          h('div', { class: 'pg-cards' }, (open ? g : byRating(g)).slice(0, 8).map(id => { const it = b.items[id]; return it ? h('span', { class: 'pg-card' }, Img.thumb(it), h('span', { class: 'rk-title' }, name(it))) : null; }),
             g.length > 8 ? h('span', { class: 'pg-more muted small' }, '+' + (g.length - 8)) : null),
           open ? h('span', { class: 'pg-open' }, '?') : zonePill(zone)));
         side.append(h('div', { class: 'side-head' }, h('div', { class: 'side-title' }, 'Places'),
@@ -783,7 +788,7 @@ const Battle = (() => {
         const top = ids.map(id => b.items[id]).sort((x, y) => points(y) - points(x) || y.cups - x.cups);
         side.append(h('div', { class: 'side-head' }, h('div', { class: 'side-title' }, 'Points'),
             h('div', { class: 'muted small' }, 'Pick in a round: +1 point, tournament win: +5.')),
-          h('ol', { class: 'rank-list' }, top.slice(0, 60).map(it => h('li', { class: pair && pair.includes(it.id) ? 'now' : '' }, thumb(it),
+          h('ol', { class: 'rank-list' }, top.slice(0, 60).map(it => h('li', { class: pair && pair.includes(it.id) ? 'now' : '' }, Img.thumb(it),
             h('span', { class: 'rk-title' }, name(it)),
             it.cups ? h('span', { class: 'rk-cups', title: I18n.tr('Tournament wins') }, ic(G.trophy), ' ' + it.cups) : null,
             h('span', { class: 'rk-score' }, String(points(it)))))));
@@ -795,7 +800,7 @@ const Battle = (() => {
       side.append(h('div', { class: 'side-head' }, h('div', { class: 'side-title' }, 'Ranking'),
           h('div', { class: 'muted small' }, change ? 'The board is sorted by rating after every vote. Close pairs at tier boundaries come up more often.' : 'Updates after every vote.')),
         h('ol', { class: 'rank-list' }, ranked.slice(0, 60).map((it, i) =>
-          h('li', { class: pair && pair.includes(it.id) ? 'now' : '' }, thumb(it), h('span', { class: 'rk-title' }, name(it)),
+          h('li', { class: pair && pair.includes(it.id) ? 'now' : '' }, Img.thumb(it), h('span', { class: 'rk-title' }, name(it)),
             zones ? zonePill(zones[i]) : null, h('span', { class: 'rk-score' }, it.rating)))),
         restoreBtn());
       if (onChange) onChange(st);
@@ -818,10 +823,10 @@ const Battle = (() => {
     };
 
     const suspend = () => { if (seg) seg.suspend(); };
-    return { boardId, onKey, reset, distribute, stats, refresh, suspend, redraw: () => { if (mode !== 'durak' && mode !== 'seg') render(); },
+    return { boardId, onKey, undoByKey, reset, distribute, stats, refresh, suspend, redraw: () => { if (mode !== 'durak' && mode !== 'seg') render(); },
       destroy: () => { if (durak) durak.destroy(); if (seg) seg.destroy(); container.innerHTML = ''; } };
   }
 
-  return { mount, pickPair };
+  return { mount, pickPair, buildScopes };
 })();
 

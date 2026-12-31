@@ -28,6 +28,11 @@ EasyTierLister je aplikace na tier listy: písně, filmy, hry a cokoli dalšího
 - Obrázek karty jde oříznout do tvaru karet. Každá nástěnka má svůj tvar: čtverec, zaoblený, kruh, plakát nebo široký.
 - Libovolné písmo nainstalované v počítači, společné pro všechny nástěnky nebo vlastní pro každou. Tmavý, světlý a EDA motiv.
 - Hodnocení po úsecích: posloucháte skladbu a hodnotíte ji po kouscích, průměr ji zařadí do úrovně.
+- Okna „Nová nástěnka“ a „Vzhled nástěnky“ hned ukazují výsledek: tvar karet, šířku a popisky úrovní, pozadí, obálku a čísla míst.
+- Statistika nástěnky, řazení podle názvu, roku nebo hodnocení, náhodná karta a hledání stejných karet.
+- Nástěnka jako obrázek: vyber pozadí a velikost, ulož ho nebo rovnou zkopíruj do chatu.
+- Záloha se dělá jednou denně a před každým nahrazením dat. Kteroukoli jde obnovit.
+- Klávesy: `1`-`9` pošlou kartu pod myší do úrovně, šipky přecházejí mezi kartami, `F` nechá jen nástěnku, `?` ukáže zbytek.
 - Slučování nástěnek, export do PNG a JSON, synchronizace přes Disk Google, Dropbox, Yandex Disk nebo libovolnou složku.
 
 **Soukromí.** Žádné reklamy ani statistiky. Tier listy zůstávají ve tvém zařízení, a když se přihlásíš, i ve složce `EasyTierLister` na tvém Disku Google; aplikace vidí jen soubory, které sama vytvořila. V Dropboxu a Yandex Disku leží jen ve vlastní složce aplikace v cloudu. Nastavení → „Smazat všechna data“ odstraní vše. V „Durakovi“ s kamarádem jdou tahy a balíček přes server bota jen po dobu, kdy je místnost otevřená. V Telegramu údaje ze Spotify a Steamu získává server bota, který službě posílá jen odkaz. Celé zásady jsou v aplikaci: Nastavení → Soukromí.
@@ -38,10 +43,12 @@ EasyTierLister je aplikace na tier listy: písně, filmy, hry a cokoli dalšího
 | --- | --- |
 | <img src="../../docs/screenshots/board.png" alt="Nástěnka"><br><sub>Nástěnka</sub> | <img src="../../docs/screenshots/light.png" alt="Světlý motiv"><br><sub>Světlý motiv</sub> |
 | <img src="../../docs/screenshots/eda.png" alt="Motiv EDA"><br><sub>Motiv EDA</sub> | <img src="../../docs/screenshots/card.png" alt="Karta"><br><sub>Karta</sub> |
+| <img src="../../docs/screenshots/newboard.png" alt="Nová nástěnka"><br><sub>Nová nástěnka</sub> | <img src="../../docs/screenshots/design.png" alt="Vzhled nástěnky"><br><sub>Vzhled nástěnky</sub> |
+| <img src="../../docs/screenshots/picture.png" alt="Obrázek nástěnky"><br><sub>Obrázek nástěnky</sub> | <img src="../../docs/screenshots/stats.png" alt="Statistika nástěnky"><br><sub>Statistika nástěnky</sub> |
 | <img src="../../docs/screenshots/crop.png" alt="Oříznutí obrázku"><br><sub>Oříznutí obrázku</sub> | <img src="../../docs/screenshots/links.png" alt="Karta z odkazu"><br><sub>Karta z odkazu</sub> |
 | <img src="../../docs/screenshots/battle.png" alt="Souboj: žebříček"><br><sub>Souboj: žebříček</sub> | <img src="../../docs/screenshots/king.png" alt="Král kopce"><br><sub>Král kopce</sub> |
 | <img src="../../docs/screenshots/segment.png" alt="Hodnocení po úsecích"><br><sub>Hodnocení po úsecích</sub> | <img src="../../docs/screenshots/durak.png" alt="Durak"><br><sub>Durak</sub> |
-| <img src="../../docs/screenshots/search.png" alt="Hledání ve všech nástěnkách"><br><sub>Hledání ve všech nástěnkách</sub> | <img src="../../docs/screenshots/design.png" alt="Vzhled nástěnky"><br><sub>Vzhled nástěnky</sub> |
+| <img src="../../docs/screenshots/search.png" alt="Hledání ve všech nástěnkách"><br><sub>Hledání ve všech nástěnkách</sub> | <img src="../../docs/screenshots/backups.png" alt="Zálohy"><br><sub>Zálohy</sub> |
 | <img src="../../docs/screenshots/settings.png" alt="Nastavení"><br><sub>Nastavení</sub> | <img src="../../docs/screenshots/rtl.png" alt="Hebrejština, zprava doleva"><br><sub>Hebrejština, zprava doleva</sub> |
 
 ## Podpis kódu a zabezpečení

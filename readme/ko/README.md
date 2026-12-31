@@ -28,6 +28,11 @@ EasyTierLister는 노래, 영화, 게임 등 무엇이든 순위를 매기는 �
 - 카드 이미지를 카드 모양에 맞춰 자를 수 있어요. 보드마다 카드 모양을 고를 수 있어요: 정사각형, 둥근 모서리, 원, 포스터, 와이드.
 - 컴퓨터에 설치된 모든 글꼴을 모든 보드에 공통으로 또는 보드마다 따로 쓸 수 있어요. 다크, 라이트, EDA 테마.
 - 구간별 평가: 곡을 들으면서 구간마다 평가하고, 평균으로 티어가 정해져요.
+- “새 보드”와 “보드 꾸미기” 창에서 결과를 바로 미리 볼 수 있어요: 카드 모양, 티어 너비, 라벨, 배경, 커버, 순위 번호.
+- 보드 통계, 이름·연도·점수순 정렬, 무작위 카드, 중복 카드 찾기.
+- 보드를 이미지 한 장으로: 배경과 크기를 고르고 저장하거나 채팅에 바로 복사해요.
+- 하루에 한 번, 그리고 데이터가 바뀌기 전에 백업을 만들어요. 어느 것이든 되돌릴 수 있어요.
+- 단축키: `1`-`9`는 마우스 아래 카드를 티어로 보내고, 화살표는 카드 사이를 이동하고, `F`는 보드만 남기고, `?`는 나머지를 보여 줘요.
 - 보드 합치기, PNG와 JSON 내보내기, Google 드라이브, Dropbox, Yandex Disk나 원하는 폴더로 동기화.
 
 **개인정보.** 광고도 통계도 없어요. 티어 리스트는 내 기기에 저장되고, 로그인하면 내 Google 드라이브의 `EasyTierLister` 폴더에도 저장돼요. 앱은 직접 만든 파일만 볼 수 있어요. Dropbox나 Yandex Disk에서는 클라우드의 앱 전용 폴더에만 저장돼요. 설정 → “모든 데이터 삭제”로 전부 지워요. 친구와 하는 “두락”에서는 수와 덱이 방이 열려 있는 동안에만 봇 서버를 거쳐요. Telegram에서는 Spotify와 Steam 정보를 봇 서버가 가져오고, 서비스에는 링크만 보내요. 전체 정책은 앱 안에 있어요: 설정 → 개인정보.
@@ -38,10 +43,12 @@ EasyTierLister는 노래, 영화, 게임 등 무엇이든 순위를 매기는 �
 | --- | --- |
 | <img src="../../docs/screenshots/board.png" alt="보드"><br><sub>보드</sub> | <img src="../../docs/screenshots/light.png" alt="라이트 테마"><br><sub>라이트 테마</sub> |
 | <img src="../../docs/screenshots/eda.png" alt="EDA 테마"><br><sub>EDA 테마</sub> | <img src="../../docs/screenshots/card.png" alt="카드"><br><sub>카드</sub> |
+| <img src="../../docs/screenshots/newboard.png" alt="새 보드"><br><sub>새 보드</sub> | <img src="../../docs/screenshots/design.png" alt="보드 꾸미기"><br><sub>보드 꾸미기</sub> |
+| <img src="../../docs/screenshots/picture.png" alt="보드 이미지"><br><sub>보드 이미지</sub> | <img src="../../docs/screenshots/stats.png" alt="보드 통계"><br><sub>보드 통계</sub> |
 | <img src="../../docs/screenshots/crop.png" alt="이미지 자르기"><br><sub>이미지 자르기</sub> | <img src="../../docs/screenshots/links.png" alt="링크로 만든 카드"><br><sub>링크로 만든 카드</sub> |
 | <img src="../../docs/screenshots/battle.png" alt="대결: 랭킹"><br><sub>대결: 랭킹</sub> | <img src="../../docs/screenshots/king.png" alt="언덕의 왕"><br><sub>언덕의 왕</sub> |
 | <img src="../../docs/screenshots/segment.png" alt="구간별 평가"><br><sub>구간별 평가</sub> | <img src="../../docs/screenshots/durak.png" alt="두라크"><br><sub>두라크</sub> |
-| <img src="../../docs/screenshots/search.png" alt="모든 보드 검색"><br><sub>모든 보드 검색</sub> | <img src="../../docs/screenshots/design.png" alt="보드 꾸미기"><br><sub>보드 꾸미기</sub> |
+| <img src="../../docs/screenshots/search.png" alt="모든 보드 검색"><br><sub>모든 보드 검색</sub> | <img src="../../docs/screenshots/backups.png" alt="백업"><br><sub>백업</sub> |
 | <img src="../../docs/screenshots/settings.png" alt="설정"><br><sub>설정</sub> | <img src="../../docs/screenshots/rtl.png" alt="히브리어, 오른쪽에서 왼쪽"><br><sub>히브리어, 오른쪽에서 왼쪽</sub> |
 
 ## 코드 서명과 보안

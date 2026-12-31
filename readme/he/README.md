@@ -28,6 +28,11 @@ EasyTierLister היא אפליקציה לרשימות דירוג: שירים, ס
 - כל גופן שמותקן במחשב, לכל הלוחות יחד או לכל לוח בנפרד. ערכות כהה, בהירה ו-EDA.
 - מסנן חכם: `#תגית`, `tier:S,A`, `has:link`, `rating>1100`, `year>2000`, `"ביטוי"`, `-מילה`, `A | B`, עם חיפוש בכל הלוחות בבת אחת.
 - קרבות: דירוג Elo, „מלך הגבעה” (לפי מקומות או כטורניר נוק-אאוט), דירוג שירים לפי קטעים, ומשחק הקלפים „דורק” נגד בוט או חבר עם חפיסה מהרשימה שלכם. אחרי הקרב אפשר לחלק את הכרטיסים לדרגים.
+- החלונות „לוח חדש” ו„עיצוב הלוח” מציגים מיד את התוצאה: צורת הכרטיסים, רוחב הדרגים, התוויות, הרקע, העטיפה ומספרי המקום.
+- סטטיסטיקת הלוח, מיון לפי שם, שנה או דירוג, כרטיס אקראי וחיפוש כרטיסים כפולים.
+- הלוח כתמונה אחת: בוחרים רקע וגודל, שומרים או מעתיקים ישר לצ’אט.
+- גיבוי נוצר פעם ביום ולפני כל החלפה של הנתונים. אפשר לשחזר כל אחד מהם.
+- מקשים: `1`-`9` שולחים את הכרטיס שמתחת לעכבר לדרג, החצים עוברים בין הכרטיסים, `F` משאיר רק את הלוח, `?` מציג את השאר.
 - מיזוג לוחות, ייצוא ל-PNG ול-JSON, וסנכרון דרך Google Drive, Dropbox, Yandex Disk או כל תיקייה.
 
 **פרטיות.** בלי פרסומות ובלי סטטיסטיקה. הרשימות נשארות במכשיר שלכם, ואחרי התחברות גם בתיקייה `EasyTierLister` ב-Google Drive שלכם; האפליקציה רואה רק קבצים שיצרה בעצמה. עם Dropbox או Yandex Disk הן נשמרות רק בתיקיית האפליקציה בענן. הגדרות ← „מחיקת כל הנתונים” מוחק הכול. בדורק עם חבר, המהלכים והקלפים עוברים דרך שרת הבוט רק כל עוד החדר פתוח. בטלגרם שרת הבוט מביא נתונים מ-Spotify ומ-Steam ושולח לשירות רק את הקישור. המדיניות המלאה באפליקציה: הגדרות ← פרטיות.
@@ -40,10 +45,12 @@ EasyTierLister היא אפליקציה לרשימות דירוג: שירים, ס
 | --- | --- |
 | <img src="../../docs/screenshots/board.png" alt="לוח"><br><sub>לוח</sub> | <img src="../../docs/screenshots/light.png" alt="ערכה בהירה"><br><sub>ערכה בהירה</sub> |
 | <img src="../../docs/screenshots/eda.png" alt="ערכת EDA"><br><sub>ערכת EDA</sub> | <img src="../../docs/screenshots/card.png" alt="כרטיס"><br><sub>כרטיס</sub> |
+| <img src="../../docs/screenshots/newboard.png" alt="לוח חדש"><br><sub>לוח חדש</sub> | <img src="../../docs/screenshots/design.png" alt="עיצוב הלוח"><br><sub>עיצוב הלוח</sub> |
+| <img src="../../docs/screenshots/picture.png" alt="תמונת הלוח"><br><sub>תמונת הלוח</sub> | <img src="../../docs/screenshots/stats.png" alt="סטטיסטיקת הלוח"><br><sub>סטטיסטיקת הלוח</sub> |
 | <img src="../../docs/screenshots/crop.png" alt="חיתוך תמונה"><br><sub>חיתוך תמונה</sub> | <img src="../../docs/screenshots/links.png" alt="כרטיס מקישור"><br><sub>כרטיס מקישור</sub> |
 | <img src="../../docs/screenshots/battle.png" alt="קרב: דירוג"><br><sub>קרב: דירוג</sub> | <img src="../../docs/screenshots/king.png" alt="מלך הגבעה"><br><sub>מלך הגבעה</sub> |
 | <img src="../../docs/screenshots/segment.png" alt="דירוג לפי קטעים"><br><sub>דירוג לפי קטעים</sub> | <img src="../../docs/screenshots/durak.png" alt="דורק"><br><sub>דורק</sub> |
-| <img src="../../docs/screenshots/search.png" alt="חיפוש בכל הלוחות"><br><sub>חיפוש בכל הלוחות</sub> | <img src="../../docs/screenshots/design.png" alt="עיצוב הלוח"><br><sub>עיצוב הלוח</sub> |
+| <img src="../../docs/screenshots/search.png" alt="חיפוש בכל הלוחות"><br><sub>חיפוש בכל הלוחות</sub> | <img src="../../docs/screenshots/backups.png" alt="גיבויים"><br><sub>גיבויים</sub> |
 | <img src="../../docs/screenshots/settings.png" alt="הגדרות"><br><sub>הגדרות</sub> | <img src="../../docs/screenshots/rtl.png" alt="עברית, מימין לשמאל"><br><sub>עברית, מימין לשמאל</sub> |
 
 <div dir="rtl">

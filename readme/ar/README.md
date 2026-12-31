@@ -30,6 +30,11 @@ EasyTierLister تطبيق لقوائم التصنيف: الأغاني والأف
 - يمكن قص صورة البطاقة بشكل البطاقات. كل لوحة تختار شكل بطاقاتها: مربع أو مستدير الحواف أو دائرة أو ملصق أو عريض.
 - أي خط مثبت على الكمبيوتر، مشترك لكل اللوحات أو خاص بكل لوحة. سمات داكنة وفاتحة وEDA.
 - التقييم بالمقاطع: استمع إلى المقطوعة وقيّمها جزءًا بعد جزء، والمتوسط يضعها في مستوى.
+- نافذتا «لوحة جديدة» و«تصميم اللوحة» تعرضان النتيجة فورًا: شكل البطاقات وعرض المستويات وتسمياتها والخلفية والغلاف وأرقام المراكز.
+- إحصاءات اللوحة، والترتيب حسب الاسم أو السنة أو التقييم، وبطاقة عشوائية، والبحث عن البطاقات المكررة.
+- اللوحة كصورة واحدة: اختر الخلفية والحجم ثم احفظها أو انسخها مباشرة إلى المحادثة.
+- تُنشأ نسخة احتياطية مرة في اليوم وقبل أي استبدال للبيانات، ويمكن استعادة أي منها.
+- المفاتيح: `1`-`9` ترسل البطاقة تحت المؤشر إلى مستوى، والأسهم تنتقل بين البطاقات، و`F` يُبقي اللوحة وحدها، و`?` يعرض البقية.
 - دمج اللوحات، والتصدير إلى PNG وJSON، والمزامنة عبر Google Drive أو Dropbox أو Yandex Disk أو أي مجلد.
 
 **الخصوصية.** لا إعلانات ولا إحصاءات. تبقى القوائم على جهازك، وعند تسجيل الدخول في مجلد `EasyTierLister` على Google Drive الخاص بك؛ ولا يرى التطبيق إلا الملفات التي أنشأها بنفسه. مع Dropbox أو Yandex Disk تُحفظ فقط في مجلد التطبيق الخاص في السحابة. الإعدادات ← «حذف كل البيانات» يحذف كل شيء. في «دوراك» مع صديق تمر الحركات والأوراق عبر خادم البوت فقط ما دامت الغرفة مفتوحة. في Telegram يجلب خادم البوت بيانات Spotify وSteam ويرسل الرابط فقط إلى الخدمة. السياسة الكاملة داخل التطبيق: الإعدادات ← الخصوصية.
@@ -42,10 +47,12 @@ EasyTierLister تطبيق لقوائم التصنيف: الأغاني والأف
 | --- | --- |
 | <img src="../../docs/screenshots/board.png" alt="اللوحة"><br><sub>اللوحة</sub> | <img src="../../docs/screenshots/light.png" alt="السمة الفاتحة"><br><sub>السمة الفاتحة</sub> |
 | <img src="../../docs/screenshots/eda.png" alt="سمة EDA"><br><sub>سمة EDA</sub> | <img src="../../docs/screenshots/card.png" alt="البطاقة"><br><sub>البطاقة</sub> |
+| <img src="../../docs/screenshots/newboard.png" alt="لوحة جديدة"><br><sub>لوحة جديدة</sub> | <img src="../../docs/screenshots/design.png" alt="تصميم اللوحة"><br><sub>تصميم اللوحة</sub> |
+| <img src="../../docs/screenshots/picture.png" alt="صورة اللوحة"><br><sub>صورة اللوحة</sub> | <img src="../../docs/screenshots/stats.png" alt="إحصاءات اللوحة"><br><sub>إحصاءات اللوحة</sub> |
 | <img src="../../docs/screenshots/crop.png" alt="قص الصورة"><br><sub>قص الصورة</sub> | <img src="../../docs/screenshots/links.png" alt="بطاقة من رابط"><br><sub>بطاقة من رابط</sub> |
 | <img src="../../docs/screenshots/battle.png" alt="المواجهة: التصنيف"><br><sub>المواجهة: التصنيف</sub> | <img src="../../docs/screenshots/king.png" alt="ملك التل"><br><sub>ملك التل</sub> |
 | <img src="../../docs/screenshots/segment.png" alt="التقييم بالمقاطع"><br><sub>التقييم بالمقاطع</sub> | <img src="../../docs/screenshots/durak.png" alt="دوراك"><br><sub>دوراك</sub> |
-| <img src="../../docs/screenshots/search.png" alt="البحث في كل اللوحات"><br><sub>البحث في كل اللوحات</sub> | <img src="../../docs/screenshots/design.png" alt="تصميم اللوحة"><br><sub>تصميم اللوحة</sub> |
+| <img src="../../docs/screenshots/search.png" alt="البحث في كل اللوحات"><br><sub>البحث في كل اللوحات</sub> | <img src="../../docs/screenshots/backups.png" alt="النسخ الاحتياطية"><br><sub>النسخ الاحتياطية</sub> |
 | <img src="../../docs/screenshots/settings.png" alt="الإعدادات"><br><sub>الإعدادات</sub> | <img src="../../docs/screenshots/rtl.png" alt="العبرية من اليمين إلى اليسار"><br><sub>العبرية من اليمين إلى اليسار</sub> |
 
 <div dir="rtl">

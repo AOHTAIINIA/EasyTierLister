@@ -28,6 +28,11 @@ EasyTierLister şarkılar, filmler, oyunlar ve her şey için bir seviye listesi
 - Kart resmi kartların biçimine göre kırpılabilir. Her pano kart biçimini seçer: kare, yuvarlatılmış, daire, poster veya geniş.
 - Bilgisayarda yüklü herhangi bir yazı tipi, tüm panolar için ortak ya da her pano için ayrı. Koyu, açık ve EDA temaları.
 - Bölümlere göre puanlama: bir şarkıyı dinleyip bölüm bölüm puanlarsınız, ortalama onu bir seviyeye koyar.
+- “Yeni pano” ve “Pano tasarımı” pencereleri sonucu anında gösterir: kart biçimi, seviye genişliği, etiketler, arka plan, kapak ve sıra numaraları.
+- Pano istatistikleri, ada, yıla veya puana göre sıralama, rastgele kart ve aynı kartları bulma.
+- Pano tek bir görsel olarak: arka planı ve boyutu seçin, kaydedin ya da doğrudan sohbete kopyalayın.
+- Günde bir kez ve veriler değiştirilmeden önce yedek alınır. İstediğinizi geri yükleyebilirsiniz.
+- Tuşlar: `1`-`9` imlecin altındaki kartı seviyeye gönderir, oklar kartlar arasında gezer, `F` yalnızca panoyu bırakır, `?` geri kalanını gösterir.
 - Panoları birleştirme, PNG ve JSON dışa aktarma, Google Drive, Dropbox, Yandex Disk veya herhangi bir klasörle eşitleme; her pano için ayrı eşitleme ayarı.
 
 **Gizlilik.** Reklam ve istatistik yok. Seviye listeleri cihazınızda ve giriş yaptıysanız Google Drive’ınızdaki `EasyTierLister` klasöründe durur; uygulama yalnızca kendi oluşturduğu dosyaları görür. Dropbox veya Yandex Disk’te yalnızca buluttaki uygulama klasöründe dururlar. Ayarlar → “Tüm verileri sil” her şeyi siler. Arkadaşla Durak oynarken hamleler ve deste yalnızca oda açıkken bot sunucusundan geçer. Telegram’da bağlantı bilgilerini bot sunucusu alır ve siteye yalnızca bağlantıyı gönderir. Tam politika uygulamada: Ayarlar → Gizlilik.
@@ -38,10 +43,12 @@ EasyTierLister şarkılar, filmler, oyunlar ve her şey için bir seviye listesi
 | --- | --- |
 | <img src="../../docs/screenshots/board.png" alt="Pano"><br><sub>Pano</sub> | <img src="../../docs/screenshots/light.png" alt="Açık tema"><br><sub>Açık tema</sub> |
 | <img src="../../docs/screenshots/eda.png" alt="EDA teması"><br><sub>EDA teması</sub> | <img src="../../docs/screenshots/card.png" alt="Kart"><br><sub>Kart</sub> |
+| <img src="../../docs/screenshots/newboard.png" alt="Yeni pano"><br><sub>Yeni pano</sub> | <img src="../../docs/screenshots/design.png" alt="Pano tasarımı"><br><sub>Pano tasarımı</sub> |
+| <img src="../../docs/screenshots/picture.png" alt="Pano görseli"><br><sub>Pano görseli</sub> | <img src="../../docs/screenshots/stats.png" alt="Pano istatistikleri"><br><sub>Pano istatistikleri</sub> |
 | <img src="../../docs/screenshots/crop.png" alt="Resim kırpma"><br><sub>Resim kırpma</sub> | <img src="../../docs/screenshots/links.png" alt="Bağlantıdan kart"><br><sub>Bağlantıdan kart</sub> |
 | <img src="../../docs/screenshots/battle.png" alt="Düello: sıralama"><br><sub>Düello: sıralama</sub> | <img src="../../docs/screenshots/king.png" alt="Tepenin kralı"><br><sub>Tepenin kralı</sub> |
 | <img src="../../docs/screenshots/segment.png" alt="Bölümlere göre puanlama"><br><sub>Bölümlere göre puanlama</sub> | <img src="../../docs/screenshots/durak.png" alt="Durak"><br><sub>Durak</sub> |
-| <img src="../../docs/screenshots/search.png" alt="Tüm panolarda arama"><br><sub>Tüm panolarda arama</sub> | <img src="../../docs/screenshots/design.png" alt="Pano tasarımı"><br><sub>Pano tasarımı</sub> |
+| <img src="../../docs/screenshots/search.png" alt="Tüm panolarda arama"><br><sub>Tüm panolarda arama</sub> | <img src="../../docs/screenshots/backups.png" alt="Yedekler"><br><sub>Yedekler</sub> |
 | <img src="../../docs/screenshots/settings.png" alt="Ayarlar"><br><sub>Ayarlar</sub> | <img src="../../docs/screenshots/rtl.png" alt="İbranice, sağdan sola"><br><sub>İbranice, sağdan sola</sub> |
 
 ## Kod imzalama ve güvenlik
