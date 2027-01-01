@@ -660,7 +660,7 @@ const Battle = (() => {
       const tags = it.tags.map(t => Store.tag(t)).filter(Boolean);
       const li = it.links[0] ? U.linkInfo(it.links[0].url) : null;
       return h('button', { class: 'fighter ' + cls, onClick: () => vote(cls === 'left' ? 1 : 0) },
-        h('div', { class: 'f-img' + (img ? '' : ' empty'), style: img ? null : { '--hue': U.hashHue(it.title || it.id) } }, img || h('span', null, name(it))),
+        h('div', { class: 'f-img' + (img ? '' : ' empty'), style: img ? null : Object.assign({ '--hue': U.hashHue(it.title || it.id) }, U.phVars(it.title)) }, img || h('span', null, name(it))),
         crown ? h('div', { class: 'king-badge' }, ic(G.starFill), h('span', null, 'King of the hill'), crown > 1 ? ' · ' + crown : null) : null,
         h('div', { class: 'f-info' },
           h('div', { class: 'f-title' }, name(it)),

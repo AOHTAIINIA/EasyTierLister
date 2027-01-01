@@ -52,6 +52,11 @@
 :root[data-theme="crt"] .tier { background: rgba(21, 26, 23, .9); }
 :root[data-theme="crt"] .modal { box-shadow: 0 0 0 1px var(--line-2); }
 :root[data-theme="crt"] .overlay { background: rgba(6, 8, 7, .72); backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+:root[data-theme="crt"] .overlay[data-blur="1"] { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+:root[data-theme="crt"] .overlay[data-blur="2"] { -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); background: rgba(6, 8, 7, .78); }
+:root[data-theme="crt"][data-gpu="off"] .overlay[data-blur="1"] { background: rgba(6, 8, 7, .88); }
+:root[data-theme="crt"][data-gpu="off"] .overlay[data-blur="2"] { background: rgba(6, 8, 7, .97); }
 :root[data-theme="crt"] .menu, :root[data-theme="crt"] .toast, :root[data-theme="crt"] .sel-bar { box-shadow: 0 0 0 1px var(--line-2); }
 
 :root[data-theme="crt"] :is(#update-banner, .btn, .input, .select, .segment, .segment button, .tier, .tier-label, .tier-items, .modal, .menu, .menu-item, .toast, .chip-btn, .set-card, .seg-main, .seg-side, .seg-dock, .seg-cell, .seg-graph, .seg-score, .seg-res-card, .seg-rate, .kbd, #pool-wrap, #toolbar, .cover-card, .seg-li, .seg-nudges, .shape-opt, .ls-opt, .bp, .png-view, .st-tile, .tw-group, .gr-card, .bk-list) { border-radius: 3px; }

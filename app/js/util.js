@@ -149,7 +149,7 @@ const U = (() => {
     return d;
   }
 
-  const GL = { music: '', video: '', film: '', game: '', book: '', globe: '', people: '', link: '' };
+  const GL = { music: '', video: '', film: '', game: '', book: '', globe: '', people: '', link: '', photo: '' };
 
   const SERVICES = [
     [/^music\.youtube\.com$/, 'YouTube Music', GL.music, 'youtube-music'],
@@ -160,16 +160,50 @@ const U = (() => {
     [/(^|\.)soundcloud\.com$/, 'SoundCloud', GL.music, 'soundcloud'],
     [/(^|\.)deezer\.(com|page\.link)$/, 'Deezer', GL.music, 'deezer'],
     [/(^|\.)bandcamp\.com$/, 'Bandcamp', GL.music],
+    [/(^|\.)tidal\.com$/, 'TIDAL', GL.music],
+    [/^music\.amazon\.[a-z.]+$/, 'Amazon Music', GL.music],
+    [/(^|\.)qobuz\.com$/, 'Qobuz', GL.music],
+    [/(^|\.)zvuk\.com$/, 'Zvuk', GL.music],
+    [/(^|\.)mixcloud\.com$/, 'Mixcloud', GL.music],
+    [/(^|\.)audiomack\.com$/, 'Audiomack', GL.music],
     [/(^|\.)vk\.(com|ru)$/, 'VK', GL.people],
+    [/^hd\.kinopoisk\.ru$/, 'Kinopoisk', GL.film, '', 'watch'],
     [/(^|\.)kinopoisk\.ru$/, 'Kinopoisk', GL.film],
+    [/(^|\.)netflix\.com$/, 'Netflix', GL.film, '', 'watch'],
+    [/(^|\.)primevideo\.com$/, 'Prime Video', GL.film, '', 'watch'],
+    [/(^|\.)disneyplus\.com$/, 'Disney+', GL.film, '', 'watch'],
+    [/(^|\.)crunchyroll\.com$/, 'Crunchyroll', GL.film, '', 'watch'],
+    [/(^|\.)ivi\.(ru|tv)$/, 'ivi', GL.film, '', 'watch'],
+    [/(^|\.)okko\.tv$/, 'Okko', GL.film, '', 'watch'],
     [/(^|\.)imdb\.com$/, 'IMDb', GL.film],
     [/(^|\.)letterboxd\.com$/, 'Letterboxd', GL.film],
     [/(^|\.)themoviedb\.org$/, 'TMDB', GL.film],
     [/(^|\.)(shikimori\.(one|me|io)|myanimelist\.net|anilist\.co)$/, 'Anime', GL.film],
     [/(^|\.)(steampowered|steamcommunity)\.com$/, 'Steam', GL.game, 'steam'],
+    [/(^|\.)epicgames\.com$/, 'Epic Games', GL.game],
+    [/(^|\.)gog\.com$/, 'GOG', GL.game],
+    [/(^|\.)itch\.io$/, 'itch.io', GL.game],
+    [/(^|\.)playstation\.com$/, 'PlayStation', GL.game],
+    [/(^|\.)xbox\.com$/, 'Xbox', GL.game],
+    [/(^|\.)nintendo\.(com|co\.jp)$/, 'Nintendo', GL.game],
+    [/(^|\.)roblox\.com$/, 'Roblox', GL.game],
     [/(^|\.)twitch\.tv$/, 'Twitch', GL.video],
+    [/(^|\.)tiktok\.com$/, 'TikTok', GL.video],
+    [/(^|\.)rutube\.ru$/, 'Rutube', GL.video],
+    [/(^|\.)dailymotion\.com$|^dai\.ly$/, 'Dailymotion', GL.video],
+    [/(^|\.)bilibili\.(com|tv)$|^b23\.tv$/, 'Bilibili', GL.video],
+    [/(^|\.)nicovideo\.jp$/, 'Niconico', GL.video],
+    [/(^|\.)kick\.com$/, 'Kick', GL.video],
     [/(^|\.)vimeo\.com$/, 'Vimeo', GL.video, 'vimeo'],
-    [/(^|\.)pinterest\.[a-z.]+$|^pin\.it$/, 'Pinterest', GL.globe, 'pinterest'],
+    [/(^|\.)pinterest\.[a-z.]+$|^pin\.it$/, 'Pinterest', GL.globe, 'pinterest', 'photo'],
+    [/(^|\.)instagram\.com$/, 'Instagram', GL.photo, '', 'photo'],
+    [/(^|\.)pixiv\.net$/, 'Pixiv', GL.photo, '', 'photo'],
+    [/(^|\.)deviantart\.com$/, 'DeviantArt', GL.photo, '', 'photo'],
+    [/(^|\.)artstation\.com$/, 'ArtStation', GL.photo, '', 'photo'],
+    [/(^|\.)behance\.net$/, 'Behance', GL.photo, '', 'photo'],
+    [/(^|\.)flickr\.com$|^flic\.kr$/, 'Flickr', GL.photo, '', 'photo'],
+    [/(^|\.)unsplash\.com$/, 'Unsplash', GL.photo, '', 'photo'],
+    [/(^|\.)imgur\.com$/, 'Imgur', GL.photo, '', 'photo'],
     [/(^|\.)wikipedia\.org$/, 'Wikipedia', GL.globe],
     [/(^|\.)(goodreads\.com|livelib\.ru)$/, 'Books', GL.book],
   ];
@@ -179,6 +213,21 @@ const U = (() => {
     try { host = new URL(url).hostname.replace(/^www\./, ''); } catch (e) {  }
     const s = SERVICES.find(([re]) => re.test(host));
     return { host, service: s ? s[1] : (host || 'link'), icon: s ? s[2] : GL.link, id: (s && s[3]) || 'web' };
+  }
+
+  function linkAction(url) {
+    let u = null;
+    try { u = new URL(url); } catch (e) { return ''; }
+    const path = u.pathname, host = u.hostname.replace(/^www\./, ''), s = SERVICES.find(([re]) => re.test(host));
+
+    if (/\.(jpe?g|png|webp|gif|avif|bmp)$/i.test(path)) return 'photo';
+    if (/\.(mp3|ogg|oga|flac|wav|m4a)$/i.test(path)) return 'listen';
+    if (/\.(mp4|webm|mov|mkv)$/i.test(path)) return 'watch';
+    if (!s) return '';
+
+    if (s[1] === 'VK') return /^\/(audio|music|podcast)/.test(path) ? 'listen' : /^\/(video|clip)/.test(path) ? 'watch' : /^\/(photo|album)/.test(path) ? 'photo' : '';
+    if (s[1] === 'Instagram' && /^\/(reels?|tv)\//.test(path)) return 'watch';
+    return s[4] || (s[2] === GL.music ? 'listen' : s[2] === GL.video ? 'watch' : '');
   }
 
   const linkServices = () => SERVICES.filter(s => s[3]).map(s => ({ id: s[3], name: s[1] }));
@@ -232,9 +281,37 @@ const U = (() => {
     return prev[b.length];
   }
 
-  async function download(name, blob) {
+  const ANDROID_MAX = 3 * 1024 * 1024 - 1;
 
-    if (document.documentElement.classList.contains('in-telegram') && navigator.canShare) {
+  async function shrinkPicture(blob, max) {
+    const img = await createImageBitmap(blob);
+    try {
+      for (const [k, q] of [[1, 0.92], [1, 0.8], [0.75, 0.85], [0.6, 0.8], [0.45, 0.8]]) {
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.width * k));
+        c.height = Math.max(1, Math.round(img.height * k));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        const out = await canvasBlob(c, 'image/jpeg', q);
+        if (out && out.size <= max) return out;
+      }
+    } finally { img.close(); }
+    return null;
+  }
+
+  async function download(name, blob) {
+    const tg = document.documentElement.classList.contains('in-telegram') ? String(window.Telegram.WebApp.platform || '') : '', android = tg.startsWith('android');
+
+    if (tg && navigator.canShare) {
+      if (android && blob.size > ANDROID_MAX) {
+        const small = /^image\//.test(blob.type) ? await shrinkPicture(blob, ANDROID_MAX).catch(() => null) : null;
+        if (!small) {
+          UI.toast(/^image\//.test(blob.type) ? 'Telegram did not let the file be saved. Update Telegram or reopen the Mini App'
+            : 'The file is over 3 MB: Telegram on Android cannot pass files that big. Export the boards one by one, or sign in with Google and they will appear on your computer too', { type: 'error', timeout: 12000 });
+          return;
+        }
+        blob = small;
+        name = name.replace(/\.\w+$/, '') + '.jpg';
+      }
 
       const variants = [new File([blob], name, { type: blob.type || 'application/octet-stream' })];
       if (/json/.test(blob.type)) variants.push(new File([blob], name.replace(/\.json$/i, '') + '.txt', { type: 'text/plain' }));
@@ -248,6 +325,9 @@ const U = (() => {
         }
       }
     }
+
+    if (android) { UI.toast('Telegram did not let the file be saved. Update Telegram or reopen the Mini App', { type: 'error', timeout: 8000 }); return; }
+    if (tg === 'tdesktop') { UI.toast('Telegram on a computer does not save files from Mini Apps. Do it on your phone or in the EasyTierLister program', { type: 'error', timeout: 10000 }); return; }
 
     if (typeof Sync !== 'undefined' && Sync.Native.available) {
       try {
@@ -286,6 +366,9 @@ const U = (() => {
 
   async function dataURLToBlob(d) { return (await fetch(d)).blob(); }
 
+  const longWord = s => Math.max(1, ...String(s || '').split(/[\s\/\-]+/).filter(w => !/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(w)).map(w => [...w].length));
+
+  const phVars = s => ({ '--lw': longWord(s), '--sq': Math.sqrt(Math.max(1, [...String(s || '')].reduce((n, c) => n + (/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(c) ? 1.8 : 1), 0))).toFixed(2) });
   const canvasBlob = (c, type, quality) => new Promise(res => {
     let on = true;
     const beat = () => { if (on) requestAnimationFrame(beat); };
@@ -432,7 +515,7 @@ const U = (() => {
   const isTyping = el =>!!(el && el.closest && el.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'));
 
   return {
-    h, append, raw, setTip, tagText, uid, safeUrl, validImgId, shuffle, pickRandom, motion, isActivation, logoMark, norm, clamp, inTurn, mapLimit, retry, debounce, linkInfo, linkServices, youtubeId, isUrl, isImageUrl, titleFromUrl,
+    h, append, raw, setTip, tagText, uid, safeUrl, validImgId, shuffle, pickRandom, motion, isActivation, logoMark, norm, clamp, inTurn, mapLimit, retry, debounce, longWord, phVars, linkInfo, linkAction, linkServices, youtubeId, isUrl, isImageUrl, titleFromUrl,
     parseDate, validDate, fmtDate, dateYear, roman,
     levenshtein, download, fileName, pickFiles, blobToDataURL, dataURLToBlob, canvasBlob, fmtBytes, fmtTime, plural, hashHue,
     HEX, hexToRgb, rgba, rgbToHex, mix, frame, luminance, inkFor, legible, copyText, isTyping, G, ic, isRtl, arrow, BOARD_ICONS, boardIcon, boardIconKey,

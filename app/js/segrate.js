@@ -183,11 +183,13 @@ const Seg = (() => {
   const trackLink = it => (it.links || []).find(l => spotifyId(l.url)) || (it.links || [])[0] || null;
   const winMedia = () => Sync.Native.platform === 'windows';
   const playPause = () => Sync.Native.call('mediaPlayPause').catch(() => {});
+
   async function openTrack(url) {
     const id = spotifyId(url);
 
-    if (id && winMedia()) { try { if (await Sync.Native.call('openSpotify', { uri: 'spotify:track:' + id })) return; } catch (e) {  } }
+    if (id && winMedia()) { try { if (await Sync.Native.call('openSpotify', { uri: 'spotify:track:' + id })) return true; } catch (e) {  } }
     Sync.openExternal(url);
+    return false;
   }
 
   const colorOf = (b, v) => { const i = b ? tierIndex(b, v) : -1; return i >= 0 ? b.tiers[i].color : valueColor(v / 100); };
@@ -1116,6 +1118,6 @@ const Seg = (() => {
     };
   }
 
-  return { mount, strip, summary, valueColor, parseDur, fmt, paintBlend, nearestTier };
+  return { mount, strip, summary, valueColor, parseDur, fmt, paintBlend, nearestTier, spotifyId, winMedia, playPause, openTrack };
 })();
 

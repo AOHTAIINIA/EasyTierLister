@@ -122,7 +122,8 @@ const UI = (() => {
 
   let press = 0, byTouch = false, menuPress = 0;
   document.addEventListener('pointerdown', e => { press++; byTouch = e.pointerType !== 'mouse'; }, true);
-  const echo = e => byTouch && menuPress === press && e.detail > 0;
+  const isEcho = (e, at) => byTouch && at === press && e.detail > 0;
+  const echo = e => isEcho(e, menuPress);
   function menu(anchor, items, place) {
     if (openMenu && menuAnchor === anchor) { closeMenu(); return null; }
     if (anchor === closedAnchor && Date.now() - closedAt < 500) { closedAnchor = null; return null; }
@@ -317,6 +318,6 @@ const UI = (() => {
     if (t) { e.preventDefault(); e.stopImmediatePropagation(); t.close(); }
   });
 
-  return { modal, top, closeAll, confirm, choose, prompt, menu, closeMenu, popover, closePopover, justShut, toast, undo, progress, gesture, seg, toggle, range, select, color, check, tierPill, placeBadge, cardTile, showTip, hideTip, isMenuOpen: () => !!(openMenu || pop) };
+  return { pressId: () => press, isEcho, modal, top, closeAll, confirm, choose, prompt, menu, closeMenu, popover, closePopover, justShut, toast, undo, progress, gesture, seg, toggle, range, select, color, check, tierPill, placeBadge, cardTile, showTip, hideTip, isMenuOpen: () => !!(openMenu || pop) };
 })();
 

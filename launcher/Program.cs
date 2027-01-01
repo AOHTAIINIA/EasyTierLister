@@ -1220,44 +1220,81 @@ namespace TierListApp
                     if (ct.IndexOf("html", StringComparison.OrdinalIgnoreCase) < 0) { r["status"] = 415; return r; }
                     Encoding enc = Encoding.UTF8;
                     Match cs = Regex.Match(ct, "charset=([\\w-]+)", RegexOptions.IgnoreCase);
-                    if (cs.Success) { try { enc = Encoding.GetEncoding(cs.Groups[1].Value); } catch (Exception) { } }
                     using (Stream st = resp.GetResponseStream())
                     using (MemoryStream ms = new MemoryStream())
                     {
                         byte[] buf = new byte[16384];
                         int n;
                         while (ms.Length < 1500000 && (n = await st.ReadAsync(buf, 0, buf.Length)) > 0) ms.Write(buf, 0, n);
-                        html = enc.GetString(ms.ToArray());
+                        byte[] body = ms.ToArray();
+
+                        if (!cs.Success) cs = Regex.Match(Encoding.ASCII.GetString(body, 0, Math.Min(body.Length, 4096)), "<meta[^>]{0,200}charset=[\"']?([\\w-]{2,20})", RegexOptions.IgnoreCase);
+                        if (cs.Success) { try { enc = Encoding.GetEncoding(cs.Groups[1].Value); } catch (Exception) { } }
+                        html = enc.GetString(body);
                     }
                 }
             }
             if (html == null) { r["status"] = 310; return r; }
             r["status"] = 200;
             r["url"] = u.AbsoluteUri;
-            Match t = Regex.Match(html, "<title[^>]*>([^<]{0,400})", RegexOptions.IgnoreCase);
-            r["title"] = t.Success ? WebUtility.HtmlDecode(t.Groups[1].Value).Trim() : "";
-            Dictionary<string, object> meta = new Dictionary<string, object>();
-            foreach (Match m in Regex.Matches(html, "<meta\\b[^>]*>", RegexOptions.IgnoreCase))
+            PageFields(html, r);
+            return r;
+        }
+
+        private static readonly Regex LdJson = new Regex("\\btype\\s*=\\s*[\"']?application/ld\\+json", RegexOptions.IgnoreCase);
+
+        private static bool NextTag(string html, string name, ref int pos, out string tag)
+        {
+            tag = null;
+            while (true)
             {
-                if (meta.Count >= 60) break;
-                string key = Attr(m.Value, "property");
-                if (key == "") key = Attr(m.Value, "name");
-                if (key == "") key = Attr(m.Value, "itemprop");
+                int i = html.IndexOf("<" + name, pos, StringComparison.OrdinalIgnoreCase);
+                if (i < 0) return false;
+                int after = i + name.Length + 1;
+                if (after < html.Length && (char.IsLetterOrDigit(html[after]) || html[after] == '_')) { pos = after; continue; }
+                int end = html.IndexOf('>', after);
+                if (end < 0) return false;
+                tag = html.Substring(i, end - i + 1);
+                pos = end + 1;
+                return true;
+            }
+        }
+
+        private static void PageFields(string html, Dictionary<string, object> r)
+        {
+            string tag, title = "";
+            int pos = 0;
+            if (NextTag(html, "title", ref pos, out tag))
+            {
+                int len = Math.Min(400, html.Length - pos), lt = html.IndexOf('<', pos, len);
+                title = html.Substring(pos, lt >= 0 ? lt - pos : len);
+            }
+            r["title"] = WebUtility.HtmlDecode(title).Trim();
+            Dictionary<string, object> meta = new Dictionary<string, object>();
+            pos = 0;
+            for (int k = 0; k < 500 && meta.Count < 60 && NextTag(html, "meta", ref pos, out tag); k++)
+            {
+                string key = Attr(tag, "property");
+                if (key == "") key = Attr(tag, "name");
+                if (key == "") key = Attr(tag, "itemprop");
                 key = key.ToLowerInvariant();
                 if (!UsefulMeta.IsMatch(key) || meta.ContainsKey(key)) continue;
-                string content = Attr(m.Value, "content");
+                string content = Attr(tag, "content");
                 if (content != "") meta[key] = content.Length > 2000 ? content.Substring(0, 2000) : content;
             }
             r["meta"] = meta;
             List<object> ld = new List<object>();
-            foreach (Match m in Regex.Matches(html, "<script[^>]*type=[\"']application/ld\\+json[\"'][^>]*>([\\s\\S]*?)</script>", RegexOptions.IgnoreCase))
+            pos = 0;
+            while (ld.Count < 3 && NextTag(html, "script", ref pos, out tag))
             {
-                if (ld.Count >= 3) break;
-                string v = m.Groups[1].Value.Trim();
+                if (!LdJson.IsMatch(tag)) continue;
+                int close = html.IndexOf("</script", pos, StringComparison.OrdinalIgnoreCase);
+                if (close < 0) break;
+                string v = html.Substring(pos, close - pos).Trim();
+                pos = close;
                 if (v.Length > 0 && v.Length <= 60000) ld.Add(v);
             }
             r["jsonld"] = ld;
-            return r;
         }
 
         private static string Attr(string tag, string name)
