@@ -152,29 +152,111 @@ const Tools = (() => {
     return pad ? 'Digit' + pad[1] : e.code || '';
   }
 
-  function rate(found) {
-    const boardId = Store.board().id, B = () => Store.board(boardId), only = found && new Set(found);
-    const unsorted = () => B().pool.filter(id => B().items[id] && (!only || only.has(id)));
-    let queue = unsorted(), at = 0, sig = '';
+  function showPic(it) {
+    const img = Img.forItem(it, { class: 'big-pic' });
+    if (!img) return;
+    const m = UI.modal({ title: h('span', { own: nameOf(it) }), cls: 'pic-modal', body: [img], onClose: () => removeEventListener('resize', fit) });
+
+    function fit() {
+      const w = img.naturalWidth, hgt = img.naturalHeight, pad = (el, ...k) => k.reduce((n, x) => n + (parseFloat(getComputedStyle(el)['padding' + x]) || 0), 0);
+      if (!w || !hgt) return;
+      const wide = innerWidth - pad(m.overlay, 'Left', 'Right') - pad(m.body, 'Left', 'Right') - 4;
+      const high = innerHeight - m.box.querySelector('.modal-head').offsetHeight - [m.overlay, m.box, m.body].reduce((n, x) => n + pad(x, 'Top', 'Bottom'), 0) - 4;
+      img.style.width = Math.round(w * Math.min(wide / w, Math.min(high, 720) / hgt)) + 'px';
+    }
+    addEventListener('resize', fit);
+    img.addEventListener('load', fit);
+    fit();
+    m.body.addEventListener('click', () => m.close());
+    m.onKey = e => { if (e.repeat || (e.key !== ' ' && e.key !== 'Enter') || U.isActivation(e)) return false; m.close(); return true; };
+  }
+
+  const ACTS = { listen: ['Listen', G.play], watch: ['Watch', G.play], photo: ['Photo', G.pic] };
+
+  function rate(found, again) {
+    const boardId = Store.board().id, B = () => Store.board(boardId), only = found && new Set(found), conf = () => Store.get().settings;
+    const unsorted = () => (again ? [] : B().pool.filter(id => B().items[id] && (!only || only.has(id))));
+    const placeOf = id => (Store.locate(B(), id) || {}).zone, was = new Map((again || []).map(id => [id, placeOf(id)]));
+    const order = ids => (again || conf().rateMix === true ? U.shuffle(ids.slice()) : ids);
+    let base = again ? again.filter(id => B().items[id]) : unsorted();
+    let queue = order(base), at = 0, sig = '';
     if (!queue.length) { UI.toast(only && B().pool.some(id => B().items[id]) ? 'Nothing found' : 'There are no unsorted cards'); return; }
-    const start = Store.level(), steps = [];
-    const hidden = () => Object.assign({}, Store.get().settings.rateHide);
+    const start = Store.level(), steps = [], rated = new Set();
+    const hidden = () => Object.assign({}, conf().rateHide);
+    const blur = () => ([1, 2].includes(conf().rateBlur) ? conf().rateBlur : 0);
+
+    const masked = () => !!again && !Store.isBlind(B()), paintBlur = () => { m.overlay.dataset.blur = String(masked() ? 2 : blur()); };
+    let playing = null, opening = null;
     let labels = [], asking = -1;
     const fill = h('div'), count = h('span', { class: 'muted small rate-count' }), stage = h('div', { class: 'rate-stage' });
-    const back = h('button', { class: 'btn nav-btn', title: 'Previous card (←)', onClick: () => go(-1) }, ic(G.back), h('span', { class: 'lbl' }, ' Prev'));
+    const back = h('button', { class: 'btn nav-btn', title: 'Previous card (←)', onClick: e => step(e, -1) }, ic(G.back), h('span', { class: 'lbl' }, ' Prev'));
     const open = h('button', { class: 'btn ghost', onClick: () => { const id = queue[at]; m.close(); App.openItem(id); } }, 'Open card');
-    const skip = h('button', { class: 'btn', title: 'Next card (→)', onClick: () => go(1) }, h('span', null, 'Skip'), ' ', ic(G.fwd));
+    const skip = h('button', { class: 'btn', title: 'Next card (→)', onClick: e => step(e, 1) }, h('span', null, 'Skip'), ' ', ic(G.fwd));
     const setup = h('button', { class: 'icon-btn sm', title: 'Set up', onClick: e => options(e.currentTarget) }, ic(G.settings));
 
     function options(anchor) {
       const box = (k, label) => UI.check(label, !hidden()[k], on => Store.setSetting('rateHide', Object.assign(hidden(), { [k]: !on })));
-      const own = tierKeys() !== KEYS;
+
+      const own = tierKeys() !== KEYS, blurless = masked() || matchMedia('(max-width: 600px)').matches;
       UI.menu(anchor, [
         { header: 'What cards show' },
-        { el: h('div', { class: 'show-list' }, box('image', 'Cover'), box('tags', 'Tags'), box('date', 'Date')) },
+        { el: h('div', { class: 'show-list' }, box('image', 'Cover'), box('tags', 'Tags'), box('date', 'Date'), box('color', 'Color')) },
+        again ? null : 'sep',
+        again ? null : { el: h('div', { class: 'show-list' }, UI.check('Random order', conf().rateMix === true, on => { Store.setSetting('rateMix', on); remix(); })) },
+        blurless ? null : 'sep',
+        blurless ? null : { el: h('div', { class: 'show-list fields-modes' }, h('div', { class: 'show-row' }, h('span', { class: 'show-label' }, 'Board blur'),
+          UI.seg([[0, 'No'], [1, 'Slight'], [2, 'Strong']], blur(), v => Store.setSetting('rateBlur', v)))) },
         own ? 'sep' : null,
         own ? { icon: G.keyboard, label: 'Restore the standard keys', onClick: () => Store.setSetting('rateKeys', null) } : null,
       ], { align: 'right' });
+    }
+
+    function remix() {
+      const rest = new Set(queue.slice(at + 1));
+      queue = queue.slice(0, at + 1).concat(order(base.filter(id => rest.has(id))));
+    }
+
+    function linksOf(it) {
+      if (!it || App.hidden(B(), 'links')) return [];
+      return it.links.map(l => U.safeUrl(l.url)).filter(Boolean).slice(0, 3).map(url => {
+        const act = U.linkAction(url);
+        return { url, act, info: U.linkInfo(url), app: Seg.winMedia() && !!Seg.spotifyId(url), pic: act === 'photo' && !!(it.image || it.imageUrl) };
+      });
+    }
+
+    const mainLink = list => list.find(l => l.app) || list.find(l => l.act) || list[0] || null;
+    let opened = '', openedAt = 0;
+    function follow(l) {
+      if (!l) return;
+      const id = queue[at];
+      if (l.pic) { showPic(B().items[id]); return; }
+      if (!l.app) {
+        if (opened === l.url && Date.now() - openedAt < 1200) return;
+        opened = l.url;
+        openedAt = Date.now();
+        Sync.openExternal(l.url);
+        return;
+      }
+
+      if (playing === id) { Seg.playPause(); return; }
+      if (opening === id) return;
+      playing = null;
+      opening = id;
+      Seg.openTrack(l.url).then(inApp => { if (opening !== id) return; opening = null; if (inApp) playing = id; }, () => { opening = null; });
+    }
+    function linkButtons(it) {
+      const list = linksOf(it), main = mainLink(list);
+
+      const page = (l, tip, ...kids) => h('a', Object.assign({ class: 'link-btn', href: l.url, target: '_blank', rel: 'noopener noreferrer',
+        onClick: e => { if (e.detail) e.currentTarget.blur(); if (Sync.Tg.available) { e.preventDefault(); Sync.openExternal(l.url); } } }, tip), kids);
+      return list.flatMap(l => {
+        const [word, icon] = ACTS[l.act] || ['Open', G.link], unknown = !l.info.host || l.info.service === l.info.host;
+        const label = unknown && !l.act && list.length === 1 ? [h('span', null, 'Open the link')] : [h('span', { class: 'act' }, h('span', null, word), ' · '), h('span', null, l.info.service)];
+        const tip = { ownTitle: (l === main ? I18n.tr('Space works too') + '\n' : '') + l.url };
+        if (!l.app && !l.pic) return [page(l, tip, ic(icon), ' ', label)];
+        return [h('button', Object.assign({ type: 'button', class: 'link-btn', onClick: e => { if (e.detail) e.currentTarget.blur(); follow(l); } }, tip), ic(icon), ' ', label),
+          page(l, { title: 'Open the link', 'aria-label': 'Open the link' }, ic(G.link))];
+      });
     }
 
     function ask(i) {
@@ -202,24 +284,45 @@ const Tools = (() => {
       count.replaceChildren(asking < 0 ? U.raw(Math.min(at + 1, queue.length) + ' / ' + queue.length) : h('span', null, 'Press a key, Esc to keep the old one'));
     }
 
+    function step(e, d) { if (e.detail) e.currentTarget.blur(); go(d); }
     function go(d) { asking = -1; at = U.clamp(at + d, 0, queue.length); draw(d); }
     function put(zone) {
-      const id = queue[at], loc = Store.locate(B(), id);
-      if (loc && loc.zone !== zone) { Store.moveItem(id, zone, null); steps.push(id); }
+      const id = queue[at], now = placeOf(id);
+      rated.add(id);
+      const moved = !!now && now !== zone;
+      if (moved) Store.moveItem(id, zone, null);
+      steps.push([id, moved]);
       go(1);
     }
 
     function undo() {
-      if (!steps.length || Store.level() <= start || !Store.undo()) return;
-      at = Math.max(0, queue.indexOf(steps.pop()));
+      if (!steps.length) return;
+      const [id, moved] = steps[steps.length - 1];
+      if (moved && (Store.level() <= start || !Store.undo())) return;
+      steps.pop();
+      if (!steps.some(x => x[0] === id)) rated.delete(id);
+      if (!queue.includes(id)) queue.splice(at, 0, id);
+      at = queue.indexOf(id);
       draw(-1);
     }
+
+    function summary(b) {
+      const moved = [...was].filter(([id, zone]) => b.items[id] && placeOf(id) !== zone), secret = Store.isBlind(b);
+      const pill = zone => { const x = b.tiers.find(v => v.id === zone); return x ? UI.tierPill(b, x) : h('span', { class: 'muted small' }, 'Unsorted'); };
+      stage.replaceChildren(h('div', { class: 'empty-state' }, h('div', { class: 'empty-ic' }, ic(G.check)),
+        h('div', { class: 'empty-title' }, moved.length ? I18n.tr('Changed place') + ': ' + moved.length + ' / ' + was.size : 'Nothing changed place'),
+        moved.length && !secret ? h('div', { class: 'rate-moved' }, moved.map(([id, zone]) => h('div', { class: 'rate-moved-row' },
+          h('span', { class: 'rate-moved-name', own: nameOf(b.items[id]) }), pill(zone), U.raw(U.arrow()), pill(placeOf(id))))) : null,
+        h('div', { class: 'king-row' }, secret ? h('button', { class: 'btn', onClick: () => { m.close(); App.toggleBlind(); } }, 'Show the tiers') : null,
+          h('button', { class: 'btn primary', onClick: () => m.close() }, 'Done'))));
+    }
     function finish(b) {
+      if (again) { summary(b); return; }
       const rest = unsorted().length;
       stage.replaceChildren(h('div', { class: 'empty-state' }, h('div', { class: 'empty-ic' }, ic(G.check)),
         h('div', { class: 'empty-title' }, rest ? I18n.tr('Still unsorted') + ': ' + rest : 'All cards are sorted'),
         h('div', { class: 'king-row' },
-          rest ? h('button', { class: 'btn', onClick: () => { queue = unsorted(); at = 0; draw(1); } }, 'Back to the skipped ones') : null,
+          rest ? h('button', { class: 'btn', onClick: () => { base = unsorted(); queue = order(base); at = 0; draw(1); } }, 'Back to the skipped ones') : null,
           Store.isBlind(b) ? h('button', { class: 'btn' + (rest ? '' : ' primary'), onClick: () => { m.close(); App.toggleBlind(); } }, 'Show the tiers') : null,
           rest || Store.isBlind(b) ? null : h('button', { class: 'btn primary', onClick: () => m.close() }, 'Done'))));
     }
@@ -229,7 +332,7 @@ const Tools = (() => {
       at = queue.slice(0, at).filter(live).length;
       queue = queue.filter(live);
       const id = queue[at], it = b.items[id], end = !it;
-      const hide = hidden(), next = JSON.stringify([id, at, queue.length, it && [it.title, it.image, it.imageUrl, it.date, it.tags, it.links[0]], b.tiers.map(x => [x.label, x.color, x.textColor]), b.pool.includes(id), hide]);
+      const hide = hidden(), next = JSON.stringify([id, at, queue.length, it && [it.title, it.image, it.imageUrl, it.date, it.tags, it.links.slice(0, 3)], b.tiers.map(x => [x.label, x.color, x.textColor]), placeOf(id), rated.has(id), hide]);
       if (next === sig && !end) return;
       sig = next;
       asking = -1;
@@ -240,9 +343,9 @@ const Tools = (() => {
       [open, skip].forEach(x => x.classList.toggle('hidden', end));
       if (end) { finish(b); return; }
       const tags = hide.tags || App.hidden(b, 'tags') ? [] : it.tags.map(x => Store.tag(x)).filter(Boolean), date = hide.date || App.hidden(b, 'date') ? '' : Store.dateText(it);
-      const url = !App.hidden(b, 'links') && it.links[0] ? U.safeUrl(it.links[0].url) : '';
-      const keys = App.tierPickButtons(b, id, put, steps.includes(id));
+      const keys = App.tierPickButtons(b, id, put, rated.has(id));
       if (b.pool.includes(id)) keys.pop();
+      if (again && !rated.has(id)) keys.forEach(x => x.classList.remove('on'));
 
       const rows = Math.ceil(b.tiers.length / 9), short = b.tierNames === false || b.tiers.every(x => x.label.length < 4);
       stage.style.setProperty('--more', (rows - 1) * 74 + 'px');
@@ -251,19 +354,20 @@ const Tools = (() => {
       const img = hide.image ? null : Img.forItem(it), focused = [...stage.querySelectorAll('.tp')].findIndex(x => x.matches(':focus-visible'));
       stage.replaceChildren(
 
-        h('div', { class: 'rnd-pic rate-pic' + (img ? '' : ' no-pic'), dataset: { shape: img ? b.cardShape || 'square' : 'wide' } }, img || h('span', { class: 'rnd-ph rnd-title', style: { '--hue': U.hashHue(it.title || it.id) }, own: nameOf(it) })),
+        h('div', { class: 'rnd-pic rate-pic' + (img ? '' : ' no-pic'), dataset: { shape: img ? b.cardShape || 'square' : 'wide' }, title: img ? 'Enlarge' : null, onClick: img ? () => showPic(it) : null }, img || h('span', { class: 'rnd-ph rnd-title' + (hide.color ? ' plain' : ''), style: Object.assign({ '--hue': U.hashHue(it.title || it.id) }, U.phVars(it.title)), own: nameOf(it) })),
         img ? h('div', { class: 'rnd-title', own: nameOf(it) }) : '',
-        h('div', { class: 'rate-meta' }, date ? h('span', { class: 'muted small', textContent: date }) : null,
+        h('div', { class: 'rate-meta' + (linksOf(it).length > 1 ? ' many' : '') }, date ? h('span', { class: 'muted small', textContent: date }) : null,
           tags.map(x => h('span', { class: 'tag', style: { '--c': x.color } }, U.tagText(x.name))),
-          url ? h('a', { class: 'link-btn', href: url, target: '_blank', rel: 'noopener noreferrer' }, ic(G.link), ' ', h('span', null, 'Open the link')) : null),
+          linkButtons(it)),
         h('div', { class: 'rate-keys', style: rows > 1 && short ? { maxWidth: Math.ceil(b.tiers.length / rows) * (b.tierNames === false ? 52 : 62) + 'px' } : null }, keys.map((x, i) => h('div', { class: 'rate-key' }, x, labels[i]))));
       paintKeys();
       if (focused >= 0) (keys[focused] || keys[0]).focus({ preventScroll: true });
       if (d && U.motion() !== 'off') stage.animate([{ opacity: 0, transform: `translateX(${d * 26}px)` }, { opacity: 1, transform: 'none' }], { duration: 170, easing: 'ease-out' });
       if (!hide.image) queue.slice(at + 1, at + 3).forEach(x => Img.forItem(b.items[x]));
     }
-    const off = Store.on(() => { if (Store.get().boards.some(x => x.id === boardId)) { draw(); paintKeys(); } else m.close(); });
-    const m = UI.modal({ title: 'One card at a time', cls: 'rate-modal', onClose: () => off(),
+    const off = Store.on(() => { if (Store.get().boards.some(x => x.id === boardId)) { draw(); paintKeys(); paintBlur(); } else m.close(); });
+    const release = App.calmBoard();
+    const m = UI.modal({ title: 'One card at a time', cls: 'rate-modal', onClose: () => { off(); release(); },
       body: [h('div', { class: 'rate-top' }, h('div', { class: 'bar' }, fill), count, setup), stage],
       footer: [back, open, skip] });
     m.onKey = e => {
@@ -271,11 +375,13 @@ const Tools = (() => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyZ') { undo(); return true; }
       const code = codeOf(e), tier = B().tiers[tierKeys().indexOf(code)];
       if (tier && queue[at]) { put(tier.id); return true; }
+      if (e.code === 'Space' && !U.isActivation(e)) { if (codeOf(e)) follow(mainLink(linksOf(B().items[queue[at]]))); return true; }
 
       if (code === 'Digit0' || e.key === (U.isRtl() ? 'ArrowLeft' : 'ArrowRight')) { go(1); return true; }
       if (/^Arrow(Left|Right)$/.test(e.key) || e.key === 'Backspace') { go(-1); return true; }
       return false;
     };
+    paintBlur();
     draw();
   }
 

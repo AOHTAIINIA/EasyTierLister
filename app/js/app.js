@@ -5,7 +5,7 @@ const App = (() => {
   const { seg: segControl, toggle: toggleSwitch, range } = UI;
   const $ = s => document.querySelector(s);
 
-  const APP_VERSION = '2.88';
+  const APP_VERSION = '2.92';
   const BOT_URL = 'https://t.me/EasyTierLister_bot';
   const RELEASES_URL = Privacy.REPO + '/releases/latest';
 
@@ -69,10 +69,15 @@ const App = (() => {
   }
   const bgLayer = bg => (bg.preset === 'custom' ? customBg(bg.custom) : (BG_PRESETS[bg.preset] || BG_PRESETS.none));
 
-  let holdRender = 0, skipFlip = false;
+  let holdRender = 0, skipFlip = false, calm = 0;
   function holdBoard() {
     holdRender++;
     return () => { holdRender = Math.max(0, holdRender - 1); if (!holdRender && pendingReasons.size) scheduleRender(); };
+  }
+
+  function calmBoard() {
+    calm++;
+    return () => { calm = Math.max(0, calm - 1); };
   }
 
   function scheduleRender(reason) {
@@ -89,7 +94,9 @@ const App = (() => {
 
   function applyTheme() {
     const t = Store.get().settings.theme || 'dark';
-    const resolved = t === 'system' ? (mqDark && !mqDark.matches ? 'light' : 'dark') : t;
+
+    const light = Sync.Tg.available ? Sync.Tg.webApp.colorScheme === 'light' : !!mqDark && !mqDark.matches;
+    const resolved = t === 'system' ? (light ? 'light' : 'dark') : t;
     const root = document.documentElement;
 
     const fx = Store.get().settings.crtFx === 'min' ? 'min' : 'full';
@@ -230,7 +237,7 @@ const App = (() => {
     const boardChanged = !first && lastBoardId !== b.id;
     if (lastBoardId !== b.id) { cardCache.clear(); tierCache.clear(); }
     lastBoardId = b.id;
-    const before = (!first && !boardChanged && !skipFlip && view === 'board' && motion() === 'full' && !reasons.has('init')) ? snapshot() : null;
+    const before = (!first && !boardChanged && !skipFlip && !calm && view === 'board' && motion() === 'full' && !reasons.has('init')) ? snapshot() : null;
     skipFlip = false;
     applyLook($('#main'), b);
     renderSidebar(s);
@@ -736,14 +743,15 @@ const App = (() => {
   const hidden = (b, k) => !!(b && b.hide && b.hide[k] === true);
   const offCard = (b, k) => !!(b && b.hide && b.hide[k]);
   function boardLook(anchor, b) {
+
+    const act = { icon: G.more, label: 'Board actions…', onClick: () => boardMenu(anchor, b) }, touch = touchOnly();
     UI.menu(anchor, [
+      ...(touch ? [act, 'sep'] : []),
       ...(Store.isBlind(b) ? [{ el: h('div', { class: 'show-list' }, UI.check('Compact tiers in blind mode', isLow(), setLow)) }, 'sep'] : []),
       { el: boardFieldsBox(b) },
       'sep',
       { el: boardSyncBox(b) },
-      'sep',
-
-      { icon: G.more, label: 'Board actions…', onClick: () => boardMenu(anchor, b) },
+      ...(touch ? [] : ['sep', act]),
     ], { align: 'right' });
   }
 
@@ -772,6 +780,7 @@ const App = (() => {
       h('div', { class: 'muted small show-hint' }, 'This choice is kept on this device: the phone and the computer can have different settings. It works when sync with Google Drive or a folder is on.'));
   }
   function boardMenu(anchor, b, align = 'right') {
+    const placed = () => b.tiers.flatMap(t => t.items).filter(id => b.items[id] && (!matchSet || matchSet.has(id)));
     const open = b.id === Store.board().id, n = Object.keys(b.items).length;
     UI.menu(anchor, [
       { icon: G.edit, label: 'Rename', onClick: async () => { const v = await UI.prompt('Board name', b.title, { title: 'Board' }); if (v != null && v.trim()) Store.patchBoard(b.id, { title: v.trim() }); } },
@@ -783,6 +792,7 @@ const App = (() => {
       ...(open ? [
         { icon: Store.isBlind(b) ? G.eye : G.eyeOff, label: Store.isBlind(b) ? 'Turn off blind mode' : 'Turn on blind mode', onClick: toggleBlind },
         { icon: G.star, label: 'Rate one by one', disabled: !b.pool.some(id => b.items[id]), onClick: () => Tools.rate(matchSet && [...matchSet]) },
+        { icon: G.restart, label: 'Re-rate everything', disabled: !placed().length, onClick: () => Tools.rate(null, placed()) },
         { icon: G.sort, label: 'Sort all tiers…', disabled: n < 2, onClick: () => sortMenu(anchor, null, align) },
         { icon: G.merge, label: 'Find duplicate cards…', disabled: n < 2, onClick: () => Tools.twins() },
         { icon: G.link, label: 'Fill in cards from their links', disabled: !n, onClick: () => fillFromLinks() },
@@ -927,6 +937,7 @@ const App = (() => {
       open ? { icon: G.bolt, label: 'Battle within tier', disabled: t.items.length < 2, onClick: () => openBattle(t.items.slice(), 'Tier ' + t.label) } : null,
       open && segAvailable() ? { icon: G.play, label: 'Rate the tier by segments', disabled: !t.items.length, onClick: () => openSegments(t.items.slice(), 'Tier ' + t.label) } : null,
       open ? { icon: G.sort, label: 'Sort…', disabled: t.items.length < 2, onClick: () => sortMenu(anchor, t.id) } : null,
+      open ? { icon: G.restart, label: 'Re-rate the tier', disabled: !t.items.length, onClick: () => Tools.rate(null, t.items.slice()) } : null,
       open ? { icon: G.eye, label: Store.isCollapsed(t.id) ? 'Expand tier' : 'Collapse tier', onClick: () => Store.collapseTier(t.id, !Store.isCollapsed(t.id)) } : null,
       { icon: G.download, label: 'Move cards back to unsorted', disabled: !t.items.length, onClick: () => Store.clearTier(t.id) },
       'sep',
@@ -1222,7 +1233,7 @@ const App = (() => {
     const hasImg = !offCard(b, 'image') && !!(it.image || it.imageUrl);
     const el = h('div', {
       class: 'card' + (hasImg ? ' has-img' : ' text-only'), draggable: 'false', tabindex: '0', dataset: { id: it.id },
-      style: hasImg ? null : { '--hue': U.hashHue(it.title || it.id) },
+      style: hasImg ? null : { '--hue': U.hashHue(it.title || it.id), '--lw': U.longWord(it.title) },
     });
     if (hasImg) {
       const img = h('img', { alt: it.title || '', draggable: 'false', loading: 'lazy', decoding: 'async' });
@@ -1849,9 +1860,17 @@ const App = (() => {
 
   const otherBoards = (id, onPick) => Store.boardOrder().filter(b => b.id !== id).map(b => ({ icon: U.boardIcon(b), label: U.raw(b.title || I18n.tr('Untitled')), onClick: () => onPick(b) }));
 
+  let selBarPress = 0;
   function renderSelBar() {
-    if (!selBar) { selBar = h('div', { class: 'sel-bar hidden', role: 'toolbar' }); $('#main').appendChild(selBar); if (barWatch) barWatch.observe(selBar); }
+    if (!selBar) {
+      selBar = h('div', { class: 'sel-bar hidden', role: 'toolbar' });
+
+      selBar.addEventListener('click', e => { if (UI.isEcho(e, selBarPress)) { e.preventDefault(); e.stopPropagation(); } }, true);
+      $('#main').appendChild(selBar);
+      if (barWatch) barWatch.observe(selBar);
+    }
     const n = sel.size;
+    if (n && selBar.classList.contains('hidden')) selBarPress = UI.pressId();
     selBar.classList.toggle('hidden', !n || view !== 'board');
     if (!n) return;
     selBar.innerHTML = '';
@@ -3252,15 +3271,18 @@ const App = (() => {
     const iconOf = k => (k === 'local' || k === 'pick') ? G.folder : k === 'none' ? G.list : G.cloud;
     const m = UI.modal({
       title: first ? 'Where should your tier lists live?' : 'Storage location', wide: true, cls: 'setup-modal',
+
+      onClose: () => { if (first && tg) DB.put('kv', 'storage:chosen', true).catch(() => {}); },
       body: [
-        h('p', { class: 'confirm-text' }, 'Tier lists are always in the app. Below you can choose where to keep a copy: in Google (the same on all devices) or in a folder on disk.'),
+        h('p', { class: 'confirm-text' }, tg ? 'Tier lists are always in the app. Sign in with Google and they will be the same on your phone and computer.'
+          : 'Tier lists are always in the app. Below you can choose where to keep a copy: in Google (the same on all devices) or in a folder on disk.'),
         h('div', { class: 'opt-list' }, opts.map(o => h('button', { class: 'opt-row' + (D.path && o.path && o.path.toLowerCase() === D.path.toLowerCase() ? ' on' : ''), onClick: () => choose(o) },
           ic(iconOf(o.kind), 'tile'),
           h('div', { class: 'opt-text' },
             h('div', { class: 'opt-title' }, o.title),
             o.path ? h('div', { class: 'opt-path' }, o.path) : null,
             h('div', { class: 'opt-hint' }, o.hint)),
-          o.badge ? h('span', { class: 'badge ' + o.badge[1] }, o.badge[0]) : null,
+          o.badge && !(tg && o.kind === 'none') ? h('span', { class: 'badge ' + o.badge[1] }, o.badge[0]) : null,
           ic(G.fwd, 'opt-go')))),
       ],
       footer: first ? [h('span', { class: 'muted small' }, 'You can change this later in Settings → Storage.'), h('div', { class: 'spacer' }),
@@ -3351,7 +3373,7 @@ const App = (() => {
       h('h3', null, U.ic(U.G.cloud, 'tile'), 'Google Drive', statusBadge(Gd)),
       h('p', { class: 'muted small' }, 'Tier lists are kept in the “EasyTierLister” folder on your Google Drive and are the same on all your devices. The app sees only its own files on Drive.'),
       Sync.Native.available ? h('p', { class: 'muted small' }, h('span', null, 'You can open the same tier lists in Telegram by signing in with the same Google account:'), ' ', extLink(BOT_URL, '@EasyTierLister_bot')) : null,
-      Sync.Tg.available ? h('p', { class: 'muted small' }, h('span', null, 'There is a Windows program too. Sign in with the same Google account and your tier lists will be the same:'), ' ', extLink(RELEASES_URL, 'EasyTierLister.exe')) : null,
+      Sync.Tg.available ? h('p', { class: 'muted small' }, h('span', null, 'There is a program for Windows, macOS and Linux too. Sign in with the same Google account and your tier lists will be the same:'), ' ', extLink(RELEASES_URL, 'EasyTierLister')) : null,
       !Gd.configured && Sync.Tg.available
         ? h('div', { class: 'row gap wrap' }, h('span', { class: 'muted' }, 'Could not reach the sign-in server'),
             h('button', { class: 'btn', onClick: () => Gd.refreshStatus() }, U.ic(U.G.restart), ' Retry'))
@@ -3934,7 +3956,9 @@ const App = (() => {
     $('#btn-tags').addEventListener('click', openTags);
     $('#btn-settings').addEventListener('click', openSettings);
     $('#filter-mode').after(h('button', { id: 'filter-scope', class: 'btn scope-btn', title: 'Search all boards at once (Ctrl+Shift+F)', onClick: () => setSearchAll(!searchAll) }, ic(G.globe), h('span', null, ' All boards')));
-    if (mqDark && mqDark.addEventListener) mqDark.addEventListener('change', () => { if (Store.get().settings.theme === 'system') { applyTheme(); renderBg(Store.board()); } });
+    const systemTheme = () => { if (Store.get().settings.theme === 'system') { applyTheme(); renderBg(Store.board()); } };
+    if (mqDark && mqDark.addEventListener) mqDark.addEventListener('change', systemTheme);
+    Sync.Tg.on('themeChanged', systemTheme);
 
     $('#btn-collapse').addEventListener('click', () => {
       if (matchMedia('(max-width: 860px)').matches) document.body.classList.remove('sidebar-open');
@@ -4076,6 +4100,7 @@ const App = (() => {
 
     if (!/Android/i.test(navigator.userAgent)) window.addEventListener('keydown', e => { if (e.isComposing || e.keyCode === 229) e.stopPropagation(); }, true);
     window.addEventListener('beforeunload', () => Store.flush());
+    window.addEventListener('pagehide', () => Store.flush());
     document.addEventListener('visibilitychange', () => { if (document.hidden) Store.flush(); });
   }
 
@@ -4119,6 +4144,7 @@ const App = (() => {
     render();
     mark('render');
     setupCloseGuard();
+    setupTgBack();
     Updates.start();
     if (Sync.Native.available) {
       Sync.Native.call('getNative').then(info => {
@@ -4292,6 +4318,30 @@ const App = (() => {
     return 'wait';
   }
 
+  function setupTgBack() {
+    const bb = Sync.Tg.available && Sync.Tg.webApp.BackButton;
+    if (!bb) return;
+    const has = c => document.body.classList.contains(c), layer = () => UI.isMenuOpen() || !!UI.top();
+    let shown = false;
+    const sync = () => {
+      const on = layer() || has('sidebar-open') || has('show-mode') || has('has-selection') || view !== 'board';
+      if (on === shown) return;
+      shown = on;
+      try { if (on) bb.show(); else bb.hide(); } catch (e) {  }
+    };
+    try {
+      bb.onClick(() => {
+        if (!layer() && has('sidebar-open')) document.body.classList.remove('sidebar-open');
+        else document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      });
+    } catch (e) { return; }
+
+    const watch = new MutationObserver(sync), cls = { attributes: true, attributeFilter: ['class'] };
+    watch.observe(document.body, Object.assign({ childList: true }, cls));
+    watch.observe($('#modal-root'), { childList: true });
+    watch.observe($('#view-battle'), cls);
+  }
+
   function setupCloseGuard() {
     const tw = window.Telegram && window.Telegram.WebApp;
     if (Sync.Tg.available && tw && tw.enableClosingConfirmation) {
@@ -4309,7 +4359,7 @@ const App = (() => {
     }
   }
 
-  return { askNickname, applyZoom, getZoom, init, openItem, tierPickButtons, hidden, touchOnly, toggleBlind, beforeClose, setFilter, addFromText, addImages, render, openStorage, openStorageSetup, openGoogleKeySetup, openSettings, openPrivacy, openWipe };
+  return { askNickname, applyZoom, getZoom, init, openItem, tierPickButtons, calmBoard, hidden, touchOnly, toggleBlind, beforeClose, setFilter, addFromText, addImages, render, openStorage, openStorageSetup, openGoogleKeySetup, openSettings, openPrivacy, openWipe };
 })();
 
 App.init();

@@ -165,7 +165,7 @@ const Links = (() => {
     if (!id) return null;
     const cc = (/music\.apple\.com\/([a-z]{2})\//i.exec(url) || [])[1] || 'us';
     try {
-      const r = await fetch(`https://itunes.apple.com/lookup?id=${id}&country=${cc}`, { referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(8000) });
+      const r = await fetch(`https://itunes.apple.com/lookup?id=${id}&country=${cc}`, { referrerPolicy: 'no-referrer', signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
       const j = r.ok ? await r.json() : null;
       const x = j && j.results && j.results[0];
       if (!x) return null;

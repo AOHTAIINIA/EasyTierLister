@@ -38,8 +38,10 @@ const DB = (() => {
         return await new Promise((res, rej) => {
           const t = d.transaction(store, mode);
           const done = body(t.objectStore(store));
+
+          if (mode === 'readwrite' && t.commit) t.commit();
           t.oncomplete = () => res(done());
-          t.onerror = () => rej(t.error);
+          t.onerror = e => rej((e.target && e.target.error) || t.error || new Error('Transaction aborted'));
           t.onabort = () => rej(t.error || new Error('Transaction aborted'));
         });
       } catch (e) {

@@ -29,7 +29,7 @@ EasyTierLister ist eine App für Tierlisten: Songs, Filme, Spiele und alles ande
 - Jede auf dem Computer installierte Schrift, für alle Boards oder pro Board. Dunkles, helles und EDA-Design.
 - Bewertung nach Abschnitten: Hör dir einen Titel an und bewerte ihn Stück für Stück; der Durchschnitt bringt ihn in eine Stufe.
 - Die Fenster „Neues Board“ und „Board-Design“ zeigen das Ergebnis sofort: Kartenform, Stufenbreite, Beschriftungen, Hintergrund, Titelbild und Platznummern.
-- Der Blindmodus verbirgt, was schon in den Stufen liegt, damit frühere Wertungen die neuen nicht beeinflussen. Unsortierte Karten lassen sich einzeln bewerten: per Klick auf die Stufe oder mit den Zifferntasten. Das Titelbild lässt sich beim Bewerten ausblenden.
+- Der Blindmodus verbirgt, was schon in den Stufen liegt, damit frühere Wertungen die neuen nicht beeinflussen. Unsortierte Karten lassen sich einzeln bewerten: per Klick auf die Stufe oder mit den Zifferntasten. Das Titelbild lässt sich beim Bewerten ausblenden. Karten, die schon in den Stufen liegen, lassen sich neu bewerten, ohne dass ihr alter Platz zu sehen ist.
 - Farben: 20 fertige im Stufenmenü und ein Fenster für die eigene Farbe mit HEX-, RGB-, HSL- und HSV-Code und Pipette. Es merkt sich deine Farben und beginnt mit der letzten.
 - Board-Statistik, Sortieren nach Titel, Jahr oder Wertung, eine zufällige Karte und die Suche nach doppelten Karten.
 - Das Board als Bild: Hintergrund und Größe wählen, speichern oder direkt in einen Chat kopieren.

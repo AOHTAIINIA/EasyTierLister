@@ -310,6 +310,7 @@ const Sync = (() => {
       }
     }
 
+    const on = (name, fn) => { if (available && w.onEvent) { try { w.onEvent(name, fn); } catch (e) {  } } };
     if (available) {
       try {
         w.ready();
@@ -317,6 +318,10 @@ const Sync = (() => {
         if (w.disableVerticalSwipes) w.disableVerticalSwipes();
       } catch (e) {  }
       document.documentElement.classList.add('in-telegram');
+
+      const full = () => document.documentElement.classList.toggle('tg-full', !!w.isFullscreen);
+      full();
+      on('fullscreenChanged', full);
     }
 
     function paint() {
@@ -329,7 +334,7 @@ const Sync = (() => {
         if (bar && w.setBottomBarColor) w.setBottomBarColor(bar);
       } catch (e) {  }
     }
-    return { available, call, webApp: w, paint, prepareLogin };
+    return { available, call, webApp: w, paint, prepareLogin, on };
   })();
 
   const GAuth = Native.available ? Native : (Tg.available ? Tg : null);
